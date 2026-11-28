@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v660';
+const APP_VERSION = 'v661';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -1747,14 +1747,45 @@ app.get('/api/team/as', async (req, res) => {
 });
 
 // 팀 선수단 (쿼터 보호: 24h 장기 캐시 — 탭을 열 때만 1회 호출, 전 지역 공유 캐시)
+// ⭐ v661: TheSports 공식 선수단(고급데이터 team/squad/list) — 축구·농구 공용. 6시간 캐시.
+//   응답: results=[{id, team:{id,name}, squad:[{player:{id,name}, position, shirt_number}]}]
+//   축구는 선수 사진을 player/list(영구 메모리 캐시)로 보강. 미제공 값은 빈칸(추정 금지).
+function _parseTsSquad(r) {
+  const row = (r && Array.isArray(r.results)) ? r.results[0] : null;
+  const sq = (row && Array.isArray(row.squad)) ? row.squad : [];
+  return sq.map(s => ({
+    id: (s.player && s.player.id) || '',
+    name: String((s.player && s.player.name) || '').trim(),
+    number: (s.shirt_number != null && s.shirt_number !== '') ? String(s.shirt_number) : '',
+    pos: String(s.position || '').toUpperCase(),
+    photo: ''
+  })).filter(p => p.id && p.name);
+}
+async function tsOfficialSquad(sport, tid) {
+  const r = await tsFetch('/' + sport + '/team/squad/list', { uuid: tid }, 6 * 3600e3, 9000).catch(() => null);
+  const players = _parseTsSquad(r);
+  if (sport === 'football' && players.length) {
+    for (let i = 0; i < players.length; i += 10) {
+      await Promise.all(players.slice(i, i + 10).map(async p => { const inf = await tsFbPlayer(p.id).catch(() => ({})); if (inf && inf.logo) p.photo = inf.logo; }));
+    }
+  }
+  const order = sport === 'football' ? { G: 0, D: 1, M: 2, F: 3 } : { G: 0, F: 1, C: 2 };
+  players.sort((a, b) => ((order[a.pos] != null ? order[a.pos] : 9) - (order[b.pos] != null ? order[b.pos] : 9)) || ((parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999)));
+  return players;
+}
 app.get('/api/team/squad', async (req, res) => {
   const sport = String(req.query.sport || 'football').toLowerCase();
   const id = req.query.id;
-  if (!APISPORTS_KEY && sport !== 'football') return res.json({ players: [], note: 'needKey' });   // 축구는 TheSports 사용(키 불필요)
-  if (!id) return res.json({ players: [], note: 'noId' });
+  if (!id && !req.query.name) return res.json({ players: [], note: 'noId' });
   try {
     if (sport === 'football') {
-      // ⚽ TheSports 전용: 정식 선수단 패키지 권한이 없어 '직전 경기 라인업(선발+벤치)'을 엔트리로 제공(실제 출전 선수, 가짜 생성 없음).
+      // ⭐ v661: TheSports 고급데이터 공식 선수단(team/squad/list) 우선.
+      if (id) {
+        const off = await tsOfficialSquad('football', String(id)).catch(() => null);
+        if (off && off.length) return res.json({ players: off, kind: 'official', src: 'thesports' });
+      }
+      // 폴백: 공식 선수단 미수신 시 '직전 경기 라인업(선발+벤치)'(실제 출전 선수, 가짜 생성 없음).
+      if (!id) return res.json({ players: [], note: 'noId', src: 'thesports' });
       const last = await tsFbTeamLastLineup(String(id), new Date().toISOString().slice(0, 10)).catch(() => null);
       if (last && (last.startXI || []).length) {
         const mk = (p, role) => ({ id: p.id, name: p.name, number: (p.number != null ? p.number : ''), pos: p.pos || '', photo: p.photo || '', role });
@@ -1764,16 +1795,17 @@ app.get('/api/team/squad', async (req, res) => {
       return res.json({ players: [], note: 'empty', src: 'thesports' });
     }
     if (sport === 'basketball') {
-      // R024: 새 시즌 로스터 미반영 시 직전 시즌으로 폴백(선수단 빈 화면 방지). API-Sports 농구는 선수 사진 미제공.
-      const cur = hoopSeason();
-      const py = +cur.slice(0, 4) - 1; const prev = py + '-' + (py + 1);
-      let players = [];
-      for (const season of [cur, prev]) {
-        const j = await asRaw('basketball', `/players?team=${encodeURIComponent(id)}&season=${encodeURIComponent(season)}`, 86400000).catch(() => null);
-        players = ((j && j.response) || []).map(p => ({ id: p.id, name: ((p.firstname || '') + ' ' + (p.lastname || '')).trim(), number: '', pos: (p.leagues && p.leagues.standard && p.leagues.standard.pos) || '', photo: '', age: p.age })).filter(p => p.name);
-        if (players.length) break;
+      // ⭐ v661: TheSports 고급데이터 공식 선수단(basketball/team/squad/list). (API-Sports 해지 → 기존 경로 제거)
+      //   id가 TheSports 팀 id가 아니면(Goalserve 등) 팀명으로 TheSports 팀 id를 실제 diary 매칭으로 해석.
+      let tid = /^[a-z0-9]{12,18}$/.test(String(id || '')) ? String(id) : '';
+      if (!tid && req.query.name) {
+        const c = await tsResolveTeamCandidates('basketball', String(req.query.name), new Date().toISOString().slice(0, 10)).catch(() => []);
+        const pick = (c || []).find(x => x.exact) || (c || [])[0];
+        if (pick) tid = pick.id;
       }
-      return res.json({ players, note: players.length ? '' : 'empty' });
+      if (!tid) return res.json({ players: [], note: 'empty', src: 'thesports' });
+      const players = await tsOfficialSquad('basketball', tid).catch(() => []);
+      return res.json({ players: players || [], kind: (players && players.length) ? 'official' : '', note: (players && players.length) ? '' : 'empty', src: 'thesports', tid });
     }
     return res.json({ players: [], note: 'sport-todo' });
   } catch (e) { return res.json({ players: [], error: String(e.message || e) }); }
@@ -6102,7 +6134,11 @@ async function tsFootMatchPlayer(tsid, pid, wantDebug, isFin) {
   //    서버가 1분마다 폴링해 쌓아둔 캐시(_fbPStats)에서 이 경기의 선수 스탯을 읽는다(라이브 중 쌓이고 종료 후 유지).
   let rich = null, rawStats = null;
   try {
-    let hit = _fbPStats.get(tsid);
+    // ⭐ v661: 고급데이터 player_stats/detail(경기 단건)을 우선 — 지난 경기도 조회 가능. 실패 시 기존 증분 캐시.
+    let hit = null;
+    const _pd = await tsFetch('/football/match/player_stats/detail', { uuid: tsid }, isFin ? 3600e3 : 60000, 9000).catch(() => null);
+    if (_pd && Array.isArray(_pd.results) && _pd.results.length) { hit = { ps: _pd.results, t: Date.now() }; _fbPStats.set(tsid, hit); }
+    if (!hit) hit = _fbPStats.get(tsid);
     if (!hit) { await fbPlayerStatsTick().catch(() => {}); hit = _fbPStats.get(tsid); }   // 캐시에 없으면 즉시 1회 폴링 시도
     const list = (hit && hit.ps) || [];
     rich = list.find(x => String(x.player_id) === pstr) || null;
@@ -7307,13 +7343,92 @@ app.get('/api/football/tsstats', async (req, res) => {
       const h = await tsFetch('/football/match/live/history', { uuid: id }, 300000, 9000).catch(() => null);
       const R = h && h.results; stats = (R && (R.stats || (R.detail && R.detail.stats))) || null;
     }
-    if (!stats || !stats.length) return res.json({ found: false });
     const home = {}, away = {};
-    stats.forEach(s => { const k = _FB_STAT_TYPE[s.type]; if (k) { home[k] = s.home; away[k] = s.away; } });
+    (stats || []).forEach(s => { const k = _FB_STAT_TYPE[s.type]; if (k) { home[k] = s.home; away[k] = s.away; } });
     if (home.sot != null || home.shotsOff != null) home.shots = (home.sot || 0) + (home.shotsOff || 0);
     if (away.sot != null || away.shotsOff != null) away.shots = (away.sot || 0) + (away.shotsOff || 0);
-    res.json({ found: true, home, away });
+    // ⭐ 고급데이터(v661): 경기별 팀 통계(team_stats/detail) — 총 슈팅·패스·태클·인터셉트·클리어·크로스·드리블·경합·파울·선방.
+    let ext = false;
+    try {
+      const ts = await _fbMatchTeamStats(id, String(req.query.h || ''));
+      if (ts) { Object.assign(home, ts.home); Object.assign(away, ts.away); ext = true; }
+    } catch (e) {}
+    if (!(stats && stats.length) && !ext) return res.json({ found: false });
+    res.json({ found: true, ext, home, away });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
+// ⚽ 경기 팀통계 원본 → 표시용 키. 미제공 필드는 null(0으로 채우지 않음).
+function _fbTeamStatMap(o) {
+  const n = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+  return {
+    shotsTotal: n(o.shots), sotTs: n(o.shots_on_target), blockedShots: n(o.blocked_shots),
+    passes: n(o.passes), passesAcc: n(o.passes_accuracy), keyPasses: n(o.key_passes),
+    crosses: n(o.crosses), crossesAcc: n(o.crosses_accuracy), longBalls: n(o.long_balls), longBallsAcc: n(o.long_balls_accuracy),
+    tackles: n(o.tackles), interceptions: n(o.interceptions), clearances: n(o.clearances),
+    dribbles: n(o.dribble), dribblesSucc: n(o.dribble_succ), duels: n(o.duels), duelsWon: n(o.duels_won),
+    fouls: n(o.fouls), saves: n(o.saves)
+  };
+}
+// 홈팀 TheSports 팀 id 확정: 프론트가 준 h 우선 → 없으면 라인업(home 배열 선수) ↔ player_stats team_id 대조.
+async function _fbHomeTid(id, hint, psList) {
+  if (hint) return hint;
+  try {
+    const lu = await tsFetch('/football/match/lineup/detail', { uuid: id }, 600000, 9000).catch(() => null);
+    const r = (lu && lu.results) || {};
+    const homeArr = (r.lineup && r.lineup.home) || r.home || [];
+    const homeIds = new Set((homeArr || []).map(p => String(p.id || p.player_id || '')));
+    let list = psList;
+    if (!list) { const d = await tsFetch('/football/match/player_stats/detail', { uuid: id }, 120000, 9000).catch(() => null); list = (d && Array.isArray(d.results)) ? d.results : []; }
+    const cnt = {};
+    (list || []).forEach(x => { if (homeIds.has(String(x.player_id))) cnt[x.team_id] = (cnt[x.team_id] || 0) + 1; });
+    return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
+  } catch (e) { return ''; }
+}
+async function _fbMatchTeamStats(id, hint) {
+  const r = await tsFetch('/football/match/team_stats/detail', { uuid: id }, 60000, 9000).catch(() => null);
+  const arr = (r && Array.isArray(r.results)) ? r.results : [];
+  if (arr.length < 2) return null;
+  const htid = await _fbHomeTid(id, hint);
+  if (!htid) return null;   // 홈/원정 판별 불가면 뒤바뀐 수치를 보이느니 생략
+  const H = arr.find(x => String(x.team_id) === String(htid)), A = arr.find(x => String(x.team_id) !== String(htid));
+  if (!H || !A) return null;
+  return { home: _fbTeamStatMap(H), away: _fbTeamStatMap(A) };
+}
+// ⚽ 경기 선수 기록(고급데이터 player_stats/detail) — 평점·출전시간·득점·도움·슈팅·패스·태클 등. 이름/사진/등번호는 라인업에서.
+app.get('/api/football/tsplayers', async (req, res) => {
+  let id = String(req.query.id || ''); id = id.replace(/^ts(?=[a-z0-9]{10,})/, '');
+  if (!id) return res.json({ found: false, players: [] });
+  try {
+    const d = await tsFetch('/football/match/player_stats/detail', { uuid: id }, 60000, 9000).catch(() => null);
+    let list = (d && Array.isArray(d.results)) ? d.results : [];
+    if (!list.length) { const hit = _fbPStats.get(id); if (hit) list = hit.ps || []; }
+    if (!list.length) return res.json({ found: false, players: [] });
+    _fbPStats.set(id, { ps: list, t: Date.now() });
+    const info = {};
+    const lu = await tsFootLineup(id).catch(() => null);
+    if (lu && lu.teams) lu.teams.forEach((tm, i) => [].concat(tm.startXI || [], tm.subs || []).forEach(p => {
+      info[String(p.id)] = { name: p.name || '', number: p.number != null ? p.number : '', pos: p.pos || '', photo: p.photo || p.logo || '', side: i ? 'away' : 'home' };
+    }));
+    const homeTid = await _fbHomeTid(id, String(req.query.h || ''), list);
+    const miss = list.filter(x => !info[String(x.player_id)] || !info[String(x.player_id)].name).slice(0, 40);
+    await Promise.all(miss.map(async x => { const p = await tsFbPlayer(x.player_id).catch(() => ({})); info[String(x.player_id)] = Object.assign({ number: '', pos: '', side: '' }, info[String(x.player_id)] || {}, { name: p.name || '', photo: p.logo || '' }); }));
+    const n = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+    const players = list.map(x => {
+      const f = info[String(x.player_id)] || {};
+      const side = homeTid ? (String(x.team_id) === String(homeTid) ? 'home' : 'away') : (f.side || '');
+      const rt = n(x.rating);
+      return {
+        pid: x.player_id, teamId: x.team_id, side, name: f.name || '', number: f.number != null ? f.number : '', pos: f.pos || '', photo: f.photo || '',
+        starter: x.first === 1 || x.first === true, rating: (rt && rt > 0) ? rt : null, minutes: n(x.minutes_played),
+        goals: n(x.goals), assists: n(x.assists), shots: n(x.shots), sot: n(x.shots_on_target),
+        passes: n(x.passes), passesAcc: n(x.passes_accuracy), keyPasses: n(x.key_passes),
+        tackles: n(x.tackles), interceptions: n(x.interceptions), clearances: n(x.clearances), saves: n(x.saves),
+        duels: n(x.duels), duelsWon: n(x.duels_won), dribbles: n(x.dribble), dribblesSucc: n(x.dribble_succ),
+        yc: n(x.yellow_cards), rc: n(x.red_cards), fouls: n(x.fouls)
+      };
+    }).filter(p => p.name);
+    res.json({ found: players.length > 0, homeTid, players });
+  } catch (e) { res.json({ found: false, players: [], error: String((e && e.message) || e) }); }
 });
 // ⚽ 경기 흐름(모멘텀) — TheSports trend/detail. 반별 분당 모멘텀(-100~100, +홈/−원정). 라이브 20초 캐시.
 app.get('/api/football/trend', async (req, res) => {

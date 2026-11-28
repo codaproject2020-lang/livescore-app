@@ -3909,7 +3909,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 개요 핵심 통계 — TheSports detail_live stats(공격·위험공격·점유율·유효/빗나간슈팅·코너·카드). 경쟁사 개요 게이지 재현.
   function loadOverviewStats(g){
     var tk=_dtTok;
-    fetch("/api/football/tsstats?id="+encodeURIComponent(g.tsid||g.id)).then(function(r){return r.json();}).then(function(j){
+    fetch("/api/football/tsstats?id="+encodeURIComponent(g.tsid||g.id)+(g.homeTid?"&h="+encodeURIComponent(g.homeTid):"")).then(function(r){return r.json();}).then(function(j){
       if(tk!==_dtTok)return; var box=$("#ovStats"); if(!box)return;
       if(!j||!j.found){ loadOverviewStatsAS(g); return; }
       var H=j.home||{}, A=j.away||{};
@@ -3971,8 +3971,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   // 01 '오늘의 주요선수' — API-Football 경기별 평점(공급값) 상위 3명. apiFixture 없으면 비표시(정직).
   function loadOverviewStars(g){
-    var box=$("#ovStars"); if(!box)return; if(!g.apiFixture){ box.innerHTML=''; return; } var tk=_dtTok;
-    fetch("/api/football/fixplayers?fixture="+encodeURIComponent(g.apiFixture)).then(function(r){return r.json()}).then(function(j){
+    var box=$("#ovStars"); if(!box)return; var tk=_dtTok;
+    // v661: TheSports 고급데이터(경기 선수 기록) 평점 사용. API-Sports(해지)는 apiFixture가 있을 때만 잔존 경로.
+    var url=g.apiFixture?("/api/football/fixplayers?fixture="+encodeURIComponent(g.apiFixture)):("/api/football/tsplayers?id="+encodeURIComponent(g.tsid||g.id)+(g.homeTid?"&h="+encodeURIComponent(g.homeTid):""));
+    fetch(url).then(function(r){return r.json()}).then(function(j){
       if(tk!==_dtTok||!$("#ovStars"))return;
       var ps=(j&&j.players)||[];
       var rated=ps.filter(function(p){return p.rating!=null;}).sort(function(a,b){return b.rating-a.rating;});
@@ -4562,9 +4564,55 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   // 축구 기록(스탯)
   // 통계 탭 — TheSports detail_live stats(경쟁사 통계 화면 재현). 미제공 시 API-Sports 폴백.
+  // ⭐ v661 고급데이터: 경기 팀 통계 확장 행(패스·태클·인터셉트 등) — 공급값만, 미제공 행은 숨김.
+  function fbExtRows(H,A,row){
+    if(H.passes==null&&A.passes==null&&H.tackles==null&&A.tackles==null)return '';
+    function pct(acc,tot){ return (acc==null||tot==null||!tot)?null:Math.round(acc/tot*100); }
+    var L=function(m){return tl(m);};
+    var r='<div class="dt-sec-t" style="margin-top:16px">🎯 '+L({en:"Passing & duels",ko:"패스·경합",ja:"パス・デュエル",zh:"传球与对抗",es:"Pases y duelos",hi:"पास और द्वंद्व",vi:"Chuyền & tranh chấp",th:"การส่งบอลและดวล",ru:"Передачи и единоборства",de:"Pässe & Zweikämpfe",fr:"Passes & duels",it:"Passaggi e duelli"})+'</div>';
+    r+=row(L({en:"Passes",ko:"패스",ja:"パス",zh:"传球",es:"Pases",hi:"पास",vi:"Chuyền",th:"ส่งบอล",ru:"Передачи",de:"Pässe",fr:"Passes",it:"Passaggi"}),H.passes,A.passes);
+    r+=row(L({en:"Accurate passes",ko:"정확한 패스",ja:"成功パス",zh:"成功传球",es:"Pases precisos",hi:"सटीक पास",vi:"Chuyền chính xác",th:"ส่งบอลสำเร็จ",ru:"Точные передачи",de:"Angekommene Pässe",fr:"Passes réussies",it:"Passaggi riusciti"}),H.passesAcc,A.passesAcc);
+    r+=row(L({en:"Pass accuracy %",ko:"패스 성공률 %",ja:"パス成功率 %",zh:"传球成功率 %",es:"% de pases",hi:"पास सटीकता %",vi:"% chuyền",th:"% ส่งบอลสำเร็จ",ru:"Точность передач %",de:"Passquote %",fr:"% passes",it:"% passaggi"}),pct(H.passesAcc,H.passes),pct(A.passesAcc,A.passes));
+    r+=row(L({en:"Key passes",ko:"키패스",ja:"キーパス",zh:"关键传球",es:"Pases clave",hi:"की पास",vi:"Chuyền quyết định",th:"คีย์พาส",ru:"Ключевые передачи",de:"Schlüsselpässe",fr:"Passes clés",it:"Passaggi chiave"}),H.keyPasses,A.keyPasses);
+    r+=row(L({en:"Crosses",ko:"크로스",ja:"クロス",zh:"传中",es:"Centros",hi:"क्रॉस",vi:"Tạt bóng",th:"เปิดบอล",ru:"Навесы",de:"Flanken",fr:"Centres",it:"Cross"}),H.crosses,A.crosses);
+    r+=row(L({en:"Long balls",ko:"롱볼",ja:"ロングボール",zh:"长传",es:"Balones largos",hi:"लॉन्ग बॉल",vi:"Chuyền dài",th:"บอลยาว",ru:"Длинные передачи",de:"Lange Bälle",fr:"Longs ballons",it:"Lanci lunghi"}),H.longBalls,A.longBalls);
+    r+=row(L({en:"Dribbles (success)",ko:"드리블 성공",ja:"ドリブル成功",zh:"过人成功",es:"Regates exitosos",hi:"सफल ड्रिबल",vi:"Rê bóng thành công",th:"เลี้ยงสำเร็จ",ru:"Удачные обводки",de:"Erfolgreiche Dribblings",fr:"Dribbles réussis",it:"Dribbling riusciti"}),H.dribblesSucc,A.dribblesSucc);
+    r+=row(L({en:"Duels won",ko:"경합 승리",ja:"デュエル勝利",zh:"对抗成功",es:"Duelos ganados",hi:"जीते द्वंद्व",vi:"Tranh chấp thắng",th:"ดวลชนะ",ru:"Выигранные единоборства",de:"Gewonnene Zweikämpfe",fr:"Duels gagnés",it:"Duelli vinti"}),H.duelsWon,A.duelsWon);
+    r+='<div class="dt-sec-t" style="margin-top:16px">🛡️ '+L({en:"Defending",ko:"수비",ja:"守備",zh:"防守",es:"Defensa",hi:"रक्षा",vi:"Phòng ngự",th:"เกมรับ",ru:"Оборона",de:"Verteidigung",fr:"Défense",it:"Difesa"})+'</div>';
+    r+=row(L({en:"Tackles",ko:"태클",ja:"タックル",zh:"抢断",es:"Entradas",hi:"टैकल",vi:"Tắc bóng",th:"แท็กเกิล",ru:"Отборы",de:"Tacklings",fr:"Tacles",it:"Contrasti"}),H.tackles,A.tackles);
+    r+=row(L({en:"Interceptions",ko:"인터셉트",ja:"インターセプト",zh:"拦截",es:"Intercepciones",hi:"इंटरसेप्शन",vi:"Cắt bóng",th:"สกัดบอล",ru:"Перехваты",de:"Abgefangene Bälle",fr:"Interceptions",it:"Intercetti"}),H.interceptions,A.interceptions);
+    r+=row(L({en:"Clearances",ko:"걷어내기",ja:"クリア",zh:"解围",es:"Despejes",hi:"क्लियरेंस",vi:"Phá bóng",th:"เคลียร์บอล",ru:"Выносы",de:"Klärungen",fr:"Dégagements",it:"Respinte"}),H.clearances,A.clearances);
+    r+=row(L({en:"Blocked shots",ko:"슈팅 블록",ja:"ブロック",zh:"封堵射门",es:"Tiros bloqueados",hi:"ब्लॉक शॉट",vi:"Chặn sút",th:"บล็อกการยิง",ru:"Блок-удары",de:"Geblockte Schüsse",fr:"Tirs contrés",it:"Tiri respinti"}),H.blockedShots,A.blockedShots);
+    r+=row(L({en:"Saves",ko:"선방",ja:"セーブ",zh:"扑救",es:"Paradas",hi:"सेव",vi:"Cứu thua",th:"เซฟ",ru:"Сейвы",de:"Paraden",fr:"Arrêts",it:"Parate"}),H.saves,A.saves);
+    r+=row(L({en:"Fouls",ko:"파울",ja:"ファウル",zh:"犯规",es:"Faltas",hi:"फाउल",vi:"Phạm lỗi",th:"ฟาวล์",ru:"Фолы",de:"Fouls",fr:"Fautes",it:"Falli"}),H.fouls,A.fouls);
+    return r;
+  }
+  // ⭐ v661 고급데이터: 경기 선수 기록(평점·출전·득점·도움·슈팅·패스·태클) — player_stats/detail.
+  function fbPlayersTable(j,g){
+    var ps=(j&&j.players)||[]; if(!ps.length)return '';
+    var L=function(m){return tl(m);};
+    function side(sd,nm){
+      var arr=ps.filter(function(p){return p.side===sd&&(p.minutes||p.rating!=null);}).sort(function(a,b){ return (b.rating||0)-(a.rating||0) || (b.minutes||0)-(a.minutes||0); });
+      if(!arr.length)return '';
+      var h='<div class="dt-sec-t" style="margin-top:14px">'+esc(nm)+'</div><table class="rank bsk fbps"><thead><tr><th style="text-align:left">'+t("playerCol")+'</th><th>'+L({en:"MIN",ko:"분",ja:"分",zh:"分钟",es:"MIN",hi:"मिन",vi:"Phút",th:"นาที",ru:"Мин",de:"Min",fr:"Min",it:"Min"})+'</th><th>G</th><th>A</th><th>'+L({en:"SH",ko:"슈팅",ja:"シュ",zh:"射门",es:"Tir",hi:"शॉट",vi:"Sút",th:"ยิง",ru:"Уд",de:"Sch",fr:"Tirs",it:"Tiri"})+'</th><th>'+L({en:"PS",ko:"패스",ja:"パス",zh:"传球",es:"Pas",hi:"पास",vi:"Chuyền",th:"ส่ง",ru:"Пас",de:"Päs",fr:"Pas",it:"Pas"})+'</th><th>'+L({en:"TK",ko:"태클",ja:"タック",zh:"抢断",es:"Ent",hi:"टैक",vi:"Tắc",th:"แท็ก",ru:"Отб",de:"Tkl",fr:"Tac",it:"Con"})+'</th><th>'+L({en:"RT",ko:"평점",ja:"評価",zh:"评分",es:"Nota",hi:"रेट",vi:"Điểm",th:"เรต",ru:"Рейт",de:"Note",fr:"Note",it:"Voto"})+'</th></tr></thead><tbody>';
+      h+=arr.map(function(p){
+        var rt=p.rating!=null?p.rating.toFixed(1):'-'; var rc=p.rating==null?'':(p.rating>=7.5?'#1a8a44':(p.rating>=6.5?'#2b6cf0':'#b07500'));
+        var cards=(p.yc?' 🟨':'')+(p.rc?' 🟥':'');
+        return '<tr class="fbpsr" data-pid="'+esc(String(p.pid||""))+'" data-pnm="'+esc(p.name)+'" data-ph="'+esc(p.photo||"")+'" data-num="'+esc(String(p.number||""))+'" data-pos="'+esc(p.pos||"")+'" style="cursor:pointer"><td class="tm" style="text-align:left">'+(p.number!==""&&p.number!=null?('<span style="color:#8a93a3;font-size:11px">#'+esc(String(p.number))+'</span> '):'')+'<span class="plink">'+esc(p.name)+'</span>'+(p.starter?'':' <span style="color:#8a93a3;font-size:10px">SUB</span>')+cards+'</td><td>'+(p.minutes!=null?p.minutes:'-')+'</td><td>'+(p.goals||0)+'</td><td>'+(p.assists||0)+'</td><td>'+(p.shots!=null?p.shots:'-')+'</td><td>'+(p.passes!=null?p.passes:'-')+'</td><td>'+(p.tackles!=null?p.tackles:'-')+'</td><td style="font-weight:800;color:'+rc+'">'+rt+'</td></tr>';
+      }).join("");
+      return h+'</tbody></table>';
+    }
+    var hh=side("home",tnTeam(g.home||""))+side("away",tnTeam(g.away||""));
+    if(!hh)return '';
+    return '<div class="dt-sec-t" style="margin-top:18px">👟 '+L({en:"Player stats",ko:"선수 기록",ja:"選手成績",zh:"球员数据",es:"Estadísticas de jugadores",hi:"खिलाड़ी आँकड़े",vi:"Thống kê cầu thủ",th:"สถิตินักเตะ",ru:"Статистика игроков",de:"Spielerstatistik",fr:"Stats joueurs",it:"Statistiche giocatori"})+'</div>'+hh;
+  }
+  function bindFbPlayersTable(){
+    var b=$("#dtBody"); if(!b)return;
+    b.querySelectorAll(".fbpsr").forEach(function(r){ r.onclick=function(){ var pid=r.dataset.pid; if(pid)openPlayer("football",pid,r.dataset.pnm,{photo:r.dataset.ph,number:r.dataset.num,pos:r.dataset.pos}); }; });
+  }
   function loadFootballStats(g){
     dtLoading(); var tk=_dtTok;
-    fetch("/api/football/tsstats?id="+encodeURIComponent(g.tsid||g.id)).then(function(r){return r.json();}).then(function(j){
+    fetch("/api/football/tsstats?id="+encodeURIComponent(g.tsid||g.id)+(g.homeTid?"&h="+encodeURIComponent(g.homeTid):"")).then(function(r){return r.json();}).then(function(j){
       if(!dtFresh(tk))return;
       if(!j||!j.found){ loadFootballStatsAS(g); return; }
       var H=j.home||{}, A=j.away||{};
@@ -4577,7 +4625,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       function row(label,hv,av){ if(hv==null&&av==null)return ''; var hn=+hv||0,an=+av||0,tot=hn+an||1; return '<div class="stbar"><div class="lab"><span>'+(hv==null?'-':hv)+'</span><span style="color:#8a93a3">'+label+'</span><span>'+(av==null?'-':av)+'</span></div><div class="tr"><div class="h" style="width:'+(hn/tot*100)+'%"></div><div class="a" style="width:'+(an/tot*100)+'%"></div></div></div>'; }
       var rows='';
       // ⚠️ 공급사가 차단 슈팅을 제공하지 않아 '유효+빗나간'만 합산 → 완전한 '총 슈팅'이 아님. 범위를 명시한 라벨 사용(임의 합산 금지).
-      rows+=row(tl({en:"Shots (on+off)",ko:"슈팅(유효+빗나간)",ja:"シュート(枠内+枠外)",zh:"射门(射正+射偏)",es:"Tiros (puerta+fuera)",hi:"शॉट (ऑन+ऑफ)",vi:"Sút (trúng+ngoài)",th:"ยิง (เข้า+ออก)",ru:"Удары (в створ+мимо)",de:"Schüsse (auf+daneben)",fr:"Tirs (cadrés+non)",it:"Tiri (in porta+fuori)"}),H.shots,A.shots);
+      // v661: 고급데이터 총 슈팅(차단 포함) 수신 시 정식 '총 슈팅' 표기, 아니면 기존 범위 명시 라벨.
+      if(H.shotsTotal!=null||A.shotsTotal!=null) rows+=row(tl({en:"Total shots",ko:"총 슈팅",ja:"シュート数",zh:"射门总数",es:"Tiros totales",hi:"कुल शॉट",vi:"Tổng cú sút",th:"ยิงทั้งหมด",ru:"Всего ударов",de:"Schüsse gesamt",fr:"Tirs au total",it:"Tiri totali"}),H.shotsTotal,A.shotsTotal);
+      else rows+=row(tl({en:"Shots (on+off)",ko:"슈팅(유효+빗나간)",ja:"シュート(枠内+枠外)",zh:"射门(射正+射偏)",es:"Tiros (puerta+fuera)",hi:"शॉट (ऑन+ऑफ)",vi:"Sút (trúng+ngoài)",th:"ยิง (เข้า+ออก)",ru:"Удары (в створ+мимо)",de:"Schüsse (auf+daneben)",fr:"Tirs (cadrés+non)",it:"Tiri (in porta+fuori)"}),H.shots,A.shots);
+      if(H.sot==null&&A.sot==null&&(H.sotTs!=null||A.sotTs!=null)){ H.sot=H.sotTs; A.sot=A.sotTs; }
       rows+=row(tl({en:"Shots on target",ko:"유효 슈팅",ja:"枠内",zh:"射正",es:"A puerta",hi:"ऑन टारगेट",vi:"Trúng đích",th:"เข้ากรอบ",ru:"В створ",de:"Aufs Tor",fr:"Cadrés",it:"In porta"}),H.sot,A.sot);
       rows+=row(tl({en:"Shots off target",ko:"빗나간 슈팅",ja:"枠外",zh:"射偏",es:"Fuera",hi:"ऑफ टारगेट",vi:"Ra ngoài",th:"ออกนอกกรอบ",ru:"Мимо",de:"Daneben",fr:"Non cadrés",it:"Fuori"}),H.shotsOff,A.shotsOff);
       rows+=row(tl({en:"Corners",ko:"코너킥",ja:"コーナー",zh:"角球",es:"Córners",hi:"कॉर्नर",vi:"Phạt góc",th:"เตะมุม",ru:"Угловые",de:"Ecken",fr:"Corners",it:"Angoli"}),H.corners,A.corners);
@@ -4586,8 +4637,14 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       rows+=row(tl({en:"Dangerous attacks",ko:"위험 공격",ja:"危険攻撃",zh:"危险进攻",es:"Ataques peligrosos",hi:"खतरनाक अटैक",vi:"Tấn công nguy hiểm",th:"บุกอันตราย",ru:"Опасные атаки",de:"Gefährliche Angriffe",fr:"Attaques dangereuses",it:"Attacchi pericolosi"}),H.dangerAttacks,A.dangerAttacks);
       rows+=row(tl({en:"Yellow cards",ko:"옐로카드",ja:"イエロー",zh:"黄牌",es:"Amarillas",hi:"पीला कार्ड",vi:"Thẻ vàng",th:"ใบเหลือง",ru:"Жёлтые",de:"Gelbe Karten",fr:"Cartons jaunes",it:"Gialli"}),H.yc,A.yc);
       rows+=row(tl({en:"Red cards",ko:"레드카드",ja:"レッド",zh:"红牌",es:"Rojas",hi:"लाल कार्ड",vi:"Thẻ đỏ",th:"ใบแดง",ru:"Красные",de:"Rote Karten",fr:"Cartons rouges",it:"Rossi"}),H.rc,A.rc);
+      rows+=fbExtRows(H,A,row);
       if(!top&&!rows){ loadFootballStatsAS(g); return; }
-      dtBody('<div style="padding:4px 2px">'+teamRow+top+rows+'</div>');
+      dtBody('<div style="padding:4px 2px">'+teamRow+top+rows+'<div id="fbPsBox"></div></div>');
+      // 선수 기록(평점) — 별도 요청, 미제공이면 섹션 없음
+      fetch("/api/football/tsplayers?id="+encodeURIComponent(g.tsid||g.id)+(g.homeTid?"&h="+encodeURIComponent(g.homeTid):"")).then(function(r){return r.json();}).then(function(pj){
+        if(!dtFresh(tk))return; var bx=$("#fbPsBox"); if(!bx||!pj||!pj.found)return;
+        bx.innerHTML=fbPlayersTable(pj,g); bindFbPlayersTable();
+      }).catch(function(){});
     }).catch(function(){ loadFootballStatsAS(g); });
   }
   function loadFootballStatsAS(g){
@@ -6257,6 +6314,26 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var bold=function(id,nm){ return String(id)===String(teamId)?'<b>'+esc(nm||'')+'</b>':esc(nm||''); };
     return '<div class="rl-row"><span class="rl-dt">'+md+'</span><span class="rl-tm" style="text-align:right">'+bold(m.home,m.homeName)+'</span><b class="rl-sc">'+sc+'</b><span class="rl-tm">'+bold(m.away,m.awayName)+'</span>'+res+'</div>';
   }
+  // ⭐ v661: 공식 선수단(TheSports team/squad/list) 공용 렌더 — 포지션별 그룹, 등번호·사진(있을 때만).
+  function sqPosLabel(sp,code){
+    var c=String(code||"").toUpperCase();
+    var F={G:{en:"Goalkeepers",ko:"골키퍼",ja:"GK",zh:"门将",es:"Porteros",hi:"गोलकीपर",vi:"Thủ môn",th:"ผู้รักษาประตู",ru:"Вратари",de:"Torhüter",fr:"Gardiens",it:"Portieri"},D:{en:"Defenders",ko:"수비수",ja:"DF",zh:"后卫",es:"Defensas",hi:"डिफेंडर",vi:"Hậu vệ",th:"กองหลัง",ru:"Защитники",de:"Verteidiger",fr:"Défenseurs",it:"Difensori"},M:{en:"Midfielders",ko:"미드필더",ja:"MF",zh:"中场",es:"Centrocampistas",hi:"मिडफील्डर",vi:"Tiền vệ",th:"กองกลาง",ru:"Полузащитники",de:"Mittelfeld",fr:"Milieux",it:"Centrocampisti"},F:{en:"Forwards",ko:"공격수",ja:"FW",zh:"前锋",es:"Delanteros",hi:"फॉरवर्ड",vi:"Tiền đạo",th:"กองหน้า",ru:"Нападающие",de:"Stürmer",fr:"Attaquants",it:"Attaccanti"}};
+    var B={G:{en:"Guards",ko:"가드",ja:"ガード",zh:"后卫",es:"Bases/Escoltas",hi:"गार्ड",vi:"Hậu vệ",th:"การ์ด",ru:"Защитники",de:"Guards",fr:"Arrières",it:"Guardie"},F:{en:"Forwards",ko:"포워드",ja:"フォワード",zh:"前锋",es:"Aleros",hi:"फॉरवर्ड",vi:"Tiền phong",th:"ฟอร์เวิร์ด",ru:"Форварды",de:"Forwards",fr:"Ailiers",it:"Ali"},C:{en:"Centers",ko:"센터",ja:"センター",zh:"中锋",es:"Pívots",hi:"सेंटर",vi:"Trung phong",th:"เซ็นเตอร์",ru:"Центровые",de:"Center",fr:"Pivots",it:"Centri"}};
+    var M=(sp==="basketball"?B:F)[c];
+    return M?tl(M):(c||tl({en:"Players",ko:"선수",ja:"選手",zh:"球员",es:"Jugadores",hi:"खिलाड़ी",vi:"Cầu thủ",th:"ผู้เล่น",ru:"Игроки",de:"Spieler",fr:"Joueurs",it:"Giocatori"}));
+  }
+  function squadHTML(sp,pl,kind){
+    var groups=[],byPos={};
+    pl.forEach(function(p){ var k=String(p.pos||"").toUpperCase(); if(!byPos[k]){byPos[k]=[];groups.push(k);} byPos[k].push(p); });
+    var h='';
+    groups.forEach(function(k){
+      h+='<div class="sv-sec"><div class="sv-sh">'+esc(sqPosLabel(sp,k))+' <span style="font-size:11px;color:var(--muted);font-weight:600">'+byPos[k].length+'</span></div><div class="sv-card">'+byPos[k].map(function(p){
+        return '<div class="sv-row sq-pl" data-pid="'+esc(p.id!=null?String(p.id):"")+'" data-pnm="'+esc(p.name)+'" data-ph="'+esc(p.photo||"")+'" data-num="'+esc(p.number!=null?String(p.number):"")+'" data-pos="'+esc(p.pos||"")+'" style="cursor:pointer"><div class="sl" style="flex:1;min-width:0;display:flex;align-items:center">'+avatarHTML(p.photo,p.name,p.number,26,"av")+'<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:7px">'+(p.number?'<b style="color:var(--muted);margin-right:6px">'+esc(String(p.number))+'</b>':'')+esc(p.name)+'</span></div><div class="sr"><span class="chev" style="color:var(--muted)">›</span></div></div>';
+      }).join("")+'</div></div>';
+    });
+    h+='<div class="sv-foot">'+(kind==="official"?tl({en:"Official squad (TheSports). Tap a player for details.",ko:"공식 선수단(TheSports 제공). 선수를 누르면 상세.",ja:"公式選手名簿(TheSports)。",zh:"官方阵容（TheSports）。",es:"Plantilla oficial (TheSports).",hi:"आधिकारिक स्क्वाड (TheSports)।",vi:"Đội hình chính thức (TheSports).",th:"รายชื่อทางการ (TheSports)",ru:"Официальный состав (TheSports).",de:"Offizieller Kader (TheSports).",fr:"Effectif officiel (TheSports).",it:"Rosa ufficiale (TheSports)."}):tl({en:"Tap a player for details.",ko:"선수를 누르면 상세.",ja:"選手をタップで詳細。",zh:"点击球员查看详情。",es:"Toca un jugador.",hi:"खिलाड़ी पर टैप करें।",vi:"Chạm cầu thủ để xem.",th:"แตะผู้เล่นเพื่อดู",ru:"Нажмите на игрока.",de:"Spieler antippen.",fr:"Touchez un joueur.",it:"Tocca un giocatore."}))+'</div>';
+    return h;
+  }
   function openFootballTeam(teamId,teamName,teamLogo,matchTsid,side){
     luArm(); var o=overlay("ovFbTeam");
     o.innerHTML='<div class="dt-bar"><button class="bk" id="ftBack">‹</button><div class="ti">'+esc(teamName||"")+'</div>'+shareBtnHtml("ftShare2")+'</div><div class="dt-body" id="ftBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
@@ -6278,7 +6355,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
             (tm.totalPlayers?'<div class="ft-mi"><b>'+tm.totalPlayers+'</b><span>'+tl({en:"Players",ko:"선수",ja:"選手",zh:"球员",es:"Jugadores",hi:"खिलाड़ी",vi:"Cầu thủ",th:"นักเตะ",ru:"Игроки",de:"Spieler",fr:"Joueurs",it:"Giocatori"})+'</span></div>':'')+
           '</div></div>';
       }
-      function tabs(){ var T=[["overview",t("overview")],["matches",tl({en:"Matches",ko:"경기",ja:"試合",zh:"比赛",es:"Partidos",hi:"मैच",vi:"Trận",th:"แมตช์",ru:"Матчи",de:"Spiele",fr:"Matchs",it:"Partite"})],["rank",t("leagueRank")]];
+      function tabs(){ var T=[["overview",t("overview")],["matches",tl({en:"Matches",ko:"경기",ja:"試合",zh:"比赛",es:"Partidos",hi:"मैच",vi:"Trận",th:"แมตช์",ru:"Матчи",de:"Spiele",fr:"Matchs",it:"Partite"})],["squad",tl({en:"Squad",ko:"선수단",ja:"選手",zh:"阵容",es:"Plantilla",hi:"स्क्वाड",vi:"Đội hình",th:"รายชื่อ",ru:"Состав",de:"Kader",fr:"Effectif",it:"Rosa"})],["rank",t("leagueRank")]];
         return '<div class="dt-tabs" id="ftTabs">'+T.map(function(x){return '<button class="dt-tab'+(x[0]===sel?" on":"")+'" data-ft="'+x[0]+'">'+x[1]+'</button>';}).join("")+'</div>'; }
       function body(){
         if(sel==="overview"){
@@ -6294,7 +6371,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
           if(tm.foreignPlayers) info.push([tl({en:"Foreign players",ko:"외국인 선수",ja:"外国人選手",zh:"外援",es:"Extranjeros",hi:"विदेशी",vi:"Ngoại binh",th:"ต่างชาติ",ru:"Легионеры",de:"Ausländer",fr:"Étrangers",it:"Stranieri"}), tm.foreignPlayers]);
           if(info.length){ h+='<div class="dt-sec-t" style="margin-top:14px">ℹ️ '+t("matchInfo")+'</div>'+info.map(function(r){return '<div class="ft-info"><span>'+r[0]+'</span><b>'+esc(String(r[1]))+'</b></div>';}).join(""); }
           // 미제공 안내(플랜)
-          h+='<div class="ft-note">'+tl({en:"Squad / player stats / bracket require the TheSports player package.",ko:"선수단·선수데이터·토너먼트는 TheSports 선수 데이터 패키지 권한이 필요합니다.",ja:"選手名鑑はTheSports選手パッケージが必要です。",zh:"阵容/球员数据需TheSports球员套餐。",es:"Plantilla requiere paquete de jugadores.",hi:"स्क्वाड हेतु प्लेयर पैकेज चाहिए।",vi:"Cần gói cầu thủ TheSports.",th:"ต้องใช้แพ็กเกจผู้เล่น",ru:"Нужен пакет игроков.",de:"Benötigt Spielerpaket.",fr:"Nécessite le pack joueurs.",it:"Richiede pacchetto giocatori."})+'</div>';
+          h+='<div class="ft-note">'+tl({en:"Season player statistics are not yet enabled by the data provider.",ko:"시즌 누적 선수 통계는 데이터 제공처에서 아직 열리지 않았습니다(선수단은 '선수단' 탭).",ja:"シーズン選手成績は未提供です。",zh:"赛季球员数据暂未开放。",es:"Estadísticas de temporada aún no disponibles.",hi:"सीज़न आँकड़े अभी उपलब्ध नहीं।",vi:"Thống kê mùa giải chưa mở.",th:"ยังไม่มีสถิติฤดูกาล",ru:"Сезонная статистика пока недоступна.",de:"Saisonstatistik noch nicht verfügbar.",fr:"Stats de saison pas encore disponibles.",it:"Statistiche stagionali non ancora disponibili."})+'</div>';
           return h||('<div class="msg"><div class="big">📋</div>'+t("noRecentRec")+'</div>');
         }
         if(sel==="matches"){
@@ -6303,13 +6380,27 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
           return '<div class="rec-list">'+all.map(function(m){return fbTeamMatchRow(m,teamId);}).join("")+'</div>';
         }
         if(sel==="rank"){ return '<div id="ftRank"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>'; }
+        if(sel==="squad"){ return '<div id="ftSquad"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>'; }
         return '';
       }
       function paint(){
         $("#ftBody").innerHTML=header()+tabs()+'<div id="ftTabBody">'+body()+'</div>';
         $("#ftBody").querySelectorAll(".dt-tab").forEach(function(b){ b.onclick=function(){ sel=b.dataset.ft; paint(); }; });
         if(sel==="rank"){ loadFtRank(); }
+        if(sel==="squad"){ loadFtSquad(); }
       }
+      var squadCache=null;
+      function loadFtSquad(){
+        var box=$("#ftSquad"); if(!box)return;
+        if(squadCache){ box.innerHTML=squadCache; bindSq(); return; }
+        fetch("/api/team/squad?sport=football&id="+encodeURIComponent(teamId)).then(function(r){return r.json();}).then(function(s){
+          var b2=$("#ftSquad"); if(!b2)return;
+          var pl=(s&&s.players)||[];
+          if(!pl.length){ b2.innerHTML='<div class="msg"><div class="big">👥</div>'+t("noStatsShow")+'</div>'; return; }
+          squadCache=squadHTML("football",pl,s.kind); b2.innerHTML=squadCache; bindSq();
+        }).catch(function(){ var b=$("#ftSquad"); if(b)b.innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'</div>'; });
+      }
+      function bindSq(){ var b=$("#ftSquad"); if(!b)return; b.querySelectorAll(".sq-pl").forEach(function(row){ row.onclick=function(){ var pid=row.dataset.pid; if(pid)openPlayer("football",pid,row.dataset.pnm,{photo:row.dataset.ph,number:row.dataset.num,pos:row.dataset.pos,team:tm.name||teamName,profile:true}); }; }); }
       function loadFtRank(){
         var box=$("#ftRank"); if(!box)return;
         if(standCache){ box.innerHTML=standCache; bindRank(); return; }
@@ -6563,7 +6654,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function paintSquad(tm){
       var box=$("#tmTab"); if(!box)return;
       if(dt.squad===undefined){ box.innerHTML='<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>';
-        fetch("/api/team/squad?sport="+encodeURIComponent(sp)+"&id="+encodeURIComponent(teamId)).then(function(r){return r.json()}).then(function(j){ dt.squad=j||{players:[]}; if(dt.tab==="squad")paintSquad(tm); }).catch(function(){ dt.squad={players:[],error:1}; if(dt.tab==="squad")paintSquad(tm); });
+        fetch("/api/team/squad?sport="+encodeURIComponent(sp)+"&id="+encodeURIComponent(teamId||"")+"&name="+encodeURIComponent((tm&&tm.name)||name||"")).then(function(r){return r.json()}).then(function(j){ dt.squad=j||{players:[]}; if(dt.tab==="squad")paintSquad(tm); }).catch(function(){ dt.squad={players:[],error:1}; if(dt.tab==="squad")paintSquad(tm); });
         return;
       }
       var pl=(dt.squad&&dt.squad.players)||[];
@@ -6581,10 +6672,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         box.innerHTML=hL; box.querySelectorAll(".sq-pl").forEach(function(row){ row.onclick=function(){ var pid=row.dataset.pid, pnm=row.dataset.pnm; if(pid)openPlayer(sp,pid,pnm,{photo:row.dataset.ph,number:row.dataset.num,pos:row.dataset.pos,team:tm.name||name,profile:true,src:"squad-last"}); }; });
         return;
       }
-      var byPos={}; pl.forEach(function(p){ var k=p.pos||tl({en:"Players",ko:"선수",ja:"選手",zh:"球员",es:"Jugadores",hi:"खिलाड़ी",vi:"Cầu thủ",th:"ผู้เล่น",ru:"Игроки",de:"Spieler",fr:"Joueurs",it:"Giocatori"}); (byPos[k]=byPos[k]||[]).push(p); });
-      var h='';
-      Object.keys(byPos).forEach(function(k){ h+='<div class="sv-sec"><div class="sv-sh">'+esc(k)+' <span style="font-size:11px;color:var(--muted);font-weight:600">'+byPos[k].length+'</span></div><div class="sv-card">'+byPos[k].map(function(p){ return '<div class="sv-row sq-pl" data-pid="'+esc(p.id!=null?p.id:"")+'" data-pnm="'+esc(p.name)+'" data-ph="'+esc(p.photo||"")+'" data-num="'+esc(p.number!=null?String(p.number):"")+'" data-pos="'+esc(p.pos||"")+'" style="cursor:pointer"><div class="sl" style="flex:1;min-width:0">'+(p.photo?'<img src="'+esc(p.photo)+'" style="width:26px;height:26px;border-radius:50%;object-fit:cover;margin-right:7px" onerror="this.remove()">':'')+'<span style="min-width:0;overflow:hidden;text-overflow:ellipsis">'+(p.number?'<b style="color:var(--muted);margin-right:6px">'+esc(p.number)+'</b>':'')+esc(p.name)+'</span></div>'+(p.age?'<div class="sr" style="font-size:12px;color:var(--muted)">'+tl({en:"age",ko:"나이",ja:"歳",zh:"岁",es:"edad",hi:"आयु",vi:"tuổi",th:"อายุ",ru:"возр.",de:"Alter",fr:"âge",it:"età"})+' '+esc(p.age)+' <span class="chev">›</span></div>':'<div class="sr"><span class="chev" style="color:var(--muted)">›</span></div>')+'</div>'; }).join("")+'</div></div>'; });
-      h+='<div class="sv-foot">'+tl({en:"Squad from API-Sports (cached). Tap a player for details.",ko:"선수단은 API-Sports 제공(캐시). 선수를 누르면 상세.",ja:"選手はAPI-Sports提供。",zh:"阵容来自 API-Sports。点击球员看详情。",es:"Plantilla de API-Sports.",hi:"API-Sports से।",vi:"Đội hình từ API-Sports.",th:"จาก API-Sports",ru:"Состав: API-Sports.",de:"Kader: API-Sports.",fr:"Effectif API-Sports.",it:"Rosa API-Sports."})+'</div>';
+      var h=squadHTML(sp,pl,dt.squad.kind);
       box.innerHTML=h;
       box.querySelectorAll(".sq-pl").forEach(function(row){ row.onclick=function(){ var pid=row.dataset.pid, pnm=row.dataset.pnm; if(pid)openPlayer(sp,pid,pnm,{photo:row.dataset.ph,number:row.dataset.num,pos:row.dataset.pos,team:tm.name||name,profile:true,src:"squad"}); else toastMsg(tl({en:"Player details not available.",ko:"선수 상세가 제공되지 않습니다.",ja:"選手詳細なし。",zh:"无球员详情。",es:"Sin detalles.",hi:"विवरण नहीं।",vi:"Không có chi tiết.",th:"ไม่มีรายละเอียด",ru:"Нет данных.",de:"Keine Details.",fr:"Pas de détails.",it:"Nessun dettaglio."})); }; });
     }
