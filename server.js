@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v661';
+const APP_VERSION = 'v662';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -2897,6 +2897,8 @@ async function tsFootballGames(date) {
   (ex.country || []).forEach(c => countries[c.id] = c.name);
   (ex.team || []).forEach(t => teams[t.id] = { name: t.name, logo: t.logo });
   (ex.competition || []).forEach(c => comps[c.id] = { name: c.name, logo: c.logo, country: countries[c.country_id] || '' });
+  // v661: 단계명(준결승·결승 등) — 공급사가 results_extra.stage를 줄 때만 사용(없으면 빈값, 추정 금지)
+  const stages = {}; (ex.stage || []).forEach(st => { if (st && st.id) stages[st.id] = st.name || ''; });
   // 실시간 오버레이 (진행 경기)
   const live = {};
   try {
@@ -2947,6 +2949,7 @@ async function tsFootballGames(date) {
       hs, as, state: _state, status: _status, statusLong: _statusLong,
       date: m.match_time ? new Date(m.match_time * 1000).toISOString() : null,
       elapsed, ftTs, ftBase, ftRun, ftCap,
+      stage: (m.round && m.round.stage_id && stages[m.round.stage_id]) || '', roundNum: (m.round && m.round.round_num) || null,
       cov: m.coverage ? { lineup: m.coverage.lineup ? 1 : 0, mlive: m.coverage.mlive ? 1 : 0 } : null   // 탭 노출 판단용(라인업/라이브)
     };
   });
