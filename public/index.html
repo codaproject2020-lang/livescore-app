@@ -1871,10 +1871,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(a.bucket>=1&&a.bucket<=3)return (a.dt||1e15)-(b.dt||1e15);    // 예정은 임박순
       return (b.dt||0)-(a.dt||0);                                      // 진행/종료는 최신
     });
-    // v663: 농구·배구·하키는 '같은 종목 안'에서 대표 리그(NBA·V리그·NHL) 우선 — 진행·6시간 이내(버킷 0~2) 자리만 종목 내에서 재배치.
+    // v663/v664: 농구·배구·하키는 '같은 종목 안'에서 대표 리그(NBA·V리그·NHL) 우선 — 종료 전(버킷 0~3) 자리만 종목 내에서 재배치.
     //   다른 종목과의 시간순 교차 배치·종료 버킷은 그대로(자리 위치 고정, 그 자리에 들어갈 경기만 리그 순위로).
     ["basketball","volleyball","hockey"].forEach(function(spx){
-      var slots=[]; cand.forEach(function(c,i){ if((c.g.sport||sp)===spx&&c.bucket<=2) slots.push(i); });
+      var slots=[]; cand.forEach(function(c,i){ if((c.g.sport||sp)===spx&&c.bucket<=3) slots.push(i); });   // v664: 캐러셀에 오른 '종료 전' 경기 전체(진행·6h·6~12h 최상위). 종료 버킷(4)은 제외
       if(slots.length<2) return;
       var items=slots.map(function(i){return cand[i];});
       items.sort(function(a,b){ if(a.r!==b.r)return a.r-b.r; if(a.bucket!==b.bucket)return a.bucket-b.bucket; return (a.dt||1e15)-(b.dt||1e15); });
@@ -2376,8 +2376,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return false;
   }
   // 축구 여자 경기 순위 보정: null=해당 없음. 유스(U17 여자 등)는 기존 유스 규칙(1300) 유지.
-  // v663: 연령별(U13~U23 명시)만 별도 블록 분리용. 리저브·B팀·아카데미는 기존처럼 같은 리그 블록 안(경기 정렬로 뒤)
-  var AGE_GROUP_RE=/\bU[\s-]?(1[0-9]|2[0-3])\b/i;
+  // v664: 별도 블록 분리는 U13~U19만(명령서의 U16·U18·U19 하단 그룹). U20~U23·리저브·B팀은 분리하지 않음 →
+  //   성인 리그에 뛰는 'Inter Milan U23' 같은 구단 2군 경기와 U23 경기의 기존 노출 순서(v663 이전)를 그대로 유지.
+  var AGE_GROUP_RE=/\bU[\s-]?1[0-9]\b/i;
   function isAgeGroupGame(g){ return AGE_GROUP_RE.test(String(g.home||""))||AGE_GROUP_RE.test(String(g.away||""))||AGE_GROUP_RE.test(String(g.league||"")); }
   function womenFbRank(g){
     if((g.sport||S.sport)!=="football"||!isWomenGame(g)||isYouthGame(g)) return null;
@@ -2980,7 +2981,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var m={},order=[];
     list.forEach(function(g){ var k=(g.country?g.country+" · ":"")+(g.league||tl({en:"Other",ko:"기타",ja:"その他",zh:"其他",es:"Otros",hi:"अन्य",vi:"Khác",th:"อื่นๆ",ru:"Другое",de:"Sonstige",fr:"Autres",it:"Altro"}));
       // v663: 축구는 같은 대회명 안에서도 남자·여자·연령별을 별도 블록으로(예: International Friendly의 남자 A매치·여자·U16 혼재 방지)
-      var cat=""; if((g.sport||S.sport)==="football"){ cat=isAgeGroupGame(g)?"Y":((isWomenGame(g)&&!isYouthGame(g))?"W":""); }   // 리저브(II·B팀)는 분리하지 않음 — 연령별(U13~U23)만
+      var cat=""; if((g.sport||S.sport)==="football"){ cat=isAgeGroupGame(g)?"Y":((isWomenGame(g)&&!isYouthGame(g))?"W":""); }   // 리저브(II·B팀)·U20~U23은 분리하지 않음 — U13~U19만
       var lgTxt=String(g.league||""); var showTag=cat&&!(cat==="W"?WOMEN_RE.test(lgTxt):AGE_GROUP_RE.test(lgTxt));
       if(cat) k+="\u0001"+cat;
       if(!m[k]){m[k]={name:k,logo:g.leagueLogo,games:[],lg:g.league,co:g.country,tag:showTag?cat:""};order.push(k);} m[k].games.push(g); });
