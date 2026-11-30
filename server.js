@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v664';
+const APP_VERSION = 'v666';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -7249,6 +7249,97 @@ async function tsNames(ids) {
   return map;
 }
 // ⚽ 순위표(TheSports season table) — match uuid → season → table → 팀명 해석. 10분 캐시.
+// ⭐ v666 고급데이터: 시즌 누적 통계(공급사 안내 정식 경로).
+//   축구: /football/season/recent/player/stat · /football/season/recent/team/stat (uuid=시즌 id)
+//   농구: /basketball/season/recent/player/stats · /basketball/season/recent/team/stats (uuid=시즌 id)
+//   미제공 값은 null(0으로 채우지 않음). 30분 캐시.
+const _n0 = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+async function _fbSeasonId(seasonQ, matchId) {
+  if (seasonQ) return { id: seasonQ, name: '' };
+  if (!matchId) return { id: '', name: '' };
+  const a = await tsFetch('/football/match/analysis', { uuid: matchId }, 300000, 9000).catch(() => null);
+  const info = a && a.results && a.results.info;
+  return { id: (info && info[9] && info[9][0]) || '', name: (info && info[9] && info[9][1]) || '' };
+}
+function _fbSeasonPlayer(x) {
+  const p = x.player || {}, t = x.team || {}; const rt = _n0(x.rating);
+  return {
+    id: p.id || '', name: p.name || '', photo: p.logo || '', pos: p.position || '', nat: p.nationality || '',
+    teamId: t.id || '', team: t.name || '', teamLogo: t.logo || '',
+    matches: _n0(x.matches), starts: _n0(x.first), minutes: _n0(x.minutes_played),
+    goals: _n0(x.goals), assists: _n0(x.assists), penalty: _n0(x.penalty),
+    shots: _n0(x.shots), sot: _n0(x.shots_on_target), keyPasses: _n0(x.key_passes), bigChances: _n0(x.big_chance_created),
+    passes: _n0(x.passes), passesAcc: _n0(x.passes_accuracy), tackles: _n0(x.tackles), interceptions: _n0(x.interceptions),
+    saves: _n0(x.saves), yc: _n0(x.yellow_cards), rc: _n0(x.red_cards),
+    rating: (rt && rt > 0) ? Math.round((rt > 100 ? rt / 1000 : rt) * 100) / 100 : null   // 공급값 ×1000(8275=8.28)
+  };
+}
+function _fbSeasonTeam(x) {
+  const t = x.team || {};
+  return {
+    id: t.id || '', name: t.name || '', logo: t.logo || '', matches: _n0(x.matches),
+    goals: _n0(x.goals), ga: _n0(x.goals_against), assists: _n0(x.assists), poss: _n0(x.ball_possession),
+    shots: _n0(x.shots), sot: _n0(x.shots_on_target), bigChances: _n0(x.big_chance_created), corners: _n0(x.corner_kicks),
+    passes: _n0(x.passes), passesAcc: _n0(x.passes_accuracy), tackles: _n0(x.tackles), interceptions: _n0(x.interceptions),
+    saves: _n0(x.saves), fouls: _n0(x.fouls), yc: _n0(x.yellow_cards), rc: _n0(x.red_cards)
+  };
+}
+app.get('/api/football/seasonstats', async (req, res) => {
+  const mid = String(req.query.id || '').replace(/^ts(?=[a-z0-9]{10,})/, '');
+  try {
+    const sea = await _fbSeasonId(String(req.query.season || ''), mid);
+    if (!sea.id) return res.json({ found: false, reason: 'no-season' });
+    const [pr, tr] = await Promise.all([
+      tsFetch('/football/season/recent/player/stat', { uuid: sea.id }, 1800e3, 12000).catch(() => null),
+      tsFetch('/football/season/recent/team/stat', { uuid: sea.id }, 1800e3, 12000).catch(() => null)
+    ]);
+    const players = ((pr && Array.isArray(pr.results)) ? pr.results : []).map(_fbSeasonPlayer).filter(p => p.id && p.name);
+    const teams = ((tr && Array.isArray(tr.results)) ? tr.results : []).map(_fbSeasonTeam).filter(t => t.id);
+    const team = String(req.query.team || '');
+    res.json({ found: players.length > 0 || teams.length > 0, seasonId: sea.id, seasonName: sea.name, players: team ? players.filter(p => String(p.teamId) === team) : players, teams });
+  } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
+// 농구: 시즌 구분(scope) 여러 개가 섞여 옴 → 경기 수 합이 가장 큰 scope(=정규시즌 주 데이터)만 사용. 합계 → 경기당 평균 변환.
+function _bkMainScope(rows) { const m = {}; rows.forEach(r => { m[r.scope] = (m[r.scope] || 0) + (_n0(r.matches) || 0); }); return Object.keys(m).sort((a, b) => m[b] - m[a])[0]; }
+const _avg = (v, g) => (v == null || !g) ? null : Math.round(v / g * 10) / 10;
+const _pctv = (m, a) => (m == null || !a) ? null : Math.round(m / a * 1000) / 10;
+app.get('/api/basketball/seasonstats', async (req, res) => {
+  const sid = String(req.query.season || '');
+  if (!sid) return res.json({ found: false, reason: 'no-season' });
+  try {
+    const [pr, tr] = await Promise.all([
+      tsFetch('/basketball/season/recent/player/stats', { uuid: sid }, 1800e3, 12000).catch(() => null),
+      tsFetch('/basketball/season/recent/team/stats', { uuid: sid }, 1800e3, 12000).catch(() => null)
+    ]);
+    let P = (pr && Array.isArray(pr.results)) ? pr.results : [], T = (tr && Array.isArray(tr.results)) ? tr.results : [];
+    const ps = _bkMainScope(P), ts = _bkMainScope(T);
+    P = P.filter(r => String(r.scope) === String(ps)); T = T.filter(r => String(r.scope) === String(ts));
+    const want = String(req.query.teams || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (want.length) P = P.filter(r => want.includes(String(r.team_id)));
+    // 선수 이름: 공식 선수단(고급데이터)에서. 팀 수만큼 6h 캐시 조회.
+    const tids = [...new Set(P.map(r => String(r.team_id)))].slice(0, 40);
+    const nm = {};
+    for (let i = 0; i < tids.length; i += 8) {
+      await Promise.all(tids.slice(i, i + 8).map(async tid => { const sq = await tsOfficialSquad('basketball', tid).catch(() => []); (sq || []).forEach(p => { nm[p.id] = p; }); }));
+    }
+    const tnm = await bskResolveNames([...new Set(T.map(r => String(r.team_id)).concat(tids))]).catch(() => ({}));
+    const tName = id => { const v = tnm && tnm[id]; return (v && (v.name || v)) || ''; };
+    const tLogo = id => { const v = tnm && tnm[id]; return (v && v.logo) || ''; };
+    const players = P.map(r => { const g = _n0(r.matches) || 0; const pinfo = nm[r.player_id] || {};
+      return { id: r.player_id, name: pinfo.name || '', number: pinfo.number || '', pos: pinfo.pos || '', teamId: r.team_id, team: tName(String(r.team_id)), gp: g, gs: _n0(r.first),
+        mpg: _avg(_n0(r.minutes_played), g), ppg: _avg(_n0(r.points), g), rpg: _avg(_n0(r.rebounds), g), apg: _avg(_n0(r.assists), g), spg: _avg(_n0(r.steals), g), bpg: _avg(_n0(r.blocks), g), tpg: _avg(_n0(r.turnovers), g),
+        fgp: _pctv(_n0(r.field_goals_scored), _n0(r.field_goals_total)), tpp: _pctv(_n0(r.three_points_scored), _n0(r.three_points_total)), ftp: _pctv(_n0(r.free_throws_scored), _n0(r.free_throws_total)),
+        tpmpg: _avg(_n0(r.three_points_scored), g), dd: _n0(r.double_doubles), td: _n0(r.triple_doubles), ts: _n0(r.true_shooting_percentage), per: _n0(r.player_impact_estimate) };
+    }).filter(p => p.gp > 0);
+    const teams = T.map(r => { const g = _n0(r.matches) || 0;
+      return { id: r.team_id, name: tName(String(r.team_id)), logo: tLogo(String(r.team_id)), gp: g,
+        ppg: _avg(_n0(r.points), g), oppg: _avg(_n0(r.points_against), g), rpg: _avg(_n0(r.rebounds), g), apg: _avg(_n0(r.assists), g), spg: _avg(_n0(r.steals), g), bpg: _avg(_n0(r.blocks), g), tpg: _avg(_n0(r.turnovers), g),
+        fgp: _pctv(_n0(r.field_goals_scored), _n0(r.field_goals_total)), tpp: _pctv(_n0(r.three_pointers_scored), _n0(r.three_pointers_total)), ftp: _pctv(_n0(r.free_throws_scored), _n0(r.free_throws_total)),
+        ortg: _n0(r.offensive_rating), drtg: _n0(r.defensive_rating), net: _n0(r.net_rating), paint: _n0(r.points_in_the_paint), fastbreak: _n0(r.fast_break_points) };
+    }).filter(t => t.gp > 0);
+    res.json({ found: players.length > 0 || teams.length > 0, seasonId: sid, scope: ps, players, teams });
+  } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
 app.get('/api/football/tsstanding', async (req, res) => {
   let id = String(req.query.id || ''); const seasonQ = String(req.query.season || '');
   id = id.replace(/^ts(?=[a-z0-9]{10,})/, '');
