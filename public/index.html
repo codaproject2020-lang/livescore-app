@@ -70,6 +70,9 @@ img{display:block}
 .stab{flex:0 0 auto;min-width:60px;padding:4px 10px 7px;display:flex;flex-direction:column;align-items:center;gap:4px;
   color:var(--muted);font-size:12.5px;font-weight:700;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}
 .stab .ic{font-size:22px;line-height:1}
+.stab-share{color:var(--navy)}.stab-share .ic{display:flex;align-items:center;justify-content:center;height:22px}   /* v681 승인 시안: 군청 아이콘+라벨, 종목 칸과 같은 크기·정렬 */
+html[data-theme="dark"] .stab-share{color:#c9d6f2}
+@media (max-width:440px){ .sporttabs{gap:0;padding-left:4px;padding-right:4px} .stab{flex:1 1 0;min-width:0;padding:4px 1px 7px;white-space:nowrap;letter-spacing:-0.2px} }   /* v682: 좁은 폭(320~430px)에서 전체+4종목+공유 6칸을 한 줄 균등 분배 — 가로 스크롤·잘림 0(실측 320/360/375/390/430) */
 .stab.on{color:var(--red);border-bottom-color:var(--red)}
 .stab.on .ic{filter:none}
 
@@ -1365,15 +1368,17 @@ html[data-theme="dark"] .hm-tm .hm-tl{background:#232f46}
 .gm2.sp-basketball{padding-top:7px;padding-bottom:7px}
 .gm2.sp-basketball .g2teams{gap:5px}
 .gm2.sp-basketball .gm-sub{padding-top:0;padding-bottom:0}
+/* v681: 축구 목록 카드(.fgm-main)는 별도 경로라 v674 축소가 적용되지 않았음(7/9px 그대로) → 같은 기준 25%↓: 위 7→5.25, 아래 9→6.75. 좌우·글자·로고는 그대로 */
+.fgm-main{padding-top:5.25px;padding-bottom:6.75px}
 .league{margin-top:7.5px;margin-bottom:7.5px}
-.hm-card,.hm-mini{padding-top:8px;padding-bottom:8px}
+.hm-card,.hm-mini{padding-top:8.25px;padding-bottom:8.25px}   /* v681: 기준 11px의 정확한 25%↓(종전 8px=27.3%) */
 .hm-lgh{margin-bottom:7px}
 .hm-vlist{gap:7px}
 .hm-sec{margin-top:12px;margin-bottom:7px}
 .hm-sphead{margin-top:10.5px;margin-bottom:6px}
 .hm-track{padding-bottom:4.5px}
 /* v675: '전체 경기' 목록 행도 같은 기준(세로 25%↓). 폭·글자·로고·행 높이 44px 이상 유지 */
-.ags-row{padding-top:7px;padding-bottom:7px}
+.ags-row{padding-top:6.75px;padding-bottom:6.75px}   /* v681: 기준 9px의 정확한 25%↓(종전 7px=22.2%) */
 .ags-lgh{margin-bottom:3px}
 .ags-list{padding:1.5px 0}
 </style>
@@ -1849,6 +1854,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       b.onclick=function(){ if(S.sport!==s.k){ S.sport=s.k; S.country=""; S.leagueF=""; S.filter="live"; load(); } };   // 종목 전환 시 진행 중 우선(없으면 자동 전체)
       n.appendChild(b);
     });
+    // v681: 승인 시안(APPROVED_HOCKEY_SHARE) — 하키 바로 오른쪽 마지막 칸 '사이트 공유' 액션. 종목 필터가 아님(선택 종목·날짜·필터·스크롤 그대로, 열 때 클립보드 쓰기 없음).
+    var shb=el("button","stab stab-share",'<span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.6l6.8-4"/><path d="M8.6 13.4l6.8 4"/></svg></span>'+t("share"));
+    shb.setAttribute("aria-label",t("shareApp")); shb.type="button";
+    shb.onclick=function(e){ if(e&&e.preventDefault)e.preventDefault(); openShare(); };
+    n.appendChild(shb);
   }
   // 통합 라이브(전 종목 주요 경기) 진입 — D안: 독립 배너 대신 주요 경기 제목 옆 버튼에서 호출
   function goUnifiedLive(){ if(S.sport!=="all"){ S.sport="all"; S.country=""; S.leagueF=""; S.filter="main"; if(S.screen==="live"||S.screen==="fav"){ S.base="home"; S.screen="home"; } load(); } }
