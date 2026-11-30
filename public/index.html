@@ -3751,8 +3751,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(!j||!j.ok){ box.innerHTML=''; return; }   // 조회 실패: 비움(정상 0건과 구분 — ok=false)
       var h='';
       if(j.thisMatch&&j.thisMatch.length){ h+=fbNewsSecT("📰",tl({en:"This match",ko:"이번 경기 직접 기사",ja:"この試合の記事",zh:"本场比赛报道",es:"Este partido",hi:"यह मैच",vi:"Trận này",th:"นัดนี้",ru:"Этот матч",de:"Dieses Spiel",fr:"Ce match",it:"Questa partita"}))+j.thisMatch.map(fbNewsCard).join(""); }
-      if(j.home&&j.home.length){ h+=fbNewsSecT("🏠",esc(hKo||hEn)+" "+t("news"))+j.home.map(fbNewsCard).join(""); }
-      if(j.away&&j.away.length){ h+=fbNewsSecT("🚌",esc(aKo||aEn)+" "+t("news"))+j.away.map(fbNewsCard).join(""); }
+      if(j.home&&j.home.length){ h+=fbNewsSecT("🏠",esc(tnTeam(hEn,"football")||hEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}))+j.home.map(fbNewsCard).join(""); }
+      if(j.away&&j.away.length){ h+=fbNewsSecT("🚌",esc(tnTeam(aEn,"football")||aEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}))+j.away.map(fbNewsCard).join(""); }
       if(j.league&&j.league.length){ h+=fbNewsSecT("🗞️",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻",es:"noticias de liga",hi:"लीग समाचार",vi:"tin giải đấu",th:"ข่าวลีก",ru:"новости лиги",de:"Liga-News",fr:"actus de la ligue",it:"notizie lega"}))+j.league.map(fbNewsCard).join(""); }
       if(j.general&&j.general.length){ h+=fbNewsSecT("🌐",tl({en:"All football news",ko:"전체 축구 뉴스",ja:"サッカー全般ニュース",zh:"足球综合新闻",es:"Noticias de fútbol",hi:"संपूर्ण फुटबॉल समाचार",vi:"Tin bóng đá chung",th:"ข่าวฟุตบอลทั่วไป",ru:"Футбольные новости",de:"Fußball-News",fr:"Actus football",it:"Notizie calcio"}))+j.general.map(fbNewsCard).join(""); }
       box.innerHTML=h;   // 전부 0건이면 빈 상태(안내 없음)
@@ -5583,8 +5583,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch("/api/footballnews?"+qs).then(function(r){return r.json();}).then(function(j){
       if(!j||!j.ok)return; var h="";
       if(j.h2h&&j.h2h.length){ h+=fbNewsSecT("📰",tl({en:"Match news",ko:"맞대결 뉴스",ja:"対戦ニュース",zh:"对阵新闻",es:"Noticias del duelo",hi:"मुकाबला समाचार",vi:"Tin trận đấu",th:"ข่าวการพบกัน",ru:"Новости матча",de:"Spiel-News",fr:"Actus du match",it:"Notizie match"}))+j.h2h.map(fbNewsCard).join(""); }
-      if(j.home&&j.home.length){ h+=fbNewsSecT("🏠",esc(j.homeName||hKo)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}))+j.home.map(fbNewsCard).join(""); }
-      if(j.away&&j.away.length){ h+=fbNewsSecT("🚌",esc(j.awayName||aKo)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}))+j.away.map(fbNewsCard).join(""); }
+      if(j.home&&j.home.length){ h+=fbNewsSecT("🏠",esc(tnTeam(hEn,"football")||hEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}))+j.home.map(fbNewsCard).join(""); }
+      if(j.away&&j.away.length){ h+=fbNewsSecT("🚌",esc(tnTeam(aEn,"football")||aEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}))+j.away.map(fbNewsCard).join(""); }
       if(h){ var sec=document.createElement("div"); sec.innerHTML=h; container.appendChild(sec); }
     }).catch(function(){});
   }
@@ -6438,8 +6438,36 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         h+=seaRow(L("gp"),P.gp+(P.gs!=null?" ("+P.gs+")":""))+seaRow(L("mpg"),P.mpg)+seaRow("PTS",P.ppg)+seaRow("REB",P.rpg)+seaRow("AST",P.apg)+seaRow("STL",P.spg)+seaRow("BLK",P.bpg)+seaRow("TO",P.tpg)+seaRow("FG%",P.fgp)+seaRow("3P%",P.tpp)+seaRow("FT%",P.ftp);
       }
       box.innerHTML=h+'</div></div>';
+      if(sport==="football"&&P.teamId&&j.seasonId){ var hb=document.createElement("div"); box.appendChild(hb); loadPlayerHistory(pid,P.teamId,P.team||"",j.seasonId,lg,hb); }
     }).catch(function(){ if(box.isConnected)seaErr(box,again); });
   }
+  function loadPlayerHistory(pid,teamId,teamName,seasonId,lg,box){
+    function again(){ loadPlayerHistory(pid,teamId,teamName,seasonId,lg,box); }
+    var ttl='<div class="sv-sh">🗓️ '+tl(HIST_L.hist)+'</div>';
+    box.innerHTML='<div class="sv-sec">'+ttl+'<div class="msg" style="padding:12px"><div class="big">⏳</div></div></div>';
+    fetch("/api/football/playerhistory?player="+encodeURIComponent(pid)+"&team="+encodeURIComponent(teamId)+"&season="+encodeURIComponent(seasonId)+"&limit=10").then(function(r){return r.json();}).then(function(j){
+      if(!box.isConnected)return;
+      if(!j||!j.found){ box.innerHTML='<div class="sv-sec">'+ttl+'<div class="msg" style="padding:12px">'+t("noStatsShow")+'</div></div>'; return; }
+      var scope=(LANG==="ko")?('팀의 최근 종료 '+j.checked+'경기 중 기록이 확인된 '+j.played+'경기'):(j.played+' confirmed of the team\'s last '+j.checked+' finished matches');
+      var h='<div class="sv-sec">'+ttl+'<div style="font-size:11px;color:var(--muted);margin:-2px 2px 6px">'+esc(scope)+(lg?' · '+esc(lg):'')+'</div>';
+      if(!j.rows.length){ h+='<div class="msg" style="padding:12px">'+t("noStatsShow")+'</div></div>'; box.innerHTML=h; return; }
+      h+='<table class="rank bsk fbpst"><thead><tr><th style="text-align:left">'+tl({en:"Match",ko:"경기",ja:"試合",zh:"比赛",es:"Partido",hi:"मैच",vi:"Trận",th:"แมตช์",ru:"Матч",de:"Spiel",fr:"Match",it:"Partita"})+'</th><th>'+tl(SEA_LBL.min)+'</th><th>G</th><th>A</th><th>'+tl(SEA_LBL.rt)+'</th></tr></thead><tbody>'+j.rows.map(function(r,i){ var my=r.home?r.hs:r.as, op=r.home?r.as:r.hs; var res=(my==null||op==null)?"":(my>op?"W":(my<op?"L":"D"));
+        return '<tr class="ph-row" data-i="'+i+'" style="cursor:pointer"><td class="tm" style="text-align:left"><span style="color:#8a93a3;font-size:11px">'+esc(String(r.date||"").slice(5,10))+'</span> '+(r.home?'':'@ ')+esc(tnTeam(r.opp||""))+' <b>'+(my==null?'-':my)+'–'+(op==null?'-':op)+'</b> <span class="wdlc '+(res==="W"?"w":res==="L"?"l":"d")+'" style="font-size:10px;padding:1px 4px">'+res+'</span></td><td>'+(r.minutes==null?'-':r.minutes)+(r.starter?'':'<span style="color:#8a93a3;font-size:10px"> SUB</span>')+'</td><td>'+(r.goals==null?'-':r.goals)+'</td><td>'+(r.assists==null?'-':r.assists)+'</td><td>'+(r.rating==null?'-':Number(r.rating).toFixed(1))+'</td></tr>'; }).join("")+'</tbody></table>';
+      h+='<div class="sv-foot" style="margin-top:8px">'+tl(HIST_L.career)+'</div></div>';
+      box.innerHTML=h;
+      box.querySelectorAll(".ph-row").forEach(function(tr){ tr.onclick=function(){ var r=j.rows[+tr.dataset.i]; openTsPastMatch("football",{tsid:r.tsid,homeTid:r.homeTid,awayTid:r.awayTid,home:r.home?teamName:r.opp,away:r.home?r.opp:teamName,hs:r.hs,as:r.as,date:r.date,state:"finished"},lg); }; });
+    }).catch(function(){ if(!box.isConnected)return; box.innerHTML='<div class="sv-sec">'+ttl+'<div class="msg" style="padding:12px"><div class="big">⚠️</div>'+t("loadFailRetry")+'<div style="margin-top:8px;text-align:center"><button class="refbtn ph-retry">↻</button></div></div></div>'; var b=box.querySelector(".ph-retry"); if(b)b.onclick=again; });
+  }
+  // ⭐ v673 과거 경기 열기 — 오늘 목록에 없어도 저장된 TheSports 경기 ID로 상세를 연다.
+  function openTsPastMatch(sport,m,league){
+    if(!m||!m.tsid)return;
+    var g={ id:"ts"+String(m.tsid).replace(/^ts/,""), tsid:String(m.tsid).replace(/^ts/,""), sport:sport, home:m.home||"", away:m.away||"", homeTid:m.homeTid||"", awayTid:m.awayTid||"", homeLogo:m.homeLogo||"", awayLogo:m.awayLogo||"",
+      hs:(m.hs!=null?m.hs:null), as:(m.as!=null?m.as:null), state:m.state||"finished", status:(m.state==="finished"?"FT":""), date:m.date||"", league:league||m.league||"" };
+    var sv=S.sport; S.sport=sport; try{ openDetail(g); } finally{ S.sport=sv; }
+  }
+  var HIST_L={season:{en:"Season matches",ko:"시즌 경기",ja:"シーズンの試合",zh:"赛季比赛",es:"Partidos de la temporada",hi:"सीज़न मैच",vi:"Trận trong mùa",th:"แมตช์ในฤดูกาล",ru:"Матчи сезона",de:"Saisonspiele",fr:"Matchs de la saison",it:"Partite stagione"},
+    hist:{en:"Match-by-match record",ko:"경기별 출전 기록",ja:"試合別出場記録",zh:"逐场出场记录",es:"Registro por partido",hi:"मैच-दर-मैच रिकॉर्ड",vi:"Thành tích từng trận",th:"สถิติรายแมตช์",ru:"Статистика по матчам",de:"Einsätze nach Spielen",fr:"Fiche match par match",it:"Presenze partita per partita"},
+    career:{en:"Career history and transfers aren't included in our data plan.",ko:"소속팀 이력·이적 기록은 현재 데이터 공급 범위에 포함되어 있지 않습니다.",ja:"所属歴・移籍歴は現在の提供範囲外です。",zh:"效力经历与转会记录不在当前数据范围内。",es:"El historial y los traspasos no están incluidos.",hi:"करियर/ट्रांसफ़र डेटा उपलब्ध नहीं।",vi:"Lịch sử CLB/chuyển nhượng chưa có.",th:"ไม่มีประวัติสโมสร/การย้ายทีม",ru:"История клубов и трансферы не входят в наш тариф.",de:"Vereinshistorie/Transfers nicht enthalten.",fr:"Historique/transferts non inclus.",it:"Storico club/trasferimenti non inclusi."}};
   function openPlayer(sport,pid,pname,info){
     if(!pid)return; info=info||{};
     var o=overlay("ovPlayer");
@@ -6732,9 +6760,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
           return h||('<div class="msg"><div class="big">📋</div>'+t("noRecentRec")+'</div>');
         }
         if(sel==="matches"){
-          var all=(j.next||[]).slice().reverse().concat(j.recent||[]);
-          if(!all.length)return '<div class="msg"><div class="big">📋</div>'+t("noRecentRec")+'</div>';
-          return '<div class="rec-list">'+all.map(function(m){return fbTeamMatchRow(m,teamId);}).join("")+'</div>';
+          // v673: 대회·시즌 전체 경기(공급사 시즌 일정)를 먼저 — 행은 저장된 경기 ID로 과거 경기 상세를 연다.
+          return '<div id="ftSeaGames"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
         }
         if(sel==="rank"){ return '<div id="ftRank"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>'; }
         if(sel==="squad"){ return '<div id="ftSquad"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>'; }
@@ -6747,6 +6774,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         if(_ftCur&&String(_ftCur.a[0])===String(teamId)) _ftCur.tab=sel;
         if(sel==="rank"){ loadFtRank(); }
         if(sel==="squad"){ loadFtSquad(); }
+        if(sel==="matches"){ loadFtSeasonGames(); }
         if(sel==="season"){ loadTeamSeason("football",teamId,{seasonId:seaSid,mid:matchTsid||"",league:opts.league||"",teamName:tm.name||teamName},$("#ftSeason")); }
       }
       var squadCache=null;
@@ -6777,6 +6805,20 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
           });
           standCache=h; box2.innerHTML=h; bindRank();
         }).catch(function(){ var b=$("#ftRank"); if(b)b.innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'</div>'; });
+      }
+      function loadFtSeasonGames(){
+        var box=$("#ftSeaGames"); if(!box)return;
+        function fallback(){ var all=(j.next||[]).slice().reverse().concat(j.recent||[]); var b=$("#ftSeaGames"); if(!b)return; b.innerHTML=all.length?('<div class="rec-list">'+all.map(function(m){return fbTeamMatchRow(m,teamId);}).join("")+'</div>'):('<div class="msg"><div class="big">📋</div>'+t("noRecentRec")+'</div>'); }
+        if(!seaSid){ fallback(); return; }
+        fetch("/api/football/teamseason?team="+encodeURIComponent(teamId)+"&season="+encodeURIComponent(seaSid)).then(function(r){return r.json();}).then(function(sj){
+          var b=$("#ftSeaGames"); if(!b)return;
+          if(!sj||!sj.found){ fallback(); return; }
+          var rows=(sj.upcoming||[]).slice(0,3).concat(sj.finished||[]);
+          function row(m,i){ var iH=String(m.homeTid)===String(teamId); var my=iH?m.hs:m.as, op=iH?m.as:m.hs; var res=(m.state!=="finished"||my==null)?"":(my>op?"w":(my<op?"l":"d"));
+            return '<div class="ft-sg" data-i="'+i+'" style="display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer"><span style="flex:0 0 46px;font-size:11px;color:var(--muted)">'+esc(String(m.date||"").slice(5,10))+(m.round?'<br>R'+m.round:'')+'</span><span style="flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(tnTeam(m.home))+' <b>'+(m.hs==null?'vs':m.hs+'–'+m.as)+'</b> '+esc(tnTeam(m.away))+'</span>'+(res?'<span class="wdlc '+res+'">'+res.toUpperCase()+'</span>':'<span style="font-size:11px;color:var(--muted)">'+esc(hhmm(m.date))+'</span>')+'</div>'; }
+          b.innerHTML='<div class="dt-sec-t">📅 '+tl(HIST_L.season)+(opts.league?' · '+esc(opts.league):'')+' <span style="font-size:11px;color:var(--muted)">('+(sj.finished||[]).length+'/'+sj.total+')</span></div>'+rows.map(row).join("");
+          b.querySelectorAll(".ft-sg").forEach(function(el2){ el2.onclick=function(){ openTsPastMatch("football",rows[+el2.dataset.i],opts.league||""); }; });
+        }).catch(function(){ fallback(); });
       }
       function bindRank(){ var b=$("#ftRank"); if(!b)return; b.querySelectorAll(".ft-rkr[data-tid]").forEach(function(tr){ tr.onclick=function(){ var tid=tr.dataset.tid; if(!tid||String(tid)===String(teamId))return; openFootballTeam(tid,tr.dataset.tn,tr.dataset.lg,"","home",{seasonId:seaSid,league:opts.league||""}); }; }); }
       paint();
@@ -7580,9 +7622,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function loadLeagues(){
       var box=$("#fnLg"); if(!box)return; var sp=st.sport;
       if(st.cache["lg:"+sp]){ renderLeagues(st.cache["lg:"+sp]); return; }
-      fetch("/api/discover/leagues?sport="+encodeURIComponent(sp)).then(function(r){return r.json();}).then(function(j){
+      // v673: 첫 진입 일시 네트워크 실패(운영 재현: ERR_FAILED) → 1회 자동 재시도 후 영역 안 '다시 시도' 버튼
+      var _try=0;
+      (function go(){ fetch("/api/discover/leagues?sport="+encodeURIComponent(sp)).then(function(r){ if(!r.ok)throw new Error("http "+r.status); return r.json();}).then(function(j){
         if(st.sport!==sp)return; st.cache["lg:"+sp]=j; renderLeagues(j);
-      }).catch(function(){ if($("#fnLg"))$("#fnLg").innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'</div>'; });
+      }).catch(function(){ if(st.sport!==sp)return; if(++_try<2){ setTimeout(go,1200); return; } var b=$("#fnLg"); if(!b)return; b.innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'<div style="margin-top:8px;text-align:center"><button class="refbtn" id="fnLgRetry">↻</button></div></div>'; var rb=$("#fnLgRetry"); if(rb)rb.onclick=function(){ _try=0; b.innerHTML='<div class="msg"><div class="big">⏳</div></div>'; go(); }; }); })();
     }
     function lgRow(lg){
       var disp=(LANG==="ko"&&lg.nameKo)?lg.nameKo:(tnLeague(lg.name)||lg.name);

@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v672';
+const APP_VERSION = 'v673';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -836,7 +836,12 @@ const _PREVIEW_RE = /프리뷰|미리보기|프리 ?매치|맞대결|관전 ?포
 function _inMatchWin(it, matchTs, lo, hi) { if (!matchTs || !it.ts) return false; const d = (it.ts - matchTs) / 86400000; return d >= (lo == null ? -6 : lo) && d <= (hi == null ? 2 : hi); }
 function _lgHit(txt, lgTerms) { const t = _fbNorm(txt); return (lgTerms || []).some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); }); }
 // 이번 경기 직접 기사 판정: 제외군 + 게시일이 경기일 창(−8일~+3일) 안.
+// v673: 경기 결과·하이라이트 집계 페이지(기사 아님)는 경기·팀 기사 자리에서 제외
+const _NOTARTICLE_RE = /경기 결과[·・ ]*하이라이트|하이라이트[·・ ]*골 기록|라이브 ?스코어|live ?score|match result|head to head|h2h stats|vs .{1,40} (prediction|odds)|배당|중계 일정/i;
+const _NOTARTICLE_SRC = /懂球帝|dongqiudi|flashscore|sofascore|aiscore|livescore|fotmob|besoccer|soccerway|forebet|betexplorer|oddsportal/i;
+function _isArticle(it) { return !(_NOTARTICLE_RE.test(it.title || '') || _NOTARTICLE_SRC.test(it.source || '')); }
 function _thisMatch(items, matchTs) {
+  items = (items || []).filter(_isArticle);
   const DAY = 86400000;
   return items.filter(it => {
     const txt = (it.title || '') + ' ' + (it.desc || '');
@@ -847,6 +852,7 @@ function _thisMatch(items, matchTs) {
 }
 // 팀 뉴스 필터: 제외군 아님 + (풀네임 매칭이면 통과, 짧은 지명성 용어는 축구 단서 필요).
 function _teamNews(items, teamTerms) {
+  items = (items || []).filter(_isArticle);   // v673: 결과 집계 페이지 제외
   return items.filter(it => {
     const txt = (it.title || '') + ' ' + (it.desc || '');
     if (_EXCL_RE.test(txt)) return false;
@@ -878,7 +884,9 @@ function _dedupStory(list) {
   return kept;
 }
 // 상대팀 느슨 언급(‘광주전/광주 원정’ 등 포함) — 이미 홈팀 기사+창 안이라 느슨해도 안전.
-function _mentionsLoose(it, terms) { const t = _fbNorm((it.title || '') + ' ' + (it.desc || '')); return terms.some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); }); }
+// v673: 한글 구단명은 'FC·축구단' 꼬리를 뗀 도시 어간도 인정('광주 FC' → '광주전'). 은퇴식 기사(포항 '광주전 은퇴식')가 이번 경기에서 빠지던 원인.
+function _koStem(x) { const s = String(x || '').replace(/\s*(FC|fc|에프씨|축구단|유나이티드|시티|스틸러스|현대|하나시티즌)$/g, '').trim(); return /[가-힣]/.test(s) && s.length >= 2 ? s : ''; }
+function _mentionsLoose(it, terms) { const t = _fbNorm((it.title || '') + ' ' + (it.desc || '')); const all = terms.concat(terms.map(_koStem).filter(Boolean)); return all.some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); }); }
 // Google News RSS 링크 → 실제 언론사 URL 해결.
 //   원인 확정(v660): 서버(Render) IP는 Google이 HTTP 429로 차단 → 기사 페이지 HTML 미수신 → 서명(data-n-a-sg) 없음 → batchexecute 디코드 불가.
 //   그러나 사용자 브라우저/폰에서 Google News URL은 클라이언트에서 발행사로 정상 리다이렉트됨(스포츠경향 등 검증 완료).
@@ -946,7 +954,8 @@ app.get('/api/footballnews', async (req, res) => {
   const oppTerms = Array.from(new Set([oppKo, opp, oppLocal, oppKoAlias].filter(Boolean)));
   // v672: 공급사 대회명의 국가 접두어·숫자 앞 공백 정규화 — '한국 K리그 1'/'Korean K League 1'로는 기사 검색 0건(실측) → 'K리그1'/'K League 1'
   const _lgClean = x => String(x || '').replace(/^(한국|일본|중국|Korean|Japanese|Chinese|English|Spanish|Italian|German|French)\s+/i, '').replace(/(K리그|J리그|J1리그)\s+(\d)/, '$1$2').trim();
-  const leagueTerms = Array.from(new Set([leagueKo, _lgClean(leagueKo), league, _lgClean(league)].filter(Boolean)));
+  // v673: 정리된 대회명만 검색어로 — 원 대회명('한국 K리그 1')을 함께 넣으면 Google 결과 7건·관련 0건(운영 실측), 정리명만이면 100건·관련 91건
+  const leagueTerms = Array.from(new Set([_lgClean(leagueKo), _lgClean(league)].filter(Boolean)));
   const map = it => ({ title: it.title, source: it.source, link: it.link, ts: it.ts, date: it.ts ? new Date(it.ts).toISOString() : '' });
   try {
     if (mode === 'match' || mode === 'overview') {
@@ -958,7 +967,7 @@ app.get('/api/footballnews', async (req, res) => {
         _gnewsSearch(_orPhrase(teamTerms)), _gnewsSearch(_orPhrase(oppTerms))]);
       // 2) 이번 경기 직접 기사 = 맞대결 결과 + (팀 기사 중 상대팀도 언급 + 축구단서). 유스·여자·과거 제외 + 경기일 창 + 스토리 중복 묶음.
       //   + 프리뷰 승격: 상대팀명이 제목·요약에 없어도(본문에만 명시) 프리뷰 단서 + 경기일 창 + (대회명 언급 or 상대 느슨 언급)이면 이번 경기로 승격.
-      const lgPromo = Array.from(new Set([leagueKo, league, _lgClean(leagueKo), _lgClean(league), FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', _lgClean(leagueKo)].filter(Boolean)));
+      const lgPromo = Array.from(new Set([_lgClean(leagueKo), _lgClean(league), FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
       const _promote = (it, oppT) => {
         const tx = (it.title || '') + ' ' + (it.desc || '');
         if (!_FBCUE_RE.test(tx)) return false;
@@ -979,7 +988,7 @@ app.get('/api/footballnews', async (req, res) => {
         return res.json({ ok: true, mode, homeName: teamKo || team, awayName: oppKo || opp, h2h: linkFirst(thisMatch), thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away) });
       }
       // overview: 이번 경기 → 팀 → 리그 → 전체 축구(보조). 뒤 섹션에서 앞 섹션 스토리 중복 제거.
-      const lgTermsO = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', _lgClean(leagueKo)].filter(Boolean)));
+      const lgTermsO = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
       let leagueItems = [];
       if (lgTermsO.length) { const rawL = await _gnewsSearch(_orPhrase(lgTermsO)); const BLK = /족구|풋살|당구/i; leagueItems = _dedupStory(rawL.filter(it => _relevant(it, [lgTermsO]) && !BLK.test((it.title || '') + ' ' + (it.desc || '')) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')))).slice(0, 6).map(map); }
       const seenToks = [...thisMatch, ...home, ...away].map(_tokset);
@@ -995,7 +1004,7 @@ app.get('/api/footballnews', async (req, res) => {
     if (mode === 'league') {
       // 리그 화면: 대회 직접 기사(+그 리그를 직접 다룬 구단 기사 — 리그명 언급으로 함께 수집됨) 우선.
       //   부족하면 '전체 축구 뉴스'(ESPN soccer, 출처·링크 유지)를 별도 구분으로 보조. 중복 제거. 0건과 조회실패는 ok로 구분.
-      const lgTerms = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', _lgClean(leagueKo)].filter(Boolean)));
+      const lgTerms = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
       if (!lgTerms.length) return res.json({ ok: false, mode, reason: 'need league', league: [], general: [] });
       const rawL = await _gnewsSearch(_orPhrase(lgTerms));
       // 동일 문자열 타 종목 제거: 'J1리그'는 족구 리그와 문자열 충돌 → 명백한 비축구 도메인어 블록.
@@ -7461,6 +7470,10 @@ app.get('/api/football/tsteam', async (req, res) => {
       return { id: a[0], comp: a[1], status: a[2], time: a[3], home: h[0], away: aw[0], hs: (h[2] != null ? h[2] : null), as: (aw[2] != null ? aw[2] : null), season: (a[9] && a[9][1]) || '' };
     }
     const recentRaw = ((side === 'home' ? hist.home : hist.away) || []).map(decM).filter(Boolean);
+    // v673: 경기 상세 경로에서 '이미 끝난 그 경기'는 자기 분석 history에 없음 → 순위표 경로(다음 경기 분석)와 목록이 달라지던 원인. 종료(8)면 맨 앞에 포함.
+    try { const self = R && R.info ? decM(R.info) : null;
+      if (self && String(self.id) === String(match) && self.status === 8 && (String(self.home) === String(id) || String(self.away) === String(id)) && !recentRaw.some(m => String(m.id) === String(self.id))) recentRaw.unshift(self);
+    } catch (e) {}
     const futureRaw = ((side === 'home' ? fut.home : fut.away) || []).map(decM).filter(Boolean);
     const recent = recentRaw.slice(0, 10), next = futureRaw.slice(0, 5);
     let w = 0, d = 0, l = 0;
@@ -7556,6 +7569,60 @@ async function _fbMatchTeamStats(id, hint) {
   return { home: _fbTeamStatMap(H), away: _fbTeamStatMap(A) };
 }
 // ⚽ 경기 선수 기록(고급데이터 player_stats/detail) — 평점·출전시간·득점·도움·슈팅·패스·태클 등. 이름/사진/등번호는 라인업에서.
+// ⭐ v673 과거 경기·경기별 출전 기록 — 계약에서 실제 열린 경로만 사용:
+//   /football/match/season/recent(uuid=시즌) = 시즌 전 경기(ID·점수·상태) ✔, /football/match/player_stats/detail(경기별 선수 기록) ✔
+//   선수 커리어/이적/수상(/football/player/list·honor·transfer)은 권한 거부 또는 빈 응답 → 사용하지 않음(화면에 '공급 범위 밖' 안내).
+async function _fbSeasonMatches(season) {
+  const r = await tsFetch('/football/match/season/recent', { uuid: season }, 600e3, 12000).catch(() => null);
+  return (r && Array.isArray(r.results)) ? r.results : [];
+}
+function _fbScore(arr) { if (!Array.isArray(arr)) return null; const reg = Number(arr[0]); const ot = Number(arr[5]); return (ot > 0) ? ot : (isNaN(reg) ? null : reg); }
+app.get('/api/football/teamseason', async (req, res) => {
+  const team = String(req.query.team || ''), season = String(req.query.season || '');
+  if (!team || !season) return res.json({ found: false, reason: 'need team & season' });
+  try {
+    const all = await _fbSeasonMatches(season);
+    const mine = all.filter(m => String(m.home_team_id) === team || String(m.away_team_id) === team);
+    const nm = await tsNames(mine.flatMap(m => [m.home_team_id, m.away_team_id])).catch(() => ({}));
+    const rows = mine.map(m => { const st = Number(m.status_id); const fin = st === 8; const live = st >= 2 && st <= 7;
+      return { id: 'ts' + m.id, tsid: m.id, date: m.match_time ? new Date(m.match_time * 1000).toISOString() : '', round: (m.round && m.round.round_num) || null,
+        homeTid: m.home_team_id, awayTid: m.away_team_id, home: (nm[m.home_team_id] && nm[m.home_team_id].name) || '', away: (nm[m.away_team_id] && nm[m.away_team_id].name) || '',
+        homeLogo: (nm[m.home_team_id] && nm[m.home_team_id].logo) || '', awayLogo: (nm[m.away_team_id] && nm[m.away_team_id].logo) || '',
+        hs: (fin || live) ? _fbScore(m.home_scores) : null, as: (fin || live) ? _fbScore(m.away_scores) : null,
+        state: fin ? 'finished' : (live ? 'live' : (st === 1 ? 'scheduled' : 'other')), statusId: st };
+    });
+    const finished = rows.filter(r => r.state === 'finished').sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const upcoming = rows.filter(r => r.state === 'scheduled' || r.state === 'live').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    res.set('Cache-Control', 'public, max-age=120');
+    res.json({ found: rows.length > 0, team, season, finished, upcoming, total: rows.length });
+  } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
+// 선수 경기별 기록 — 그 선수 팀의 시즌 종료 경기에서 경기별 선수 기록을 조회해 '확인된 경기'만 반환(최근 limit경기 범위).
+app.get('/api/football/playerhistory', async (req, res) => {
+  const pid = String(req.query.player || ''), team = String(req.query.team || ''), season = String(req.query.season || '');
+  const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
+  if (!pid || !team || !season) return res.json({ found: false, reason: 'need player, team, season' });
+  try {
+    const all = await _fbSeasonMatches(season);
+    const fin = all.filter(m => Number(m.status_id) === 8 && (String(m.home_team_id) === team || String(m.away_team_id) === team)).sort((a, b) => (b.match_time || 0) - (a.match_time || 0));
+    const scope = fin.slice(0, limit);
+    const n = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+    const got = await Promise.all(scope.map(async m => {
+      const d = await tsFetch('/football/match/player_stats/detail', { uuid: m.id }, 6 * 3600e3, 9000).catch(() => null);
+      const list = (d && Array.isArray(d.results)) ? d.results : null;
+      if (!list) return { m, status: 'na' };
+      const x = list.find(r => String(r.player_id) === pid);
+      return { m, status: x ? 'played' : 'absent', x };
+    }));
+    const oppIds = scope.map(m => String(m.home_team_id) === team ? m.away_team_id : m.home_team_id);
+    const nm = await tsNames(oppIds).catch(() => ({}));
+    const rows = got.filter(g => g.status === 'played').map(g => { const m = g.m, x = g.x; const home = String(m.home_team_id) === team; const opp = home ? m.away_team_id : m.home_team_id; const rt = n(x.rating);
+      return { id: 'ts' + m.id, tsid: m.id, date: m.match_time ? new Date(m.match_time * 1000).toISOString() : '', home, oppTid: opp, opp: (nm[opp] && nm[opp].name) || '', oppLogo: (nm[opp] && nm[opp].logo) || '',
+        hs: _fbScore(m.home_scores), as: _fbScore(m.away_scores), homeTid: m.home_team_id, awayTid: m.away_team_id,
+        starter: x.first === 1 || x.first === true, minutes: n(x.minutes_played), goals: n(x.goals), assists: n(x.assists), rating: (rt && rt > 0 && rt <= 10) ? rt : null, yc: n(x.yellow_cards), rc: n(x.red_cards) }; });
+    res.json({ found: true, season, team, teamFinished: fin.length, checked: scope.length, played: rows.length, notAvailable: got.filter(g => g.status === 'na').length, rows });
+  } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
 app.get('/api/football/tsplayers', async (req, res) => {
   let id = String(req.query.id || ''); id = id.replace(/^ts(?=[a-z0-9]{10,})/, '');
   if (!id) return res.json({ found: false, players: [] });
