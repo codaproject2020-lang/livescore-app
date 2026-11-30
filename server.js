@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v666';
+const APP_VERSION = 'v667';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -7296,6 +7296,10 @@ app.get('/api/football/seasonstats', async (req, res) => {
     const players = ((pr && Array.isArray(pr.results)) ? pr.results : []).map(_fbSeasonPlayer).filter(p => p.id && p.name);
     const teams = ((tr && Array.isArray(tr.results)) ? tr.results : []).map(_fbSeasonTeam).filter(t => t.id);
     const team = String(req.query.team || '');
+    // v667: 리그 전체가 0인 항목 = 공급사 미제공 → null(0 채움 금지). 하위 리그는 슈팅·패스 등을 안 줌.
+    const _nullAllZero = (rows, keep) => { if (!rows.length) return; Object.keys(rows[0]).forEach(k => { if (keep.indexOf(k) >= 0) return; if (rows.every(r => typeof r[k] === 'number' && r[k] === 0)) rows.forEach(r => { r[k] = null; }); }); };
+    _nullAllZero(teams, ['matches', 'goals', 'ga', 'yc', 'rc']);
+    _nullAllZero(players, ['matches', 'goals', 'yc', 'rc']);
     res.json({ found: players.length > 0 || teams.length > 0, seasonId: sea.id, seasonName: sea.name, players: team ? players.filter(p => String(p.teamId) === team) : players, teams });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
