@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v675';
+const APP_VERSION = 'v676';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -988,6 +988,7 @@ async function _resolveList(items) {
 }
 app.get('/api/footballnews', async (req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
+  res.set('X-Naver-Ready', (process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) ? '1' : '0');   // v676: 키 값은 노출하지 않고 설정 여부만
   const _m = String(req.query.mode || 'team'); const mode = (_m === 'match' || _m === 'league' || _m === 'overview') ? _m : 'team';
   const matchTs = Date.parse(String(req.query.date || '')) || 0;   // 경기일(이번 경기 직접 기사 판정)
   const team = String(req.query.team || '').trim(), teamKo = String(req.query.teamKo || '').trim();
@@ -1639,7 +1640,20 @@ app.get('/api/rank', async (req, res) => {
       else if (!league || /MLB|major\s*league|메이저|american\s*league|national\s*league|아메리칸|내셔널/i.test(league)) out = await rankMLB(season);
       else out = { table: [], note: 'unmapped' };
     }
-    else if (sport === 'basketball') out = await rankBasketball(league, season);
+    else if (sport === 'basketball') {
+      // v676: 순위 메뉴도 TheSports 공식표(팀 ID = TheSports) 우선. 다른 공급사 숫자 ID가 팀 상세로 넘어가 이름 추정 연결되던 경로 제거.
+      try {
+        const comps = await _bskResolveMajorComps().catch(() => ({}));
+        const c = comps[bskLeagueAlias(league)] || null;
+        const reqY = (String(season || '').match(/\d{4}/) || [])[0];
+        if (c && c.id && (!reqY || reqY === hoopSeason().slice(0, 4))) {
+          const v = await bskStandingTS(c.id);
+          const rowsOf = v && v.found ? (v.groups && v.groups.length ? v.groups.flatMap(g => g.table.map(r => Object.assign({}, r, { group: g.name }))) : (v.table || [])) : [];
+          if (rowsOf.length >= 2) out = { table: rowsOf.map(r => ({ rank: r.rank, teamId: r.teamId, team: r.team, teamKo: r.teamKo, logo: r.logo, group: r.group || '', played: r.played, win: r.win, loss: r.loss, pct: (r.pct != null ? Number(r.pct).toFixed(3).replace(/^0/, '') : null), points: null })), kind: 'basketball', season: hoopSeason(), seasonId: v.seasonId || '', compId: c.id, src: 'thesports' };
+        }
+      } catch (e) { }
+      if (!out || !out.table || !out.table.length) { out = await rankBasketball(league, season); if (out && out.table && out.table.length) { out.src = 'apisports'; out.idNs = 'apisports'; } }
+    }
     else if (sport === 'volleyball') out = await rankVolleyball(league, season);
     else if (sport === 'hockey') out = await rankHockey(league, season);
     res.json(out);
@@ -1977,7 +1991,8 @@ app.get('/api/player', async (req, res) => {
       player: {
         id: p.id, name: p.name || '', photo: p.logo || '', nationality: nat,
         position: p.position || '', number: p.shirt_number != null ? p.shirt_number : (p.number != null ? p.number : null),
-        age, height: ht ? (ht + ' cm') : '', weight: wt ? (wt + ' kg') : '', team, season: '', stats: null,
+        // v676: 원본에 단위 필드가 없음(Armstrong 190/180 실측). kg로 보기 어려운 값(>160)은 단위를 붙이지 않고 원본 숫자만 표시 — 임의 변환 금지.
+        age, height: ht ? (ht + ' cm') : '', weight: wt ? (wt > 160 ? String(wt) : (wt + ' kg')) : '', weightUnitUnknown: !!(wt && wt > 160), team, season: '', stats: null,
         marketValue: num(p.market_value), marketCur: p.market_value_currency || '', contractUntil: num(p.contract_until) ? new Date(num(p.contract_until) * 1000).toISOString().slice(0, 10) : ''
       }, src: 'thesports'
     });
@@ -4283,14 +4298,16 @@ app.get('/api/basketball/playerrecent', async (req, res) => {
     cand.sort((a, b) => b.date - a.date);
     const nm = id => (teamMap[id] && teamMap[id].name) || '';
     const lg = id => (teamMap[id] && teamMap[id].logo) || '';
-    const games = [];
+    const games = []; const diag = [];   // v676: 후보 경기별 제외 사유(팀 최근 경기 ≠ 선수 확인 출전)
     for (const m of cand) {
       if (games.length >= 5) break;
-      let lu = await tsBasketballLineup(m.id).catch(() => null);
-      if (!lu) { const snap = await _snapGet('box|' + m.id).catch(() => null); if (snap && snap.v && (snap.v.home || snap.v.away)) lu = snap.v; }
-      if (!lu) continue;
+      let lu = await tsBasketballLineup(m.id).catch(() => null), src = lu ? 'lineup_live' : '';
+      if (!lu) { const snap = await _snapGet('box|' + m.id).catch(() => null); if (snap && snap.v && (snap.v.home || snap.v.away)) { lu = snap.v; src = 'snapshot'; } }
+      if (!lu) { diag.push({ mid: m.id, date: m.date, reason: 'no-boxscore' }); continue; }   // 종료 후 lineup_live 미제공 + 라이브 스냅샷 없음(player_stats/detail 권한 거부)
       const row = [].concat(lu.home || [], lu.away || []).find(p => p && String(p.id) === pid);
-      if (!row || (row.min === 0 && row.pts === 0 && row.reb === 0 && row.ast === 0 && row.starter !== true)) continue;   // 미출전/빈 기록 제외(실제 0 선발은 포함)
+      if (!row) { diag.push({ mid: m.id, date: m.date, reason: 'not-in-boxscore', src }); continue; }
+      if (row.min === 0 && row.pts === 0 && row.reb === 0 && row.ast === 0 && row.starter !== true) { diag.push({ mid: m.id, date: m.date, reason: 'dnp', src }); continue; }   // 미출전/빈 기록 제외(실제 0 선발은 포함)
+      diag.push({ mid: m.id, date: m.date, reason: 'ok', src });
       const isHome = String(m.homeId) === String(tid) || (lu.home || []).some(p => String(p.id) === pid);
       const oppId = isHome ? m.awayId : m.homeId;
       const myPts = isHome ? m.hs : m.as, opPts = isHome ? m.as : m.hs;
@@ -4298,7 +4315,7 @@ app.get('/api/basketball/playerrecent', async (req, res) => {
         homeId: m.homeId, awayId: m.awayId, hs: m.hs, as: m.as, isHome, win: myPts > opPts,
         min: row.min, pts: row.pts, reb: row.reb, ast: row.ast });
     }
-    const v = { found: games.length > 0, pid, tid, games };
+    const v = { found: games.length > 0, pid, tid, games, teamGames: cand.length, diag };
     _bskPlayerRecentCache.set(ck, { t: Date.now(), v });
     res.json(v);
   } catch (e) { res.json({ found: false, games: [], error: String((e && e.message) || e) }); }
@@ -4315,7 +4332,21 @@ function _bskSeasonMatch(a, b) {
   if (ya && yb) return ya === yb;
   return _nrm(a) === _nrm(b);
 }
-app.get('/api/basketball/standing', async (req, res) => {
+// v676: TheSports season/list가 빈 대회(WKBL·KBL·NBA 운영 실측 array(0))는 실제 경기(diary)의 season_id로 현재 시즌 확인.
+const _bskCompSeasonCache = new Map();
+async function _bskSeasonFromDiary(comp) {
+  if (!comp) return '';
+  const c = _bskCompSeasonCache.get(comp); if (c && Date.now() - c.t < 3 * 3600e3) return c.v;
+  let v = '', best = 0;
+  for (let i = 0; i < 28 && !v; i += 7) {
+    const days = []; for (let k = i; k < i + 7; k++) days.push(new Date(Date.now() - k * 864e5).toISOString().slice(0, 10).replace(/-/g, ''));
+    const ds = await Promise.all(days.map(ymd => tsFetch('/basketball/match/diary', { date: ymd }, 3600000, 8000).catch(() => null)));
+    ds.forEach(d => ((d && d.results) || []).forEach(x => { if (x && x.competition_id === comp && x.season_id && (x.match_time || 0) > best) { best = x.match_time || 0; v = String(x.season_id); } }));
+  }
+  _bskCompSeasonCache.set(comp, { t: Date.now(), v });
+  return v;
+}
+const _bskStandingHandler = async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const comp = String(req.query.comp || '');
   if (!comp) return res.json({ found: false, error: 'no comp' });
@@ -4332,9 +4363,10 @@ app.get('/api/basketball/standing', async (req, res) => {
     const sl = await tsFetch('/basketball/season/list', { uuid: comp }, 6 * 3600e3, 9000).catch(() => null);
     const seasons = (sl && sl.results) || [];
     const withTable = seasons.filter(s => s && (s.has_table == 1));
-    const season = withTable.find(s => s.is_current == 1)
+    let season = withTable.find(s => s.is_current == 1)
       || withTable.slice().sort((a, b) => (+b.start_time || 0) - (+a.start_time || 0))[0]
       || seasons.find(s => s.is_current == 1) || seasons[0];
+    if (!season || !season.id) { const dsid = await _bskSeasonFromDiary(comp).catch(() => ''); if (dsid) season = { id: dsid, year: '' }; }
     if (season && season.id) {
       const sd = await tsFetch('/basketball/season/recent/table/detail', { uuid: season.id }, 1800e3, 9000).catch(() => null);
       const tbls = (sd && sd.results) || [];
@@ -4352,21 +4384,23 @@ app.get('/api/basketball/standing', async (req, res) => {
       }).filter(r => r.played != null);
       const sortTable = table => { table.sort((a, b) => (a.rank != null && b.rank != null) ? (a.rank - b.rank) : ((b.pct - a.pct) || (b.win - a.win))); table.forEach((r, i) => { if (r.rank == null) r.rank = i + 1; }); return table; };
       // 1) 단일 '정규/시즌' 순위표 우선 (일반 리그: NBA 등)
-      const pickT = tbls.find(t => t && t.scope === 5 && (t.rows || []).length)   // 5=Regular season
-        || tbls.find(t => t && t.scope === 1 && (t.rows || []).length)            // 1=Season
+      const _s5 = tbls.filter(t => t && t.scope === 5 && (t.rows || []).length);
+      const pickT = (_s5.length === 1 ? _s5[0] : null)   // 5=Regular season (단일). NBA처럼 동·서부 2개면 아래 그룹 처리
+        || (_s5.length > 1 ? null : null)
+        || (_s5.length ? null : tbls.find(t => t && t.scope === 1 && (t.rows || []).length))            // 1=Season
         || ((tbls.length === 1 && (tbls[0].rows || []).length) ? tbls[0] : null);
       if (pickT && (pickT.rows || []).length >= 2) {
         const rrows = pickT.rows;
         const nm = await bskResolveNames(rrows.map(r => r.team_id)).catch(() => ({}));
         const table = sortTable(mkTable(rrows, nm));
         if (table.length >= 2) {
-          const v = { found: true, league: (cinfo && cinfo.name) || '', leagueKo: (KL.comp && KL.comp[comp]) || '', leagueLogo: (cinfo && cinfo.logo) || '', season: (season.year || ''), table, src: 'official' };
+          const v = { found: true, league: (cinfo && cinfo.name) || '', leagueKo: (KL.comp && KL.comp[comp]) || '', leagueLogo: (cinfo && cinfo.logo) || '', season: (season.year || ''), seasonId: season.id, table, src: 'official' };
           _bskStandCache.set(comp, { t: Date.now(), v, good: true });   // 검증된 정상 캐시
           return res.json(v);
         }
       }
       // 2) 조별 예선(FIBA 등): 여러 개의 그룹 테이블을 모두 묶어서 반환(AiScore처럼 그룹별 순위 표시).
-      const grpTbls = tbls.filter(t => t && (t.rows || []).length);
+      const grpTbls = _s5.length > 1 ? _s5 : tbls.filter(t => t && (t.rows || []).length);   // v676: NBA 동·서부(정규) 우선, 컵 대회 조(scope 3) 제외
       if (grpTbls.length >= 1) {
         const allIds = []; grpTbls.forEach(t => (t.rows || []).forEach(r => { if (r.team_id) allIds.push(r.team_id); }));
         const nm = await bskResolveNames(allIds).catch(() => ({}));
@@ -4377,7 +4411,7 @@ app.get('/api/basketball/standing', async (req, res) => {
         }).filter(gp => gp.table.length >= 1);
         if (groups.length) {
           // 단일 그룹이면 평면 table로도 제공(기존 렌더 호환), 복수면 groups로.
-          const v = { found: true, league: (cinfo && cinfo.name) || '', leagueKo: (KL.comp && KL.comp[comp]) || '', leagueLogo: (cinfo && cinfo.logo) || '', season: (season.year || ''),
+          const v = { found: true, league: (cinfo && cinfo.name) || '', leagueKo: (KL.comp && KL.comp[comp]) || '', leagueLogo: (cinfo && cinfo.logo) || '', season: (season.year || ''), seasonId: season.id,
             groups, table: (groups.length === 1 ? groups[0].table : []), src: 'official-groups' };
           _bskStandCache.set(comp, { t: Date.now(), v, good: true });
           return res.json(v);
@@ -4413,7 +4447,10 @@ app.get('/api/basketball/standing', async (req, res) => {
       && (!reqSeason || _bskSeasonMatch(reqSeason, cg.v.season))) return res.json(Object.assign({}, cg.v, { cached: true }));
   // 캐시도 없으면 '공식 순위 조회 실패' + 재시도. diary 집계를 정상 순위로 표시하지 않음.
   return res.json({ found: false, error: 'official-standing-failed', retry: true });
-});
+};
+app.get('/api/basketball/standing', _bskStandingHandler);
+// v676: 내부 호출용(순위 메뉴) — API-Sports 폴백 없이 TheSports 공식표만.
+function bskStandingTS(comp) { return new Promise(resolve => { _bskStandingHandler({ query: { comp } }, { set() {}, json(v) { resolve(v); } }).catch(() => resolve(null)); }); }
 // ⚽ 팀 과거 경기 — 팀 정보 API가 비어도 diary 집계로 '그 전 기록'을 보여준다(이전 시즌까지). 30분 캐시.
 const _fbTeamGamesCache = new Map();
 app.get('/api/football/teamgames', async (req, res) => {
@@ -4675,7 +4712,8 @@ const DISCOVER_FB = [
   { key: 'seriea',  label: 'Italian Serie A',        ko: '세리에 A',      flag: '🇮🇹', match: 'serie a' },
   { key: 'ligue1',  label: 'French Ligue 1',         ko: '리그 1',        flag: '🇫🇷', match: 'ligue 1' },
   { key: 'ucl',     label: 'UEFA Champions League',  ko: '챔피언스리그',  flag: '🇪🇺', match: 'uefa champions league' },
-  { key: 'k1',      label: 'K League 1',             ko: 'K리그1',        flag: '🇰🇷', match: 'k league 1' }
+  { key: 'k1',      label: 'K League 1',             ko: 'K리그1',        flag: '🇰🇷', match: 'k league 1' },
+  { key: 'j1',      label: 'J1 League',              ko: 'J1리그',        flag: '🇯🇵', match: 'j1 league' }   // v676: 가시와 등 J1 팀이 검색 색인(123팀)에 없던 원인
 ];
 //  ⚠️ 농구 대회 UUID 는 하드코딩하지 않는다(숫자 12/91/… 는 API-Sports ID라 TheSports엔 무효).
 //     diary(results_extra.competition)의 실제 TheSports comp id를 bskLeagueAlias로 식별해 해석(검증된 엔드포인트).
@@ -6719,7 +6757,9 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
 const _tsTeamIdByNameCache = new Map();
 async function tsResolveTeamIdByName(sport, wantName, baseDate) {
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const want = norm(wantName); if (!want) return null;
+  // v676: 다른 공급사 여자부 표기(…W) → TheSports 표기. 'Busan BNK Sum W'가 부분일치로 'USA'(국가대표)에 연결되던 원인 차단.
+  const ALIAS = { sbirdsw: 'sinhanbanksbirds', wooriwonw: 'wooribankwibee', samsungblueminxw: 'samsunglifeblueminx', busanbnksumw: 'bnksumwomen', kbstarsw: 'kbstars', hanabankw: 'bucheonkebhanabank' };
+  let want = norm(wantName); if (!want) return null; if (ALIAS[want]) want = ALIAS[want];
   const key = sport + '|' + want + '|' + baseDate;
   const hit = _tsTeamIdByNameCache.get(key); if (hit && Date.now() - hit.t < 6 * 3600e3) return hit.v;
   const path = '/' + sport + '/match/diary';
@@ -6736,7 +6776,12 @@ async function tsResolveTeamIdByName(sport, wantName, baseDate) {
     }
   } catch (e) { }
   let best = null, bestExact = false;
-  for (const id in names) { const n = norm(names[id]); if (!n) continue; if (n === want) { best = id; bestExact = true; break; } if (!best && (n.indexOf(want) >= 0 || want.indexOf(n) >= 0)) best = id; }
+  // 부분일치는 짧은 쪽이 5자 이상 + 길이비 0.35 이상일 때만, 그리고 후보가 1개일 때만(애매하면 연결하지 않음).
+  const loose = [];
+  for (const id in names) { const n = norm(names[id]); if (!n) continue; if (n === want) { best = id; bestExact = true; break; }
+    const sh = n.length < want.length ? n : want, lo = n.length < want.length ? want : n;
+    if (sh.length >= 5 && sh.length / lo.length >= 0.35 && lo.indexOf(sh) >= 0) loose.push(id); }
+  if (!bestExact) best = (loose.length === 1 ? loose[0] : null);
   _tsTeamIdByNameCache.set(key, { t: Date.now(), v: best });
   return best;
 }
