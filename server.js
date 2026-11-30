@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v684';
+const APP_VERSION = 'v685';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -807,25 +807,55 @@ async function _gnewsSearch(q, loc) {
   const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + (loc === 'ja' ? '&hl=ja&gl=JP&ceid=JP:ja' : '&hl=ko&gl=KR&ceid=KR:ko');
   const ck = 'gn|' + (loc || '') + '|' + q; const hit = fbNewsCache.get(ck);
   if (hit && Date.now() - hit.t < 900000) return hit.items;   // 15분 캐시
-  /* v684: 검색 단계도 429 백오프(종전엔 해결 단계만). 차단 중엔 기존 캐시만 사용 */
-  if (Date.now() < _gnSearch429Until) { _gnDiagPush({ q: q.slice(0, 60), status: 'backoff-429', items: hit ? hit.items.length : 0 }); return hit ? hit.items : []; }
+  /* v685: 운영 진단(12건 중 시간초과 11·HTTP 503 1) — Google이 서버 IP를 제한. 차단 중엔 6초 대기 없이 즉시 캐시/네이버로 */
+  if (Date.now() < _gnSearch429Until) { _gnDiagPush({ q: q.slice(0, 60), status: 'circuit-open', items: hit ? hit.items.length : 0 }); return await _gnFallback(q, loc, hit); }
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000);
   try {
     const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (LiveUp News)' }, signal: ctrl.signal });
     clearTimeout(to);
     const body = await r.text();
-    if (r.status === 429) _gnSearch429Until = Date.now() + 10 * 60e3;
-    if (!r.ok) { _gnDiagPush({ q: q.slice(0, 60), status: r.status, bytes: body.length, items: 0 }); return hit ? hit.items : []; }   // 오류 페이지를 '0건'으로 캐시하지 않음
+    if (!r.ok) {
+      if (r.status === 429 || r.status === 503) _gnTrip('http-' + r.status);
+      _gnDiagPush({ q: q.slice(0, 60), status: r.status, bytes: body.length, items: 0, body: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) });
+      return await _gnFallback(q, loc, hit);   // 오류 페이지를 '0건'으로 캐시하지 않음
+    }
+    _gnFails = [];
     const items = parseGNews(body);
     _gnDiagPush({ q: q.slice(0, 60), status: r.status, bytes: body.length, items: items.length });
     fbNewsCache.set(ck, { t: Date.now(), items });
     return items;
-  } catch (e) { clearTimeout(to); _gnDiagPush({ q: q.slice(0, 60), status: 'fetch-error', err: String((e && e.name) || e).slice(0, 40), items: 0 }); return hit ? hit.items : []; }
+  } catch (e) {
+    clearTimeout(to); const now = Date.now(); _gnFails = _gnFails.filter(t => now - t < 120000); _gnFails.push(now);
+    if (_gnFails.length >= 2) _gnTrip('timeouts');
+    _gnDiagPush({ q: q.slice(0, 60), status: 'fetch-error', err: String((e && e.name) || e).slice(0, 40), items: 0 });
+    return await _gnFallback(q, loc, hit);
+  }
+}
+let _gnFails = [], _gnTripReason = '';
+function _gnTrip(reason) { _gnSearch429Until = Date.now() + 10 * 60e3; _gnTripReason = reason; }
+/* v685: Google 실패 시 — ① 이전 캐시(시간 제한 없이) ② 네이버 뉴스 검색 API(키 설정 시, 한국어판만) ③ 빈 배열 */
+async function _gnFallback(q, loc, hit) {
+  if (hit && hit.items && hit.items.length) return hit.items;
+  const id = process.env.NAVER_CLIENT_ID, sec = process.env.NAVER_CLIENT_SECRET;
+  if (!id || !sec || loc === 'ja') return [];
+  const nk = 'nv|' + q; const nh = fbNewsCache.get(nk); if (nh && Date.now() - nh.t < 900000) return nh.items;
+  try {
+    const nq = q.replace(/["()]/g, ' ').replace(/\s+OR\s+/g, ' ').replace(/\s+/g, ' ').trim();
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch('https://openapi.naver.com/v1/search/news.json?display=30&sort=date&query=' + encodeURIComponent(nq), { headers: { 'X-Naver-Client-Id': id, 'X-Naver-Client-Secret': sec }, signal: ctrl.signal });
+    clearTimeout(to);
+    if (!r.ok) { _gnDiagPush({ q: q.slice(0, 60), status: 'naver-' + r.status, items: 0 }); return nh ? nh.items : []; }
+    const j = await r.json(); const strip = x => decodeEnt(String(x || '').replace(/<[^>]+>/g, ''));
+    const items = (j.items || []).map(it => { let host = ''; try { host = new URL(it.originallink || it.link).hostname.replace(/^www\./, ''); } catch (e) {} return { title: strip(it.title), link: it.originallink || it.link || '', source: host, desc: strip(it.description).slice(0, 140), ts: Date.parse(it.pubDate) || 0, linkOk: !!it.originallink, via: 'naver' }; }).filter(x => x.title);
+    _gnDiagPush({ q: q.slice(0, 60), status: 'naver-200', items: items.length });
+    fbNewsCache.set(nk, { t: Date.now(), items });
+    return items;
+  } catch (e) { _gnDiagPush({ q: q.slice(0, 60), status: 'naver-error', items: 0 }); return nh ? nh.items : []; }
 }
 /* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
 let _gnSearch429Until = 0; const _gnDiag = [];
 function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
-function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', naverReady: !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) }; }
+function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', naverReady: !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) }; }
 app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10) }); });
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
@@ -3970,7 +4000,9 @@ async function tsHockeyGames(date, tz) {
       }
       const _fin = hkyFinal(scores); let hs = _fin.hs, as = _fin.as;
       const setScores = hkySetScores(scores);
-      const _stN = Number(m.status_id); const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
+      const _stN = (_stL != null && !isNaN(_stL)) ? _stL : Number(m.status_id);   /* v685: 실시간 피드 상태(score[1])가 일정표보다 최신 */
+      { const _PER = { 30: 1, 31: 2, 32: 3, 331: 1, 332: 2, 6: 4, 10: 4, 8: 5, 13: 5 }; if (_PER[_stN]) period = _PER[_stN]; }   /* v685: 피리어드는 공식 상태코드로 — 종전 timer[1](피리어드 아님)을 써서 2P 경기가 '1P'로 표시 */
+      const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
       const deadNoPlay = !inLive && _noPlay && ((TS_HKY_NOPLAY.has(_stN) && _stN !== 15 && _stN !== 99) || (_stN === 1 && state === 'finished'));
       if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지
       const _HKY_STP = { 30: 'P1', 31: 'P2', 32: 'P3', 331: 'BRK1', 332: 'BRK2', 6: 'OT', 10: 'OT', 8: 'SO', 13: 'SO' };   /* v684: 실시간 피드에 없을 때 공식 상태코드로 라벨 */
@@ -4800,7 +4832,7 @@ async function rankFootballTS(league, season) {
       const seen = new Set(); let cnt = 0;
       ds.forEach(d => { ((d && d.results) || []).forEach(m => { if (!m || seen.has(m.id)) return; seen.add(m.id);
         if (String(m.competition_id) !== String(compId) || Number(m.status_id) !== 8) return;
-        if ((+m.match_time || 0) + 7200 > _srcUpd) { cnt++; if (pendingSample.length < 12) pendingSample.push({ id: m.id, t: new Date(m.match_time * 1000).toISOString(), home: m.home_team_id, away: m.away_team_id }); } }); });
+        if ((+m.match_time || 0) > _srcUpd) {   /* v685: 킥오프가 공급사 최종 갱신 이후인 종료 경기만(갱신 시점에 진행 중이던 경기는 반영 여부 불명 → 제외). v684 '킥오프+2h' 기준은 아스널–맨시티 오탐 */ cnt++; if (pendingSample.length < 12) pendingSample.push({ id: m.id, t: new Date(m.match_time * 1000).toISOString(), home: m.home_team_id, away: m.away_team_id }); } }); });
       pendingFinished = cnt;
     }
   } catch (e) { pendingFinished = null; }
