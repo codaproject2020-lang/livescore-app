@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v683';
+const APP_VERSION = 'v684';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -807,15 +807,26 @@ async function _gnewsSearch(q, loc) {
   const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + (loc === 'ja' ? '&hl=ja&gl=JP&ceid=JP:ja' : '&hl=ko&gl=KR&ceid=KR:ko');
   const ck = 'gn|' + (loc || '') + '|' + q; const hit = fbNewsCache.get(ck);
   if (hit && Date.now() - hit.t < 900000) return hit.items;   // 15분 캐시
+  /* v684: 검색 단계도 429 백오프(종전엔 해결 단계만). 차단 중엔 기존 캐시만 사용 */
+  if (Date.now() < _gnSearch429Until) { _gnDiagPush({ q: q.slice(0, 60), status: 'backoff-429', items: hit ? hit.items.length : 0 }); return hit ? hit.items : []; }
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000);
   try {
     const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (LiveUp News)' }, signal: ctrl.signal });
     clearTimeout(to);
-    const items = parseGNews(await r.text());
+    const body = await r.text();
+    if (r.status === 429) _gnSearch429Until = Date.now() + 10 * 60e3;
+    if (!r.ok) { _gnDiagPush({ q: q.slice(0, 60), status: r.status, bytes: body.length, items: 0 }); return hit ? hit.items : []; }   // 오류 페이지를 '0건'으로 캐시하지 않음
+    const items = parseGNews(body);
+    _gnDiagPush({ q: q.slice(0, 60), status: r.status, bytes: body.length, items: items.length });
     fbNewsCache.set(ck, { t: Date.now(), items });
     return items;
-  } catch (e) { clearTimeout(to); return hit ? hit.items : []; }
+  } catch (e) { clearTimeout(to); _gnDiagPush({ q: q.slice(0, 60), status: 'fetch-error', err: String((e && e.name) || e).slice(0, 40), items: 0 }); return hit ? hit.items : []; }
 }
+/* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
+let _gnSearch429Until = 0; const _gnDiag = [];
+function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
+function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', naverReady: !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) }; }
+app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10) }); });
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
 // 관련성: 제목/요약에 팀 용어가 '경계 있는 토큰'으로 등장할 때만 직접 기사로 인정.
@@ -1100,7 +1111,7 @@ app.get('/api/footballnews', async (req, res) => {
     }
     await Promise.all([_resolveList(direct), _resolveList(leagueNews)]);
     const _lf = arr => arr.slice().sort((a, b) => (b.linkOk ? 1 : 0) - (a.linkOk ? 1 : 0));
-    res.json({ ok: true, mode, teamName: teamKo || team, leagueName: leagueKo || league, direct: _lf(direct), league: _lf(leagueNews) });
+    res.json({ ok: true, mode, teamName: teamKo || team, leagueName: leagueKo || league, direct: _lf(direct), league: _lf(leagueNews), gdiag: _gnDiagSummary() });
   } catch (e) { res.json({ ok: false, mode, error: String((e && e.message) || e), direct: [], league: [], h2h: [], home: [], away: [] }); }
 });
 // 🔎 진단: 축구 뉴스 공급량 확인(원시 건수·관련성 통과·샘플). 운영에서 1회 호출해 표본 확인.
@@ -3887,14 +3898,17 @@ async function tsBasketballGames(date, tz) {
 // v672: 운영 7일 실측 — 100(정규 종료 903건)·105(연장 종료 115건, 연장 줄 있음)·110(승부치기 종료 81건)만 '결과 있는 종료'.
 //   14·16은 점수·피리어드 없이 내려옴(공급사 정의 문서 미확보) → 종료(0:0)로 보이지 않게 '경기 미진행(연기·취소 계열)'로 분리.
 const TS_HKY_FIN = new Set([100, 105, 110]);
+const TS_HKY_LIVE = new Set([30, 31, 32, 331, 332, 6, 10, 8, 13]);   // v684 공식: 피리어드·휴식·연장 대기/진행·승부샷 대기/진행
 // v680b: 공식 문서 확인(docs.thesports.com/ice-hockey/status-code/match-status): 0 ABNORMAL(숨김 권장)·14 POSTPONED·15 DELAYED·16 CANCELED·17 INTERRUPTED·19 Cut in half·99 TBD.
 //   종전 집합 {11..16}은 추정치였고 13=PENALTY_SHOOTING(진행 중)·11·12(미정의)가 섞여 있었음 → 공식 코드로 교체.
 const TS_HKY_NOPLAY = new Set([0, 14, 15, 16, 17, 19, 99]);   // 결과 없는(전적 제외) 상태
 const TS_HKY_STLBL = { 0: 'ABN', 14: 'PST', 15: 'DELAYED', 16: 'CANC', 17: 'INT', 19: 'ABD', 99: 'TBD' };
 function tsHkyState(st, inLive, m) {
   const now = Math.floor(Date.now() / 1000);
-  if (st != null && (TS_HKY_FIN.has(st) || st >= 100)) return 'finished';   // v668: 105(연장 종료) 등 100번대 = 종료 계열
-  if (inLive) return 'live';
+  st = (st == null ? st : Number(st));
+  /* v684: 공식 종료 코드는 100·105·110뿐. 종전 '100 이상이면 종료' 판정은 331·332(피리어드 휴식)를 종료로 오판 → 진행 중 경기가 '종료 1:0' 표시 */
+  if (st != null && TS_HKY_FIN.has(st)) return 'finished';
+  if (inLive || (st != null && TS_HKY_LIVE.has(st))) return 'live';
   if (st === 1 || st === 0 || st == null) {
     if (m && m.match_time && m.match_time > now - 3600) return 'scheduled';
   }
@@ -3946,7 +3960,7 @@ async function tsHockeyGames(date, tz) {
       const inLive = !!lv;
       const _stL = (lv && lv.score && lv.score[1] != null) ? +lv.score[1] : null;   // v668: 실시간 응답의 종료 상태가 일정표보다 최신이면 우선
       if (Number(m.status_id) === 0 && !inLive) continue;   // v680b: 공식 0=ABNORMAL(Suggest Hiding) → 목록에서 숨김
-      let state = tsHkyState((_stL != null && _stL >= 100) ? _stL : m.status_id, inLive, m);
+      let state = tsHkyState((_stL != null && TS_HKY_FIN.has(_stL)) ? _stL : m.status_id, inLive, m);
       if (!inLive && (Number(m.status_id) === 15 || Number(m.status_id) === 99)) state = 'scheduled';   // v680b: 15 DELAYED·99 TBD는 미종료(예정 취급)
       let scores = m.scores || null;
       let period = null, timerSec = null, timerRun = 0, timerUpd = 0;
@@ -3959,7 +3973,8 @@ async function tsHockeyGames(date, tz) {
       const _stN = Number(m.status_id); const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
       const deadNoPlay = !inLive && _noPlay && ((TS_HKY_NOPLAY.has(_stN) && _stN !== 15 && _stN !== 99) || (_stN === 1 && state === 'finished'));
       if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지
-      const periodLabel = (state === 'live' && period) ? (period <= 3 ? 'P' + period : (period === 4 ? 'OT' : 'SO')) : '';
+      const _HKY_STP = { 30: 'P1', 31: 'P2', 32: 'P3', 331: 'BRK1', 332: 'BRK2', 6: 'OT', 10: 'OT', 8: 'SO', 13: 'SO' };   /* v684: 실시간 피드에 없을 때 공식 상태코드로 라벨 */
+      const periodLabel = state !== 'live' ? '' : (_HKY_STP[_stN] && (!period || _stN === 331 || _stN === 332) ? _HKY_STP[_stN] : (period ? (period <= 3 ? 'P' + period : (period === 4 ? 'OT' : 'SO')) : ''));
       out.push({
         id: 'ts' + id, tsid: id, sport: 'hockey',
         league: hc.name || 'Ice Hockey', leagueOrig: hc.name || '', leagueLogo: hc.logo || '', country: hc.country || '',
@@ -3981,15 +3996,22 @@ app.get('/api/hockey/live', async (req, res) => {
   const id = raw.replace(/^ts/, '');
   try {
     const lv = await tsFetch('/ice_hockey/match/detail_live', {}, 5000).catch(() => null);
-    const arr = (lv && lv.results) || []; const mine = arr.find(x => String(x && x.id) === String(id));
+    const arr = (lv && lv.results) || []; let mine = arr.find(x => String(x && x.id) === String(id)); let src = 'detail_live';
+    /* v684: 종료 경기는 detail_live 에서 빠짐 → 종전엔 found:false('제공되지 않음'). 허용된 live/history(종료 경기 기록)로 폴백 */
+    if (!mine) { const h = await tsFetch('/ice_hockey/match/live/history', { uuid: id }, 600000, 9000).catch(() => null); const R = h && h.results; const hr = Array.isArray(R) ? R[0] : R; if (hr && (hr.incidents || hr.score)) { mine = hr; src = 'live/history'; } }
     if (!mine) return res.json({ found: false });
     const scores = (mine.score && mine.score[3]) || null;
     const events = [];
+    /* 공식 Incident Type(ice-hockey): 1 End, 2 Goal, 3 Card(페널티), 7 Start, 8 Penalty Missed, 9 Penalty Shootout, 13 Goal disallowed */
+    const tm = ic => ic.position === 1 ? 'home' : (ic.position === 2 ? 'away' : '');
     (mine.incidents || []).forEach(ic => {
-      if (ic.type === 2) events.push({ kind: 'goal', second: ic.second || 0, team: ic.position === 1 ? 'home' : (ic.position === 2 ? 'away' : ''), hs: ic.home_score, as: ic.away_score, player: ic.player_id || '', assist: ic.assists1_id || '' });
-      else if (ic.type === 3) events.push({ kind: 'penalty', second: ic.second || 0, team: ic.position === 1 ? 'home' : (ic.position === 2 ? 'away' : ''), minute: ic.card_minute || 0, player: ic.player_id || '' });
+      if (ic.type === 2) events.push({ kind: 'goal', second: ic.second || 0, team: tm(ic), hs: ic.home_score, as: ic.away_score, player: ic.player_id || '', assist: ic.assists1_id || '', assist2: ic.assists2_id || '' });
+      else if (ic.type === 3) events.push({ kind: 'penalty', second: ic.second || 0, team: tm(ic), minute: ic.card_minute || 0, player: ic.player_id || '' });
+      else if (ic.type === 13) events.push({ kind: 'disallowed', second: ic.second || 0, team: tm(ic), player: ic.player_id || '' });
+      else if (ic.type === 9) events.push({ kind: 'shootout', second: ic.second || 0, team: tm(ic), player: ic.player_id || '', scored: true });
+      else if (ic.type === 8) events.push({ kind: 'shootout', second: ic.second || 0, team: tm(ic), player: ic.player_id || '', scored: false });
     });
-    res.json({ found: true, scores, periods: hkySetScores(scores), events, rawStats: (req.query.debug ? mine.stats : undefined) });
+    res.json({ found: true, src, scores, periods: hkySetScores(scores), events, rawStats: (req.query.debug ? mine.stats : undefined) });
   } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
 });
 // ============================================================================
@@ -4768,7 +4790,21 @@ async function rankFootballTS(league, season) {
     promo: (rw.promotion_id && promos[rw.promotion_id]) ? promos[rw.promotion_id] : null,
     form: ''   // ⚠️ 최근5: 현 TheSports 플랜은 팀별 최근경기 엔드포인트 미인증 → 미제공(임의 생성 금지)
   }));
-  return { table, kind: 'football', season: seasonLabel, seasonId, compId, compName: (comp && comp.name) || '', source: 'thesports', srcUpdatedAt: _srcUpd ? new Date(_srcUpd * 1000).toISOString() : '', srcUpdatedField: 'rows[].updated_at (max)', serverFetchedAt: new Date(_tsFetchedAt.get(r) || Date.now()).toISOString(), promotions: Object.values(promos), splits: true, formNa: true };
+  /* v684: 공급사 순위표가 최근 종료 경기를 아직 반영하지 않았는지 확인(계산·보정 금지 — 건수만 알림).
+     같은 대회(competition_id)에서 status 8(종료)이고 킥오프+2h 가 공급사 순위 최종 갱신(updated_at max) 이후인 경기 수. */
+  let pendingFinished = null, pendingSample = [];
+  try {
+    if (_srcUpd) {
+      const days = []; for (let k = 0; k < 4; k++) { const d = new Date(Date.now() - k * 864e5); days.push(d.toISOString().slice(0, 10).replace(/-/g, '')); }
+      const ds = await Promise.all(days.map(ymd => tsFetch('/football/match/diary', { date: ymd }, 900000, 8000).catch(() => null)));
+      const seen = new Set(); let cnt = 0;
+      ds.forEach(d => { ((d && d.results) || []).forEach(m => { if (!m || seen.has(m.id)) return; seen.add(m.id);
+        if (String(m.competition_id) !== String(compId) || Number(m.status_id) !== 8) return;
+        if ((+m.match_time || 0) + 7200 > _srcUpd) { cnt++; if (pendingSample.length < 12) pendingSample.push({ id: m.id, t: new Date(m.match_time * 1000).toISOString(), home: m.home_team_id, away: m.away_team_id }); } }); });
+      pendingFinished = cnt;
+    }
+  } catch (e) { pendingFinished = null; }
+  return { table, pendingFinished, pendingSample, kind: 'football', season: seasonLabel, seasonId, compId, compName: (comp && comp.name) || '', source: 'thesports', srcUpdatedAt: _srcUpd ? new Date(_srcUpd * 1000).toISOString() : '', srcUpdatedField: 'rows[].updated_at (max)', serverFetchedAt: new Date(_tsFetchedAt.get(r) || Date.now()).toISOString(), promotions: Object.values(promos), splits: true, formNa: true };
 }
 // ========================================================================
 // 🔎 탐색(리그·팀·선수 찾기) — TheSports 전용. 라이브 피드와 캐시·호출 분리.

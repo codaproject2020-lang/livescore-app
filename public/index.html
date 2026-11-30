@@ -3666,7 +3666,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(!ev.length){ dtNoData(tk,function(){ loadHockeyEvents(g); }); return; }   // v677: 클릭 후 빈 응답에도 탭 유지 + 재시도
       function mmss(s){ s=+s||0; var m=Math.floor(s/60); return m+"'"; }
       var rows=ev.slice().reverse().map(function(e){
-        var ic=e.kind==="goal"?"🥅":"🟨"; var side=e.team==="home"?"h":(e.team==="away"?"a":"");
+        var side=e.team==="home"?"h":(e.team==="away"?"a":"");
+        if(e.kind==="disallowed"||e.kind==="shootout"){ var lb2=e.kind==="disallowed"?("🚫 "+tl({en:"Goal disallowed",ko:"득점 취소"})):((e.scored?"🥅 ":"❌ ")+tl({en:e.scored?"Shootout goal":"Shootout miss",ko:e.scored?"승부샷 성공":"승부샷 실패"})); return '<div class="fe '+side+'"><span class="fcl">'+(e.kind==="shootout"?"SO":mmss(e.second))+'</span><span class="ftx">'+esc(lb2)+'</span></div>'; }   /* v684: 공식 incident 13·9·8 구분(종전엔 모두 페널티로 표기될 수 있었음) */
+        var ic=e.kind==="goal"?"🥅":"🟨";
         var lbl=e.kind==="goal"?(tl({en:"Goal",ko:"득점",ja:"ゴール",zh:"进球",es:"Gol",hi:"गोल",vi:"Bàn",th:"ประตู",ru:"Гол",de:"Tor",fr:"But",it:"Gol"})+(e.hs!=null?(" "+e.hs+"–"+e.as):"")):(tl({en:"Penalty",ko:"페널티",ja:"ペナルティ",zh:"犯规",es:"Penal",hi:"पेनल्टी",vi:"Phạt",th:"ลงโทษ",ru:"Штраф",de:"Strafe",fr:"Pénalité",it:"Penalità"})+(e.minute?(" "+e.minute+"'"):""));
         return '<div class="fe '+side+'"><span class="fcl">'+mmss(e.second)+'</span><span class="ftx">'+ic+' '+esc(lbl)+'</span></div>';
       }).join("");
@@ -4585,7 +4587,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(j.splits&&j.groups&&j.groups.length===1){
         var ttl=j.seasonName?('<div class="dt-sec-t">🏆 '+esc(j.seasonName)+'</div>'):(j.league?('<div class="dt-sec-t">🏆 '+esc(tnLeague(j.league))+'</div>'):'');
         var db0=$("#dtBody"); if(!db0)return;
-        fbStandRender(db0,j.groups[0].rows,[g.home,g.away],ttl,{promotions:j.promotions,formNa:j.formNa,srcUpd:j.srcUpdatedAt,fetchedAt:j.serverFetchedAt,scrollHi:true},function(row){ var tid=row.dataset.teamid; if(tid)openFbCanon(tid,row.dataset.team,g.league||""); });
+        fbStandRender(db0,j.groups[0].rows,[g.home,g.away],ttl,{promotions:j.promotions,formNa:j.formNa,srcUpd:j.srcUpdatedAt,fetchedAt:j.serverFetchedAt,pending:j.pendingFinished,scrollHi:true},function(row){ var tid=row.dataset.teamid; if(tid)openFbCanon(tid,row.dataset.team,g.league||""); });
         return;
       }
       var h='';
@@ -6319,7 +6321,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     meta=meta||{}; var mode="all";
     var hasSplit=tb.some(function(r){return r.hPlayed!=null||r.aPlayed!=null;});
     var _fmtT=function(v){ try{ return new Date(v).toLocaleString(LANG==="ko"?"ko-KR":"en-US",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",timeZone:TZ}); }catch(e){ return v; } };
-    var updNote=(meta.srcUpd||meta.fetchedAt)?('<p style="color:#8a93a3;font-size:11px;margin-top:4px">'+esc(tl({en:"Table as provided by our data provider.",ko:"데이터 제공처 순위표 기준입니다."}))+(meta.srcUpd?(' '+esc(tl({en:"Provider record updated: ",ko:"제공처 기록 갱신: "}))+esc(_fmtT(meta.srcUpd))):'')+(meta.fetchedAt?(' · '+esc(tl({en:"Fetched by LIVE UP: ",ko:"라이브업 수신: "}))+esc(_fmtT(meta.fetchedAt))):'')+'</p>'):'';   // v680b: 공급사 갱신 시각과 우리 서버 조회 시각 분리 표기
+    var updNote=(meta.srcUpd||meta.fetchedAt)?('<p style="color:#8a93a3;font-size:11px;margin-top:4px">'+esc(tl({en:"Table as provided by our data provider.",ko:"데이터 제공처 순위표 기준입니다."}))+(meta.srcUpd?(' '+esc(tl({en:"Provider record updated: ",ko:"제공처 기록 갱신: "}))+esc(_fmtT(meta.srcUpd))):'')+(meta.fetchedAt?(' · '+esc(tl({en:"Fetched by LIVE UP: ",ko:"라이브업 수신: "}))+esc(_fmtT(meta.fetchedAt))):'')+'</p>'):'';
+    if(meta.pending>0) updNote='<p class="st-pend" style="color:#b7791f;background:#fff7e6;border:1px solid #f6d38a;border-radius:8px;padding:6px 9px;font-size:11.5px;margin-top:6px">⚠ '+esc(tl({en:"The provider's table has not yet counted ",ko:"제공처 순위표에 아직 반영되지 않은 종료 경기 "}))+'<b>'+meta.pending+'</b>'+esc(tl({en:" finished match(es).",ko:"건이 있습니다. 반영되면 자동 갱신됩니다."}))+'</p>'+updNote;   // v684: 공급사 순위 지연을 숨기지 않고 알림(임의 보정 없음)   // v680b: 공급사 갱신 시각과 우리 서버 조회 시각 분리 표기
     var naNote=(meta.formNa?('<p style="color:#8a93a3;font-size:11px;margin-top:6px">'+tl({en:"Last 5 is not provided for this competition by our data provider.",ko:"최근5는 데이터 제공처에서 제공되지 않습니다.",ja:"直近5は提供元で未提供です。",zh:"数据提供方未提供近5。",es:"Últimos 5 no disponible.",hi:"अंतिम5 उपलब्ध नहीं।",vi:"Không có 5 trận gần.",th:"ไม่มี 5 ล่าสุด",ru:"Посл.5 недоступно.",de:"Letzte 5 nicht verfügbar.",fr:"5 derniers indisponibles.",it:"Ultime 5 non disponibili."})+'</p>'):'')+updNote;
     function paint(){
       host.innerHTML=(titleHtml||'')+(hasSplit?fbSplitToggle(mode):'')+'<div class="rk-scroll">'+fbStandTableHtml(tb,mode,hiNames)+'</div>'+fbPromoLegend(meta.promotions)+naNote;
@@ -6355,7 +6358,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         var warn=matched?'':'<div class="rk-note" style="color:#b06a00">'+tl({en:"(Couldn't match the two teams in this table — showing the league table.)",ko:"(순위표에서 두 팀을 찾지 못해 리그 순위표를 표시합니다.)",ja:"(2チームを特定できず、リーグ順位を表示します。)",zh:"(未能匹配两队，显示联赛排名。)",es:"(No se emparejaron los equipos; se muestra la tabla.)",hi:"(दोनों टीमें नहीं मिलीं; तालिका दिखाई जा रही है।)",vi:"(Không khớp 2 đội; hiển thị BXH giải.)",th:"(จับคู่สองทีมไม่ได้ แสดงตารางลีก)",ru:"(Команды не сопоставлены; показана таблица лиги.)",de:"(Teams nicht zugeordnet; Liga-Tabelle wird gezeigt.)",fr:"(Équipes non appariées ; table affichée.)",it:"(Squadre non abbinate; mostrata la classifica.)"})+'</div>';
         var _ttlH='<div class="rk-ttl">'+esc(g.league||t(sport))+'</div>'+seasonTag+warn;
         if(sport==="football"){
-          fbStandRender($("#rkBody"),tb,[g.home,g.away],_ttlH,{promotions:(j&&j.promotions),formNa:(j&&j.formNa),srcUpd:(j&&j.srcUpdatedAt),fetchedAt:(j&&j.serverFetchedAt),scrollHi:true},function(row){ var nm=row.dataset.team; if(nm)openRankTeam(nm,sport,row.dataset.teamid,{league:(g.league||league||""),season:(j&&j.season)||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); });
+          fbStandRender($("#rkBody"),tb,[g.home,g.away],_ttlH,{promotions:(j&&j.promotions),formNa:(j&&j.formNa),srcUpd:(j&&j.srcUpdatedAt),fetchedAt:(j&&j.serverFetchedAt),pending:(j&&j.pendingFinished),scrollHi:true},function(row){ var nm=row.dataset.team; if(nm)openRankTeam(nm,sport,row.dataset.teamid,{league:(g.league||league||""),season:(j&&j.season)||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); });
         } else {
           $("#rkBody").innerHTML=_ttlH+rankTableHtml(sport,tb,[g.home,g.away]);
           $("#rkBody").querySelectorAll(".rkrow").forEach(function(row){ row.style.cursor="pointer"; row.onclick=function(){ var nm=row.dataset.team; if(nm)openRankTeam(nm,sport,row.dataset.teamid,{league:(g.league||league||""),season:(j&&j.season)||"",logo:row.dataset.logo||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); }; });
@@ -6421,7 +6424,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         }
         var _ttl2='<div class="rk-ttl">'+esc(curLeagueName())+'</div>'+seasonTag;
         if(st.sport==="football"){
-          fbStandRender($("#rkBody"),tb,[],_ttl2,{promotions:(j&&j.promotions),formNa:(j&&j.formNa)},function(row){ var nm=row.dataset.team; if(nm)openRankTeam(nm,st.sport,row.dataset.teamid,{league:curLeagueName(),season:(j&&j.season)||st.season||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); });
+          fbStandRender($("#rkBody"),tb,[],_ttl2,{promotions:(j&&j.promotions),formNa:(j&&j.formNa),srcUpd:(j&&j.srcUpdatedAt),fetchedAt:(j&&j.serverFetchedAt),pending:(j&&j.pendingFinished)},function(row){ var nm=row.dataset.team; if(nm)openRankTeam(nm,st.sport,row.dataset.teamid,{league:curLeagueName(),season:(j&&j.season)||st.season||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); });
         } else {
           $("#rkBody").innerHTML=_ttl2+rankTableHtml(st.sport,tb);
           $("#rkBody").querySelectorAll(".rkrow").forEach(function(row){ row.style.cursor="pointer"; row.onclick=function(){ var nm=row.dataset.team; if(nm)openRankTeam(nm,st.sport,row.dataset.teamid,{league:curLeagueName(),season:(j&&j.season)||st.season||"",logo:row.dataset.logo||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); }; });
