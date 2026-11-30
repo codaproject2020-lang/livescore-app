@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css">
 <style>
 :root{
-  --bg:#ffffff; --navy:#142748; --navy2:#223a63;
+  --bg:#ffffff; --navy:#142748; --navy2:#223a63; --navyFill:#142748;
   --red:#df123b; --green:#1ca65a; --amber:#f0a500;
   --soft:#f3f5f9; --soft2:#eef1f6; --line:#e5e9f0; --muted:#8a93a3;
   --card:#ffffff; --card2:#ffffff;
@@ -22,7 +22,7 @@
 }
 /* 🌙 다크 테마 — 변수만 재정의하면 변수 기반 컴포넌트가 전체 전환 */
 html[data-theme="dark"]{
-  --bg:#121a28; --navy:#e9eef7; --navy2:#c6d1e4;
+  --bg:#121a28; --navy:#e9eef7; --navy2:#c6d1e4; --navyFill:#2f4670;   /* v672: 채움 배경용(글자색 --navy와 분리) — 어두운 청회색 위 흰 글씨 */
   --soft:#1b2639; --soft2:#232f46; --line:#2c3a54; --muted:#95a1b8;
   --card:#1b2639; --card2:#15202f;
   --shadow:0 2px 12px rgba(0,0,0,.4);
@@ -33,7 +33,7 @@ html[data-theme="dark"] .fbrow .posbar,html[data-theme="dark"] .stbar .tr{backgr
 html[data-theme="dark"] .topbar,html[data-theme="dark"] .sporttabs,html[data-theme="dark"] .datebar,html[data-theme="dark"] .bottomnav,html[data-theme="dark"] .detail,html[data-theme="dark"] .dt-bar,html[data-theme="dark"] .dt-tabs{background:#121a28;color:var(--navy)}
 html[data-theme="dark"] .league,html[data-theme="dark"] .sv-card,html[data-theme="dark"] .sv-stat,html[data-theme="dark"] .m-cell,html[data-theme="dark"] .m-setcard,html[data-theme="dark"] .ib-item,html[data-theme="dark"] .sh-sheet,html[data-theme="dark"] .fbtn,html[data-theme="dark"] .segb,html[data-theme="dark"] .gbtn,html[data-theme="dark"] .pl .no{background:#1b2639;color:var(--navy);border-color:#2c3a54}
 html[data-theme="dark"] .tl-ic,html[data-theme="dark"] .pv-av,html[data-theme="dark"] .acct .av,html[data-theme="dark"] .lg-h .lph,html[data-theme="dark"] .lg-h .lgpin{background:#232f46;color:var(--navy)}
-html[data-theme="dark"] .dt-tabs .dt-tab.on{background:var(--navy);color:#121a28}
+html[data-theme="dark"] .dt-tabs .dt-tab.on{background:var(--navyFill);color:#121a28}
 /* 🌙 추가 다크 대응 — 설정 초기화 버튼·뉴스카드·홈카드·팀뉴스·날짜바 등 흰 배경 잔존 영역 */
 html[data-theme="dark"] .sv-btn-outline,html[data-theme="dark"] .sv-editb,html[data-theme="dark"] .sv-save,html[data-theme="dark"] .hm-card,html[data-theme="dark"] .hm-mini,html[data-theme="dark"] .tn-feat,html[data-theme="dark"] .tn-card,html[data-theme="dark"] .datebar,html[data-theme="dark"] .lg-h .lph,html[data-theme="dark"] .lg-h .lgpin,html[data-theme="dark"] .acct .av{background:#1b2639;color:var(--navy);border-color:#2c3a54}
 html[data-theme="dark"] .sv-save .sc,html[data-theme="dark"] .sv-save .tt{color:var(--navy)}
@@ -116,7 +116,7 @@ img{display:block}
 .cbar::-webkit-scrollbar{display:none}
 .cchip{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap;cursor:pointer}
 .cchip span{font-size:12.5px}
-.cchip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.cchip.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 .cchip i.cn{font-style:normal;font-size:10.5px;font-weight:800;background:rgba(0,0,0,.08);color:inherit;border-radius:8px;padding:0 5px;margin-left:2px}
 .cchip.on i.cn{background:rgba(255,255,255,.25)}
 .lgbar{padding-top:2px}
@@ -154,12 +154,12 @@ img{display:block}
 .sv-editb{margin-top:8px;border:1.4px solid var(--red);color:var(--red);background:#fff;border-radius:999px;padding:6px 15px;font-size:13px;font-weight:800}
 .seg2{display:inline-flex;gap:8px;flex-wrap:wrap}
 .segb{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 17px;font-size:13px;font-weight:700;color:var(--navy)}
-.segb.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.segb.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 /* R020: 환경설정 터치 영역 ≥44px */
 #segTheme .segb,#segFont .segb{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 #segTheme,#segFont{gap:10px}
 .sv-sub{font-size:12px;color:var(--muted);margin:4px 0 0 2px}
-.sv-btn-primary{width:100%;background:var(--navy);color:#fff;border:none;border-radius:13px;padding:15px;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px}
+.sv-btn-primary{width:100%;background:var(--navyFill);color:#fff;border:none;border-radius:13px;padding:15px;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:9px}
 .sv-btn-outline{width:100%;background:#fff;color:var(--navy);border:1.5px solid var(--line);border-radius:13px;padding:14px;font-size:14.5px;font-weight:800}
 .sv-foot{text-align:center;color:#b3b9c4;font-size:12px;margin-top:16px}
 .sv-foot b{color:var(--red);font-weight:800}
@@ -196,7 +196,7 @@ img{display:block}
 .sh-head .tt{font-weight:800;font-size:19px;color:var(--navy)}
 .sh-head .x{margin-left:auto;font-size:22px;color:#9aa1ad;background:none;border:none}
 .sh-card{display:flex;align-items:center;gap:13px;background:var(--soft);border-radius:14px;padding:13px;margin-bottom:16px}
-.sh-logo{width:78px;height:60px;border-radius:11px;background:var(--navy);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto;font-weight:900;font-size:13px;letter-spacing:.5px}
+.sh-logo{width:78px;height:60px;border-radius:11px;background:var(--navyFill);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto;font-weight:900;font-size:13px;letter-spacing:.5px}
 .sh-aux-t{text-align:center;font-size:12px;color:#aeb4c0;font-weight:700;margin:4px 0 12px;position:relative}
 .sh-aux{display:flex;justify-content:space-around;margin-bottom:14px}
 .sh-aux button{background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--navy)}
@@ -226,10 +226,10 @@ img{display:block}
 .hl-ti{font-weight:800;font-size:15px;color:var(--navy);line-height:1.4}
 .hl-ch{font-size:13px;color:var(--muted);margin-top:5px;display:flex;align-items:center;gap:7px}
 .hl-off{background:#e8f6ec;color:#1a9a4b;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px}
-.hl-link{display:inline-flex;align-items:center;gap:4px;margin-top:12px;background:var(--navy);color:#fff;border-radius:11px;padding:11px 16px;font-weight:800;font-size:14px;text-decoration:none}
+.hl-link{display:inline-flex;align-items:center;gap:4px;margin-top:12px;background:var(--navyFill);color:#fff;border-radius:11px;padding:11px 16px;font-weight:800;font-size:14px;text-decoration:none}
 .hl-note{font-size:11.5px;color:var(--muted);margin-top:12px}
 .fbtn{flex:1;padding:11px 8px;border-radius:11px;background:#fff;border:1px solid var(--line);font-weight:800;font-size:14px;color:var(--navy)}
-.fbtn.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.fbtn.on{background:var(--navyFill);color:#fff;border-color:var(--navy)}
 
 /* ===== 실시간 경기 헤더 ===== */
 .sec-h{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
@@ -260,7 +260,7 @@ img{display:block}
 .lg-h .lgcnt{font-style:normal;font-size:11px;color:var(--muted);font-weight:700;flex:0 0 auto;margin-right:2px}
 .lg-h .lgcnt .lv{color:var(--red);font-weight:800}
 .lg-h .lgpin{position:relative;border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:6px;width:20px;height:20px;font-size:11px;font-weight:900;cursor:pointer;flex:0 0 auto;display:flex;align-items:center;justify-content:center;padding:0}
-.lg-h .lgpin.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.lg-h .lgpin.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 .lg-h .lgpin:active{opacity:.8}
 .lg-h .lgpin::after,.lg-h .lgcol::after{content:"";position:absolute;inset:-9px}
 .lg-h .lgcol{position:relative;border:1px solid var(--line);background:var(--soft);color:var(--muted);border-radius:6px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
@@ -339,7 +339,7 @@ html[data-theme="dark"] .lg-all{background:#1b2740;border-color:#2c3a54}
 .lb-search{padding:4px 2px 8px}.lb-search input{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;background:var(--soft)}
 .lb-gender{display:flex;gap:6px;margin-bottom:8px}
 .lb-gender button{flex:1;border:1px solid var(--line);background:var(--card,#fff);border-radius:16px;padding:6px;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer}
-.lb-gender button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.lb-gender button.on{background:var(--navyFill);color:#fff;border-color:var(--navy)}
 .lb-sec{font-size:11.5px;font-weight:800;color:#8a93a3;margin:12px 0 4px;padding-left:2px}
 .lb-row{display:flex;align-items:center;gap:10px;width:100%;border:none;background:none;border-bottom:1px solid var(--line);padding:10px 4px;cursor:pointer;text-align:left}
 .lb-row.sel{background:rgba(223,18,59,.05)}
@@ -355,14 +355,14 @@ html[data-theme="dark"] .lg-all{background:#1b2740;border-color:#2c3a54}
 .ag-sports{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 7px;-webkit-overflow-scrolling:touch}
 .ag-sports::-webkit-scrollbar{display:none}
 .ag-sp{flex:none;border:1px solid var(--line);background:var(--card,#fff);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:800;color:var(--navy);cursor:pointer;min-height:38px;white-space:nowrap}
-.ag-sp.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.ag-sp.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 .ag-datebar{display:flex;align-items:center;gap:8px;padding:2px 2px 7px}
 .ag-datebar .ag-dnav{border:1px solid var(--line);background:var(--card,#fff);border-radius:9px;width:38px;height:38px;font-size:17px;font-weight:800;color:var(--navy);cursor:pointer;flex:none}
 .ag-datebar .ag-dlabel{flex:1;text-align:center;font-weight:800;font-size:13.5px;color:var(--text)}
 .ag-datebar .ag-today{border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;height:38px;font-size:12px;font-weight:800;color:var(--navy);cursor:pointer;flex:none}
 .ag-filt{display:flex;gap:8px;padding:0 2px 6px}
 .ag-filt .agf{flex:1;border:1px solid var(--line);background:var(--card,#fff);border-radius:9px;padding:0 10px;height:40px;font-size:13px;font-weight:800;color:var(--navy);cursor:pointer}
-.ag-filt .agf.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.ag-filt .agf.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 .ag-lgrow{border-bottom:1px solid var(--line)}
 .ag-lgh{display:flex;align-items:center;gap:9px;padding:11px 4px;cursor:pointer;min-height:48px}
 .ag-lgh img{width:22px;height:22px;object-fit:contain;flex:none}
@@ -436,7 +436,7 @@ table.rank td.rk.promo::before{content:"";position:absolute;left:0;top:4px;botto
 .rl-row .rl-tm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rl-row .rl-sc{font-weight:900;color:var(--navy);text-align:center}
 .wdlc{display:inline-block;min-width:20px;text-align:center;font-size:11px;font-weight:900;color:#fff;border-radius:5px;padding:2px 5px}
-.wdlc.w{background:var(--red)}.wdlc.d{background:#9aa1ad}.wdlc.l{background:var(--navy)}
+.wdlc.w{background:var(--red)}.wdlc.d{background:#9aa1ad}.wdlc.l{background:var(--navyFill)}
 .rec-form{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}
 .rec-form .rf-nm{flex:1;font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wdl-row{display:flex;gap:4px;flex:0 0 auto}
@@ -463,7 +463,7 @@ table.rank td.rk.promo::before{content:"";position:absolute;left:0;top:4px;botto
 .an-col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}
 .an-bars{flex:1;display:flex;gap:2px;align-items:flex-end;width:100%;justify-content:center}
 .an-bars .bf,.an-bars .ba{width:42%;border-radius:4px 4px 0 0;min-height:2px;position:relative;display:flex;justify-content:center}
-.an-bars .bf{background:var(--navy)}.an-bars .ba{background:var(--red)}
+.an-bars .bf{background:var(--navyFill)}.an-bars .ba{background:var(--red)}
 .an-bars b{position:absolute;top:-14px;font-size:9px;color:var(--muted);font-weight:800}
 .an-x{font-size:9px;color:var(--muted);margin-top:4px;transform:rotate(-30deg);white-space:nowrap}
 /* 02 중앙 타임라인 */
@@ -574,7 +574,7 @@ table.rank td.rk.promo::before{content:"";position:absolute;left:0;top:4px;botto
 .cb{display:inline-block;min-width:15px;text-align:center;font-size:10px;font-weight:900;color:#fff;border-radius:3px;padding:0 3px;margin-right:2px}
 .cb.y{background:var(--amber)}.cb.r{background:var(--red)}.cb.z{background:var(--soft2);color:var(--muted)}
 .fbrow .posbar{flex:1;height:6px;border-radius:4px;background:var(--soft2);display:flex;overflow:hidden}
-.fbrow .posbar .ph{background:var(--navy)}.fbrow .posbar .pa{background:var(--red);margin-left:auto}
+.fbrow .posbar .ph{background:var(--navyFill)}.fbrow .posbar .pa{background:var(--red);margin-left:auto}
 /* ===== 축구 리스트 카드 (시안 동일: 상태+시작시각 / 팀별 점유율·슈팅·유효·카드 / 하단 점유율바) ===== */
 .fgm{position:relative;display:flex;align-items:stretch;border-top:1px solid var(--line);cursor:pointer}
 .fgm:first-child{border-top:none}
@@ -604,7 +604,7 @@ table.rank td.rk.promo::before{content:"";position:absolute;left:0;top:4px;botto
 .fgm-poss .pl{color:var(--muted);font-weight:700;flex:0 0 auto}
 .fgm-poss .pv{flex:0 0 auto}
 .fgm-poss .pbar{flex:1;height:8px;border-radius:5px;background:var(--soft2);display:flex;overflow:hidden}
-.fgm-poss .pbar .ph{background:var(--navy)}
+.fgm-poss .pbar .ph{background:var(--navyFill)}
 .fgm-poss .pbar .pa{background:var(--red);margin-left:auto}
 html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 /* H2H 득점분포·트렌드 */
@@ -650,7 +650,7 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .pscore{margin:4px 0 12px}
 .psl{text-align:center;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px}
 .psbar{display:flex;height:26px;border-radius:7px;overflow:hidden;font-size:13px;font-weight:900;color:#fff}
-.psbar .psh{background:var(--navy);display:flex;align-items:center;padding:0 10px}
+.psbar .psh{background:var(--navyFill);display:flex;align-items:center;padding:0 10px}
 .psbar .psa{background:var(--red);display:flex;align-items:center;justify-content:flex-end;padding:0 10px;margin-left:auto}
 /* 축구 팀 상세 헤더 */
 .ft-hd{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 12px 12px;background:linear-gradient(135deg,var(--navy),#223a63);color:#fff;position:relative}
@@ -711,7 +711,7 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .acct .av{width:40px;height:40px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:22px;flex:0 0 auto}
 .acct .tx{flex:1;min-width:0}
 .acct .tx b{font-size:14.5px}.acct .tx span{display:block;font-size:12px;color:var(--muted);font-weight:600}
-.acct .go{background:var(--navy);color:#fff;font-weight:800;font-size:13px;padding:9px 16px;border-radius:10px;white-space:nowrap}
+.acct .go{background:var(--navyFill);color:#fff;font-weight:800;font-size:13px;padding:9px 16px;border-radius:10px;white-space:nowrap}
 .m-group{margin-bottom:22px}
 .m-label{font-size:12.5px;font-weight:800;color:var(--muted);margin:0 2px 10px}
 .m-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -767,7 +767,7 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .dt-tabs{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:59px;background:#fff;z-index:4;scrollbar-width:none}
 .dt-tabs::-webkit-scrollbar{display:none}
 .dt-tab{flex:0 0 auto;padding:8px 14px;border-radius:999px;font-weight:800;font-size:13px;color:var(--muted);background:var(--soft)}
-.dt-tab.on{background:var(--navy);color:#fff}
+.dt-tab.on{background:var(--navyFill);color:#fff}
 .dt-body{padding:14px 16px}
 .dt-sec-t{font-weight:900;font-size:14px;margin:16px 0 8px;display:flex;align-items:center;gap:7px}
 .brc-chips{display:flex;gap:7px;margin:4px 0 14px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
@@ -777,7 +777,7 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .brc-ref{font-weight:900;font-size:15px;margin:6px 2px 10px}
 .fbflt{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 10px}.fbflt::-webkit-scrollbar{display:none}
 .fbf-chip{flex:0 0 auto;padding:6px 12px;border:1px solid var(--line);background:var(--card);border-radius:16px;font-weight:700;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap;font-family:inherit}
-.fbf-chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.fbf-chip.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 .fbavg{font-size:12.5px;font-weight:800;color:#2b6cf0;margin:8px 2px 2px}.fbavg::before{content:"⌀ ";color:var(--muted);font-weight:600}
 .brc-sum{background:var(--card2,rgba(127,127,127,.06));border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .brc-rec{font-weight:800;font-size:14px;display:flex;align-items:center}
@@ -838,12 +838,12 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .stbar{margin:10px 0}
 .stbar .lab{display:flex;justify-content:space-between;font-size:12.5px;font-weight:800;margin-bottom:4px}
 .stbar .tr{height:7px;border-radius:4px;background:var(--soft2);display:flex;overflow:hidden}
-.stbar .tr .h{background:var(--navy)}.stbar .tr .a{background:var(--red);margin-left:auto}
+.stbar .tr .h{background:var(--navyFill)}.stbar .tr .a{background:var(--red);margin-left:auto}
 .stbar .lab .stw{position:relative;color:var(--navy);font-weight:900}.stbar .lab .stw::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:#1aa65a;margin-left:4px;vertical-align:middle}
 html[data-theme="dark"] .stbar .lab .stw{color:#9cc2ff}
 .flw-filt{display:flex;gap:6px;margin:10px 0}
 .fchip{border:1px solid var(--line);background:var(--card,#fff);color:var(--muted);border-radius:16px;padding:4px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
-.fchip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.fchip.on{background:var(--navyFill);color:#fff;border-color:var(--navy)}
 .qgrp{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
 .qhd{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;background:var(--soft)}
 .qhd .ql{font-weight:900;font-size:13.5px}
@@ -861,9 +861,9 @@ html[data-theme="dark"] .fe.sc{background:rgba(156,194,255,.08)}
 .bcourt::after{content:"";position:absolute;left:calc(50% - 26px);top:calc(50% - 26px);width:52px;height:52px;border:2px solid rgba(20,39,72,.18);border-radius:50%}
 .cpl{position:absolute;transform:translate(-50%,-50%);text-align:center;cursor:pointer;width:62px}
 .cpl .cno{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font-weight:900;font-size:12px}
-.cpl.h .cno{background:var(--navy)}.cpl.a .cno{background:var(--red)}
+.cpl.h .cno{background:var(--navyFill)}.cpl.a .cno{background:var(--red)}
 .cpl .cav{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;overflow:hidden;color:#fff;font-weight:900;font-size:12px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.cpl.h .cav{background:var(--navy)}.cpl.a .cav{background:var(--red)}
+.cpl.h .cav{background:var(--navyFill)}.cpl.a .cav{background:var(--red)}
 .cpl .cav img{width:100%;height:100%;object-fit:cover;display:block}
 .cpl .cnm{display:block;font-size:10.5px;font-weight:700;margin-top:2px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cpl .cpt{display:block;font-size:9.5px;color:#64707f}
@@ -906,10 +906,11 @@ html[data-theme="dark"] .st-badge{background:#15233c;border-color:#2c3a54;color:
 .iz-pt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:16px;font-weight:900;color:var(--navy);margin:0 2px 11px}
 .iz-pr{font-size:11.5px;font-weight:700;color:var(--muted)}
 .iz-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.iz-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:16px 6px 13px;min-height:92px;cursor:pointer;font-family:inherit}
+.iz-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#F4F7FC;border:1px solid #7386A2;border-radius:14px;padding:16px 6px 13px;min-height:92px;cursor:pointer;font-family:inherit}
 .iz-tile:active{transform:scale(.97)}
 .iz-tile.soon{opacity:.7}
-.iz-ti{width:28px;height:28px;color:var(--amber);display:block;margin-bottom:2px}
+.iz-ti{width:28px;height:28px;color:#182F51;display:block;margin-bottom:2px}
+html[data-theme="dark"] .iz-ti{color:var(--amber)}   /* v672: 라이트=군청 아이콘, 다크=노란 강조 유지 */
 .iz-ti svg,.iz-spi svg,.iz-bmi svg{width:100%;height:100%;display:block}
 .iz-tt{font-size:13.5px;font-weight:800;color:var(--navy)}
 .iz-ts{font-size:10.5px;color:var(--muted);font-weight:600;line-height:1.2}
@@ -948,6 +949,7 @@ html[data-theme="dark"] .st-badge{background:#15233c;border-color:#2c3a54;color:
 .iz-mut{color:var(--muted)}
 html[data-theme="dark"] .iz-pan{background:#15202f;border-color:#2c3a54}
 html[data-theme="dark"] .iz-tile{background:#1b2639;border-color:#2c3a54}
+html:not([data-theme="dark"]) .iz-tt{color:#182F51}
 @media(min-width:900px){.iz-grid{grid-template-columns:repeat(6,1fr)}}
 .sc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;padding:4px 16px 24px}
 .sc-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 8px 16px;min-height:118px;cursor:pointer;box-shadow:var(--shadow);color:var(--navy);font-family:inherit}
@@ -1032,10 +1034,10 @@ html[data-theme="dark"] .fbps{background:#15202f}
 .sw{width:50px;height:28px;border-radius:999px;background:var(--soft2);position:relative;flex:0 0 auto;transition:background .15s;cursor:pointer}
 .sw::before{content:"";position:absolute;top:-9px;bottom:-9px;left:-9px;right:-9px}/* R020: 스위치 탭 영역 ≥44px */
 .sw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
-.sw.on{background:var(--navy)}.sw.on i{left:25px}
+.sw.on{background:var(--navyFill)}.sw.on i{left:25px}
 .seg{display:flex;gap:7px;margin:4px 0 12px}
 .seg button{flex:1;padding:10px 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:800;font-size:13px;color:var(--navy)}
-.seg button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.seg button.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
 .sect-h{display:flex;align-items:center;gap:7px;font-weight:900;font-size:15px;color:var(--navy);margin:18px 0 6px}
 .sect-h::before{content:"";width:4px;height:16px;background:var(--red);border-radius:2px}
 .permbar{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:12px;padding:12px 14px;font-weight:800;font-size:13.5px}
@@ -1121,7 +1123,7 @@ html[data-theme="dark"] .fbps{background:#15202f}
 /* 전체메뉴 프로모 카드(공유·홈화면추가) */
 .mpromo{display:flex;align-items:center;gap:12px;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:10px 16px 0;cursor:pointer}
 .mpromo:active{background:var(--soft)}
-.mpromo .mp-ic{width:42px;height:42px;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto}
+.mpromo .mp-ic{width:42px;height:42px;border-radius:50%;background:var(--navyFill);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto}
 .mpromo .mp-tx{min-width:0;flex:1}
 .mpromo .mp-tx b{display:block;font-weight:600;font-size:14.5px;color:var(--navy)}
 .mpromo .mp-tx span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
@@ -1144,7 +1146,7 @@ html[data-theme="dark"] .fbps{background:#15202f}
 .sh-linkrow{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:18px}
 .sh-lk{flex:0 0 auto;font-size:15px}
 .sh-url{flex:1;min-width:0;border:none;background:none;font-size:12.5px;color:var(--navy);font-weight:500;outline:none}
-.sh-copy{flex:0 0 auto;border:none;background:var(--navy);color:#fff;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:500;cursor:pointer}
+.sh-copy{flex:0 0 auto;border:none;background:var(--navyFill);color:#fff;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:500;cursor:pointer}
 .sh-copy:active{opacity:.85}
 .sh-qr{display:flex;align-items:center;gap:14px;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;padding:14px}
 .sh-qr img{width:76px;height:76px;flex:0 0 auto;border-radius:8px}
@@ -1156,7 +1158,7 @@ html[data-theme="dark"] .fbps{background:#15202f}
 .ags-ctrl{position:sticky;top:52px;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 12px}
 .ags-seg{display:flex;gap:6px;background:var(--soft);border-radius:11px;padding:3px;margin-bottom:8px}
 .ags-seg button{flex:1;border:none;background:none;border-radius:9px;padding:8px 6px;font-size:13.5px;font-weight:700;color:var(--muted);cursor:pointer;font-family:inherit}
-.ags-seg button.on{background:var(--navy);color:#fff}
+.ags-seg button.on{background:var(--navyFill);color:#fff}
 .ags-date{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px}
 .ags-date .d{font-size:14px;font-weight:700;color:var(--navy)}
 .ags-date .nav{border:none;background:none;font-size:20px;color:var(--muted);cursor:pointer;padding:0 6px}
@@ -1164,16 +1166,16 @@ html[data-theme="dark"] .fbps{background:#15202f}
 .ags-fil{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .ags-fil::-webkit-scrollbar{display:none}
 .ags-fchip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:6px 11px;font-size:12.5px;font-weight:700;color:var(--navy);cursor:pointer;display:flex;align-items:center;gap:5px;font-family:inherit}
-.ags-fchip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.ags-fchip.on{background:var(--navyFill);color:#fff;border-color:var(--navy)}
 .ags-fchip i{font-style:normal;font-size:11px;opacity:.8;font-weight:800}
 .ags-sports{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-top:8px}
 .ags-sports::-webkit-scrollbar{display:none}
 .ags-sp{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:6px 12px;font-size:12.5px;font-weight:700;color:var(--navy);cursor:pointer;display:flex;align-items:center;gap:5px;font-family:inherit;white-space:nowrap}
-.ags-sp.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.ags-sp.on{background:var(--navyFill);color:#fff;border-color:var(--navy)}
 .ags-spi{display:inline-flex;align-items:center;font-size:14px;line-height:1}
 .ags-spi svg{display:block}
 .ags-spblk{border-bottom:6px solid var(--soft)}
-.ags-sph{display:flex;align-items:center;gap:8px;padding:12px 13px;cursor:pointer;background:var(--navy);color:#fff;position:sticky;top:0;z-index:2}
+.ags-sph{display:flex;align-items:center;gap:8px;padding:12px 13px;cursor:pointer;background:var(--navyFill);color:#fff;position:sticky;top:0;z-index:2}
 .ags-sph .chev{margin-left:auto;transition:transform .2s;font-size:12px;opacity:.9}
 .ags-sph.collapsed .chev{transform:rotate(-90deg)}
 .ags-spic{font-size:16px;line-height:1}
@@ -1248,7 +1250,7 @@ html[data-theme="dark"] .fbps{background:#15202f}
 .bmc-min .fc,.bmc-min .lc{color:#ffd24a}
 .bmcar-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}
 .bmcar-dot{width:6px;height:6px;border-radius:50%;background:var(--line);transition:background .2s,width .2s}
-.bmcar-dot.on{background:var(--navy);width:16px;border-radius:3px}
+.bmcar-dot.on{background:var(--navyFill);width:16px;border-radius:3px}
 /* 전체(통합) 화면 */
 .allg-title{display:flex;align-items:center;gap:8px;margin:14px 16px 2px;font-size:16px;font-weight:600;color:var(--navy)}
 .allg-title .bar{width:4px;height:17px;border-radius:2px;background:var(--red);flex:0 0 auto}
@@ -1547,6 +1549,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return KN_TEAM[k]||name; }
   function regKoTeam(sp,en,ko){ if(!sp||!en||!ko)return; KN_TEAM_SP[sp+"|"+knorm(en)]=ko; }
   function tnLeague(name){ if(LANG!=="ko"||!name)return name; return KN_LEAGUE[knorm(name)]||name; }
+  // v672 뉴스 검색용 한글명 — 화면 언어와 무관(영어 화면에서도 한국 발행사 기사를 찾도록). 서버가 준 한글명 우선, 없으면 사전.
+  function koTeamAny(name,sp,ko){ if(ko)return ko; if(!name)return ""; var k=knorm(name); return (sp&&KN_TEAM_SP[sp+"|"+k])||KN_TEAM[k]||""; }
+  function koLeagueAny(name,ko){ if(ko)return ko; if(!name)return ""; return KN_LEAGUE[knorm(name)]||""; }
   // 🌐 서버가 더스포츠 한글명(homeKo/awayKo/leagueKo)을 붙여주면 영문명→한글 사전에 등록(한국어 설정일 때 tnTeam/tnLeague가 사용)
   function regGamesKo(games){ if(!games||!games.length)return; for(var i=0;i<games.length;i++){ var g=games[i]; if(!g)continue; var sp=g.sport||""; if(g.homeKo&&g.home)regKoTeam(sp,g.home,g.homeKo); if(g.awayKo&&g.away)regKoTeam(sp,g.away,g.awayKo); if(g.leagueKo&&g.league)KN_LEAGUE[knorm(g.league)]=g.leagueKo; } }
   // '국가 · 리그' 조합 표시명 한글화(국가=팀맵, 리그=리그맵)
@@ -2822,8 +2827,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }).catch(function(){ var b=$("#agsBody"); if(b)b.innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("m_loadfail")+'</div>'; });
   }
   function agsCounts(games){
-    var c={all:games.length,live:0,sched:0,fin:0};
-    games.forEach(function(g){ var st=stateOf(g); if(st==="live")c.live++; else if(st==="scheduled")c.sched++; else c.fin++; });
+    var c={all:games.length,live:0,sched:0,fin:0,dead:0};
+    games.forEach(function(g){ if(isDeadGame(g)){ c.dead++; return; } var st=stateOf(g); if(st==="live")c.live++; else if(st==="scheduled")c.sched++; else c.fin++; });
     return c;
   }
   function agsRenderCtrl(){
@@ -2835,7 +2840,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       '<button class="'+(_ags.view==="time"?"on":"")+'" data-v="time">⏱ '+tl({en:"By time",ko:"시간순",ja:"時間順",zh:"按时间",es:"Por hora",hi:"समय",vi:"Theo giờ",th:"ตามเวลา",ru:"По времени",de:"Nach Zeit",fr:"Par heure",it:"Per ora"})+'</button>'+
       '<button class="'+(_ags.view==="league"?"on":"")+'" data-v="league">🏆 '+tl({en:"By league",ko:"리그별",ja:"リーグ別",zh:"按联赛",es:"Por liga",hi:"लीग",vi:"Theo giải",th:"ตามลีก",ru:"По лигам",de:"Nach Liga",fr:"Par ligue",it:"Per lega"})+'</button></div>';
     var dateBar='<div class="ags-date"><button class="nav" id="agsPrev">‹</button><span class="d">'+esc(dateLabel(_ags.date))+'</span>'+(_ags.date===todayStr()?'':'<button class="agst" id="agsToday">'+t("today")+'</button>')+'<button class="nav" id="agsNext">›</button></div>';
-    var chips='<div class="ags-fil">'+[["all",t("allGames"),cnt.all],["live",t("inplay"),cnt.live],["sched",tl({en:"Upcoming",ko:"예정",ja:"予定",zh:"未开始",es:"Próximos",hi:"आगामी",vi:"Sắp tới",th:"จะเริ่ม",ru:"Ожид.",de:"Geplant",fr:"À venir",it:"In arrivo"}),cnt.sched],["fin",t("finished"),cnt.fin]].map(function(x){ return '<button class="ags-fchip'+(_ags.status===x[0]?" on":"")+'" data-f="'+x[0]+'">'+x[1]+'<i>'+x[2]+'</i></button>'; }).join("")+'</div>';
+    var chips='<div class="ags-fil">'+[["all",t("allGames"),cnt.all],["live",t("inplay"),cnt.live],["sched",tl({en:"Upcoming",ko:"예정",ja:"予定",zh:"未开始",es:"Próximos",hi:"आगामी",vi:"Sắp tới",th:"จะเริ่ม",ru:"Ожид.",de:"Geplant",fr:"À venir",it:"In arrivo"}),cnt.sched],["fin",t("finished"),cnt.fin]].concat((cnt.dead||_ags.status==="dead")?[["dead",tl({en:"Postp./Canc.",ko:"연기·취소",ja:"延期・中止",zh:"推迟·取消",es:"Aplaz./Canc.",hi:"स्थगित/रद्द",vi:"Hoãn/Hủy",th:"เลื่อน/ยกเลิก",ru:"Перенос/отмена",de:"Verschoben/Abgesagt",fr:"Reporté/Annulé",it:"Rinv./Ann."}),cnt.dead]]:[]).map(function(x){ return '<button class="ags-fchip'+(_ags.status===x[0]?" on":"")+'" data-f="'+x[0]+'">'+x[1]+'<i>'+x[2]+'</i></button>'; }).join("")+'</div>';
     // 종목 선택 줄 (전체·축구·야구·농구·배구·하키·e스포츠)
     var spChips='<div class="ags-sports"><button class="ags-sp'+(_ags.sport==="all"?" on":"")+'" data-sp="all"><span class="ags-spi"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>'+tl({en:"All",ko:"전체",ja:"全部",zh:"全部",es:"Todo",hi:"सभी",vi:"Tất cả",th:"ทั้งหมด",ru:"Все",de:"Alle",fr:"Tout",it:"Tutto"})+'</button>'+
       AGS_ORDER.map(function(sp){ var s=SPORTS.filter(function(x){return x.k===sp;})[0]; if(!s)return ""; return '<button class="ags-sp'+(_ags.sport===sp?" on":"")+'" data-sp="'+sp+'"><span class="ags-spi">'+s.ic+'</span>'+t(sp)+'</button>'; }).join("")+'</div>';
@@ -2849,7 +2854,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   function agsFilter(games){
     var st=_ags.status; if(st==="all")return games;
-    return games.filter(function(g){ var s=stateOf(g); return st==="live"?s==="live":(st==="sched"?s==="scheduled":s==="finished"); });
+    // v672: 현황판과 같은 분류 — 연기·취소(isDeadGame)는 예정/진행/종료에서 빼고 'dead'로만
+    return games.filter(function(g){ var d=isDeadGame(g); if(st==="dead")return d; if(d)return false; var s=stateOf(g); return st==="live"?s==="live":(st==="sched"?s==="scheduled":s==="finished"); });
   }
   // 컴팩트 한 줄(전 종목)
   function agsRow(g,hideLeague){
@@ -3737,8 +3743,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       return;
     }
     // 축구: 경기 맞춤 뉴스(overview 모드) — 섹션별 구분. 미해결 링크는 fbNewsCard가 비클릭 처리.
-    var hEn=g.home||"",aEn=g.away||"",hKo=tnTeam(g.home||""),aKo=tnTeam(g.away||"");
-    var lg=g.league||"",lgKo=(g.league?tnLeague(g.league):""),mdate=(g.date?String(g.date).slice(0,10):"");
+    var hEn=g.home||"",aEn=g.away||"",hKo=koTeamAny(g.home,"football",g.homeKo),aKo=koTeamAny(g.away,"football",g.awayKo);
+    var lg=g.league||"",lgKo=koLeagueAny(g.league,g.leagueKo),mdate=(g.date?String(g.date).slice(0,10):"");
     var qs="mode=overview&date="+encodeURIComponent(mdate)+"&team="+encodeURIComponent(hEn)+"&teamKo="+encodeURIComponent(hKo)+"&opp="+encodeURIComponent(aEn)+"&oppKo="+encodeURIComponent(aKo)+"&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo);
     fetch("/api/footballnews?"+qs).then(function(r){return r.json()}).then(function(j){
       if(tk!==_dtTok||!$("#ovNews"))return;
@@ -3868,7 +3874,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
             '<path d="'+path('away')+'" fill="none" stroke="var(--red)" stroke-width="2"/>'+
             '<circle cx="'+X(sp.length-1).toFixed(1)+'" cy="'+Y(last.home).toFixed(1)+'" r="3.2" fill="var(--navy)"/>'+
             '<circle cx="'+X(sp.length-1).toFixed(1)+'" cy="'+Y(last.away).toFixed(1)+'" r="3.2" fill="var(--red)"/></svg>';
-          var lg='<div class="fbflow-lg"><span><i style="background:var(--navy)"></i>'+esc(g.home)+' '+last.home+'</span><span><i style="background:var(--red)"></i>'+esc(g.away)+' '+last.away+'</span></div>';
+          var lg='<div class="fbflow-lg"><span><i style="background:var(--navyFill)"></i>'+esc(g.home)+' '+last.home+'</span><span><i style="background:var(--red)"></i>'+esc(g.away)+' '+last.away+'</span></div>';
           gbox.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📈 '+t("flowTab")+'</div><div class="fbflow">'+svg+lg+'</div>';
         } else gbox.innerHTML='';
       }
@@ -4037,7 +4043,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         '<line x1="'+htx+'" y1="'+PT+'" x2="'+htx+'" y2="'+(Hh-PB)+'" stroke="var(--line)" stroke-dasharray="3 3"/>'+
         '<text x="'+htx+'" y="'+(Hh-2)+'" font-size="7.5" text-anchor="middle" fill="#9aa6b6">HT</text>'+
         '<path d="'+d+'" fill="none" stroke="#2b6cf0" stroke-width="2"/>'+gm+om+'</svg>';
-      var lg='<div class="fbflow-lg"><span><i style="background:var(--navy)"></i>'+esc(g.home)+'</span><span><i style="background:var(--red)"></i>'+esc(g.away)+'</span><span class="mut">'+t("flowGoalLine")+'</span></div>';
+      var lg='<div class="fbflow-lg"><span><i style="background:var(--navyFill)"></i>'+esc(g.home)+'</span><span><i style="background:var(--red)"></i>'+esc(g.away)+'</span><span class="mut">'+t("flowGoalLine")+'</span></div>';
       bx.innerHTML=title+'<div class="fbflow">'+svg+lg+'</div>';
     }).catch(function(){ var bx=$("#ovFlow"); if(bx)bx.innerHTML=''; });
   }
@@ -5025,7 +5031,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       }
       var LALL=tl({en:"All",ko:"전체",ja:"全体",zh:"全部",es:"Todo",hi:"सभी",vi:"Tất cả",th:"ทั้งหมด",ru:"Все",de:"Alle",fr:"Tout",it:"Tutto"});
       var bs='display:inline-block;padding:4px 10px;margin:0 4px 6px 0;border:1px solid var(--line);border-radius:14px;font-size:12px;font-weight:700;background:#fff;color:var(--navy);cursor:pointer';
-      var bsOn='background:var(--navy);color:#fff;border-color:var(--navy)';
+      var bsOn='background:var(--navyFill);color:#fff;border-color:var(--navy)';
       var qbtns=['all','1','2','3','4'].map(function(q){ return '<button class="shotq" data-q="'+q+'" style="'+bs+(q==='all'?';'+bsOn:'')+'">'+(q==='all'?LALL:q+'Q')+'</button>'; }).join('');
       el.innerHTML='<div class="dt-sec-t" style="margin-top:16px">🎯 '+tl({en:"Shot Chart",ko:"슛 차트",ja:"ショットチャート",zh:"投篮图",es:"Mapa de tiros",hi:"शॉट चार्ट",vi:"Biểu đồ ném",th:"แผนภูมิการยิง",ru:"Карта бросков",de:"Wurfkarte",fr:"Carte des tirs",it:"Mappa dei tiri"})+'</div>'+
         '<div>'+qbtns+'</div><svg id="shotSvg" viewBox="0 0 '+W+' '+H+'" style="width:100%;border-radius:10px"></svg>'+
@@ -5157,7 +5163,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       }
       var LALL=tl({en:"All",ko:"전체",ja:"全体",zh:"全部",es:"Todo",hi:"सभी",vi:"Tất cả",th:"ทั้งหมด",ru:"Все",de:"Alle",fr:"Tout",it:"Tutto"});
       var bs='display:inline-block;padding:4px 10px;margin:0 4px 6px 0;border:1px solid var(--line);border-radius:14px;font-size:12px;font-weight:700;background:var(--card);color:var(--navy);cursor:pointer';
-      var bsOn='background:var(--navy);color:#fff;border-color:var(--navy)';
+      var bsOn='background:var(--navyFill);color:#fff;border-color:var(--navy)';
       var qbtns=['all','1','2','3','4'].map(function(q){ return '<button class="bpq" data-q="'+q+'" style="'+bs+(q==='all'?';'+bsOn:'')+'">'+(q==='all'?LALL:q+'Q')+'</button>'; }).join('');
       el.innerHTML='<div class="dt-sec-t" style="margin-top:16px">🎯 '+tl({en:"Shot Chart",ko:"슛 차트",ja:"ショットチャート",zh:"投篮图",es:"Mapa de tiros",hi:"शॉट चार्ट",vi:"Biểu đồ ném",th:"แผนภูมิการยิง",ru:"Карта бросков",de:"Wurfkarte",fr:"Carte des tirs",it:"Mappa dei tiri"})+'</div><div>'+qbtns+'</div><svg id="bpShotSvg" viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:300px;border-radius:10px"></svg>'+
         '<div style="font-size:12px;color:#8a93a3;margin-top:4px"><span style="color:#1b57c4;font-weight:700">●</span> '+tl({en:"Made",ko:"성공",ja:"成功",zh:"命中",es:"Anotado",hi:"सफल",vi:"Vào",th:"เข้า",ru:"Попал",de:"Treffer",fr:"Réussi",it:"Segnato"})+' &nbsp; <span style="color:#d23b3b;font-weight:700">✕</span> '+tl({en:"Miss",ko:"실패",ja:"失敗",zh:"未中",es:"Fallo",hi:"मिस",vi:"Trượt",th:"พลาด",ru:"Промах",de:"Fehlwurf",fr:"Raté",it:"Errore"})+'</div>';
@@ -5570,8 +5576,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 경기 상세 뉴스: 맞대결 우선 → 부족하면 홈/원정 분리. 없으면 섹션 생략.
   function loadFbMatchNews(container, g){
     if(!container||!g)return;
-    var hEn=g.home||"", aEn=g.away||"", hKo=tnTeam(g.home||""), aKo=tnTeam(g.away||"");
-    var lg=g.league||"", lgKo=(g.league?tnLeague(g.league):"");
+    var hEn=g.home||"", aEn=g.away||"", hKo=koTeamAny(g.home,"football",g.homeKo), aKo=koTeamAny(g.away,"football",g.awayKo);   // v672: H2H 뉴스도 화면 언어와 무관한 한글명
+    var lg=g.league||"", lgKo=koLeagueAny(g.league,g.leagueKo);
     var mdate=(g.date?String(g.date).slice(0,10):"");
     var qs="mode=match&date="+encodeURIComponent(mdate)+"&team="+encodeURIComponent(hEn)+"&teamKo="+encodeURIComponent(hKo)+"&opp="+encodeURIComponent(aEn)+"&oppKo="+encodeURIComponent(aKo)+"&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo);
     fetch("/api/footballnews?"+qs).then(function(r){return r.json();}).then(function(j){
@@ -5586,7 +5592,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   var _lgNewsTok=0;
   function loadLeagueNews(lg, box){
     if(!box||!lg)return;
-    var tok=++_lgNewsTok, lgKo=tnLeague(lg)||lg;
+    var tok=++_lgNewsTok, lgKo=koLeagueAny(lg,"")||tnLeague(lg)||lg;
     fetch("/api/footballnews?mode=league&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo)).then(function(r){return r.json();}).then(function(j){
       if(tok!==_lgNewsTok||!box.parentNode)return;   // 늦은 응답/리그 전환 시 폐기(이전 리그 기사 잔류 방지)
       if(!j||!j.ok){ box.innerHTML=""; return; }     // 조회 실패: 섹션 비움(정상 0건과 구분 — ok=false)
@@ -5636,7 +5642,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       b.querySelectorAll(".brc-tm[data-ft]").forEach(function(tm){ tm.style.cursor="pointer"; tm.onclick=function(e){ if(e&&e.stopPropagation)e.stopPropagation(); var t2=tm.dataset.ft; if(t2&&t2!==tid)openFbTeam(t2,tm.dataset.fn,"",date); }; });
       // 📰 팀 뉴스(직접 기사 우선 → 부족 시 리그 뉴스). 영문명=j.name, 한글명=j.nameKo, 리그는 최근경기에서 추출.
       var _lg=(j.games[0]&&j.games[0].league)||"", _lgKo=(j.games[0]&&j.games[0].leagueKo)||"";
-      loadFbTeamNews(b, j.name||name||"", j.nameKo||tnTeam(name||""), _lg, _lgKo);
+      loadFbTeamNews(b, j.name||name||"", j.nameKo||koTeamAny(name||"","football",""), _lg, koLeagueAny(_lg,"")||_lgKo);
     }).catch(function(){ var b=$("#ftBody"); if(b)b.innerHTML='<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'; });
   }
   function loadBasketballRecord(g){
@@ -5877,7 +5883,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     bindShareBtn("vtShare",name||"");
     var fav=teamFav(name);
     function render(){
-      var head='<div class="sv-prof" style="align-items:center;margin-bottom:8px"><div style="font-size:30px">🏐</div><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px;color:var(--navy)">'+esc(name||"")+'</h3></div><button class="sv-editb" id="vtFav" style="'+(fav?"background:var(--navy);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済",zh:"已关注",es:"Siguiendo",hi:"फॉलो",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow",ko:"관심 등록",ja:"登録",zh:"关注",es:"Seguir",hi:"फॉलो",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div>';
+      var head='<div class="sv-prof" style="align-items:center;margin-bottom:8px"><div style="font-size:30px">🏐</div><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px;color:var(--navy)">'+esc(name||"")+'</h3></div><button class="sv-editb" id="vtFav" style="'+(fav?"background:var(--navyFill);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済",zh:"已关注",es:"Siguiendo",hi:"फॉलो",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow",ko:"관심 등록",ja:"登録",zh:"关注",es:"Seguir",hi:"फॉलो",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div>';
       var tabs='<div class="dt-tabs"><button class="dt-tab'+(tab==="games"?" on":"")+'" data-t="games">'+t("gamesTab")+'</button><button class="dt-tab'+(tab==="rank"?" on":"")+'" data-t="rank">'+t("standings")+'</button></div>';
       $("#vtMain").innerHTML=head+tabs+'<div id="vtBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
       var fb=$("#vtFav"); if(fb)fb.onclick=function(){ fav=toggleTeamFav(name,""); render(); };
@@ -5948,7 +5954,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var findTtl=tl({en:"Find leagues, teams & players",ko:"리그·팀·선수 찾기",ja:"リーグ・チーム・選手を探す",zh:"查找联赛·球队·球员",es:"Buscar ligas, equipos y jugadores",hi:"लीग, टीम और खिलाड़ी खोजें",vi:"Tìm giải, đội & cầu thủ",th:"ค้นหาลีก ทีม ผู้เล่น",ru:"Поиск лиг, команд, игроков",de:"Ligen, Teams & Spieler finden",fr:"Trouver ligues, équipes, joueurs",it:"Trova leghe, squadre, giocatori"});
     var findSub=tl({en:"Browse by league even with no games today",ko:"오늘 경기가 없어도 리그로 찾아보기",ja:"試合がなくてもリーグから探す",zh:"今天无赛也能按联赛浏览",es:"Explora por liga aunque no haya partidos hoy",hi:"आज मैच न हो तब भी लीग से खोजें",vi:"Duyệt theo giải dù hôm nay không có trận",th:"เรียกดูตามลีกแม้วันนี้ไม่มีเกม",ru:"Ищите по лигам даже без игр сегодня",de:"Nach Liga stöbern, auch ohne Spiele heute",fr:"Parcourez par ligue même sans matchs",it:"Esplora per lega anche senza partite"});
     var findCard=el("div","mpromo");
-    findCard.style.cssText="background:var(--navy);color:#fff;border-color:var(--navy)";
+    findCard.style.cssText="background:var(--navyFill);color:#fff;border-color:var(--navy)";
     findCard.innerHTML='<div class="mp-ic" style="background:rgba(255,255,255,.15)">🔎</div><div class="mp-tx"><b style="color:#fff">'+esc(findTtl)+'</b><span style="color:rgba(255,255,255,.8)">'+esc(findSub)+'</span></div><span class="mp-ar" style="color:#fff">›</span>';
     findCard.onclick=function(){ menuGo("find"); };
     m.appendChild(findCard);
@@ -6459,7 +6465,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       openFbSheet(pid,{photo:info.photo,number:info.number,pos:info.pos,name:pname,team:info.team||""},_fbg);
       return;
     }
-    var _naFoot=tl({en:"Detailed profile isn't provided for this player yet.",ko:"이 선수의 상세 프로필은 아직 제공되지 않습니다.",ja:"詳細プロフィールは未提供。",zh:"暂无详细资料。",es:"Perfil detallado no disponible.",hi:"विस्तृत प्रोफ़ाइल नहीं।",vi:"Chưa có hồ sơ chi tiết.",th:"ยังไม่มีโปรไฟล์ละเอียด",ru:"Подробный профиль недоступен.",de:"Kein Detailprofil.",fr:"Profil détaillé indisponible.",it:"Profilo dettagliato non disponibile."});
+    // v672: 기본정보(나이·키·국적) 조회만 비었을 때의 안내 — 시즌 기록·경기 기록은 각 영역이 따로 표시하므로 '상세 프로필 전체 미제공'처럼 쓰지 않는다.
+    var _naFoot=tl({en:"Age, height and nationality aren't provided for this player.",ko:"나이·키·국적 등 기본 정보는 공급사에서 제공되지 않습니다.",ja:"年齢・身長・国籍は提供されていません。",zh:"未提供年龄、身高、国籍。",es:"Edad, altura y nacionalidad no disponibles.",hi:"आयु, कद, राष्ट्रीयता उपलब्ध नहीं।",vi:"Không có tuổi, chiều cao, quốc tịch.",th:"ไม่มีข้อมูลอายุ ส่วนสูง สัญชาติ",ru:"Возраст, рост и гражданство не предоставлены.",de:"Alter, Größe, Nationalität nicht verfügbar.",fr:"Âge, taille et nationalité non fournis.",it:"Età, altezza e nazionalità non disponibili."});
     function plRow(l,v){ return (v==null||v===""||v==="null null")?'':'<div class="sv-row"><div class="sl">'+l+'</div><div class="sr">'+esc(String(v))+'</div></div>'; }
     // 상세 조회 실패·시간초과 → 기본 카드는 두고 '기록 영역'에만 오류+재시도.
     function plDetailErr(){ var en=$("#plEnrich"); if(!en)return; en.innerHTML='<div class="sv-sh">'+tl({en:"Profile & stats",ko:"상세 기록",ja:"詳細記録",zh:"详细数据",es:"Detalles",hi:"विवरण",vi:"Chi tiết",th:"รายละเอียด",ru:"Подробности",de:"Details",fr:"Détails",it:"Dettagli"})+'</div><div class="msg" style="padding:16px"><div class="big">⚠️</div>'+t("loadFailRetry")+'<div style="margin-top:10px;text-align:center"><button class="refbtn" id="plDetRetry">↻ '+t("retry")+'</button></div></div>'; var rb=$("#plDetRetry"); if(rb)rb.onclick=function(){ loadPlDetail(); }; }
@@ -6800,7 +6807,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       // 분석 탭 제거(사용자 요청) — 분석 지표는 통계 탭으로 통합. (paintAnalysis는 미사용으로 남겨두되 탭 없음.)
       TAB.push(["news",t("news")]);
       var h='<div class="sv-wrap">';
-      h+='<div class="sv-prof" style="align-items:center"><div class="sv-av" style="background:#fff">'+badge+'</div><div style="min-width:0;flex:1"><h3 style="margin:0 0 4px;font-size:18px;color:var(--navy)">'+esc(tm.name||name)+'</h3><div style="font-size:12.5px;color:var(--muted)">'+(tm.country?cFlag(tm.country)+" "+esc(tm.country):"")+(tm.league?(tm.country?" · ":"")+esc(tm.league):"")+'</div><button class="sv-editb" id="tmFav" style="margin-top:8px;'+(fav?"background:var(--navy);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済み",zh:"已关注",es:"Siguiendo",hi:"फॉलो किया",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow team",ko:"관심 등록",ja:"お気に入り",zh:"关注球队",es:"Seguir",hi:"फॉलो करें",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div></div>';
+      h+='<div class="sv-prof" style="align-items:center"><div class="sv-av" style="background:#fff">'+badge+'</div><div style="min-width:0;flex:1"><h3 style="margin:0 0 4px;font-size:18px;color:var(--navy)">'+esc(tm.name||name)+'</h3><div style="font-size:12.5px;color:var(--muted)">'+(tm.country?cFlag(tm.country)+" "+esc(tm.country):"")+(tm.league?(tm.country?" · ":"")+esc(tm.league):"")+'</div><button class="sv-editb" id="tmFav" style="margin-top:8px;'+(fav?"background:var(--navyFill);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済み",zh:"已关注",es:"Siguiendo",hi:"फॉलो किया",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow team",ko:"관심 등록",ja:"お気に入り",zh:"关注球队",es:"Seguir",hi:"फॉलो करें",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div></div>';
       h+='<div class="news-seg" style="padding:4px 0 2px">'+TAB.map(function(x){return '<button class="cchip'+(dt.tab===x[0]?" on":"")+'" data-tt="'+x[0]+'"><span>'+esc(x[1])+'</span></button>';}).join("")+'</div>';
       h+='<div id="tmTab"></div>';
       h+='</div>';
@@ -7232,7 +7239,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       var body=$("#ibBody");
       if(!items.length){
         // 빈 상태 자체를 '탭하면 알림 받을 팀·경기 선택'으로(종 아이콘 눌러도 설정이 열리게).
-        body.innerHTML='<button id="ibEmptyGo" style="display:block;width:100%;background:none;border:none;cursor:pointer;font-family:inherit;padding:30px 16px 6px;text-align:center"><div style="font-size:44px;line-height:1">🔕</div><div style="margin-top:10px;color:var(--muted);font-size:14px;font-weight:600">'+tl({en:"No notifications yet.",ko:"받은 알림이 없습니다.",ja:"通知はありません。",zh:"暂无通知。",es:"Sin notificaciones.",hi:"कोई सूचना नहीं।",vi:"Chưa có thông báo.",th:"ยังไม่มีการแจ้งเตือน",ru:"Нет уведомлений.",de:"Keine Mitteilungen.",fr:"Aucune notification.",it:"Nessuna notifica."})+'</div><div style="margin-top:12px;display:inline-flex;align-items:center;gap:6px;background:var(--navy);color:#fff;border-radius:16px;padding:9px 16px;font-size:13.5px;font-weight:800">🔔 '+tl({en:"Pick teams & matches to get alerts ›",ko:"알림 받을 팀·경기 선택하기 ›",ja:"通知する試合・チームを選ぶ ›",zh:"选择通知的比赛·球队 ›",es:"Elegir equipos y partidos ›",hi:"टीम·मैच चुनें ›",vi:"Chọn đội/trận để nhận báo ›",th:"เลือกทีม/แมตช์เพื่อรับแจ้งเตือน ›",ru:"Выбрать команды и матчи ›",de:"Teams/Spiele für Alarme wählen ›",fr:"Choisir équipes/matchs ›",it:"Scegli squadre/partite ›"})+'</div></button>';
+        body.innerHTML='<button id="ibEmptyGo" style="display:block;width:100%;background:none;border:none;cursor:pointer;font-family:inherit;padding:30px 16px 6px;text-align:center"><div style="font-size:44px;line-height:1">🔕</div><div style="margin-top:10px;color:var(--muted);font-size:14px;font-weight:600">'+tl({en:"No notifications yet.",ko:"받은 알림이 없습니다.",ja:"通知はありません。",zh:"暂无通知。",es:"Sin notificaciones.",hi:"कोई सूचना नहीं।",vi:"Chưa có thông báo.",th:"ยังไม่มีการแจ้งเตือน",ru:"Нет уведомлений.",de:"Keine Mitteilungen.",fr:"Aucune notification.",it:"Nessuna notifica."})+'</div><div style="margin-top:12px;display:inline-flex;align-items:center;gap:6px;background:var(--navyFill);color:#fff;border-radius:16px;padding:9px 16px;font-size:13.5px;font-weight:800">🔔 '+tl({en:"Pick teams & matches to get alerts ›",ko:"알림 받을 팀·경기 선택하기 ›",ja:"通知する試合・チームを選ぶ ›",zh:"选择通知的比赛·球队 ›",es:"Elegir equipos y partidos ›",hi:"टीम·मैच चुनें ›",vi:"Chọn đội/trận để nhận báo ›",th:"เลือกทีม/แมตช์เพื่อรับแจ้งเตือน ›",ru:"Выбрать команды и матчи ›",de:"Teams/Spiele für Alarme wählen ›",fr:"Choisir équipes/matchs ›",it:"Scegli squadre/partite ›"})+'</div></button>';
         var eg=$("#ibEmptyGo"); if(eg)eg.onclick=function(){ closeOverlay("ovInbox"); openAlerts(); };
         return;
       }
@@ -7430,7 +7437,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }
     function enterBtn(){ return tl({en:"Enter chat",ko:"채팅 입장",ja:"チャット参加",zh:"进入聊天",es:"Entrar",hi:"चैट में जाएँ",vi:"Vào chat",th:"เข้าแชต",ru:"Войти в чат",de:"Chat öffnen",fr:"Rejoindre",it:"Entra"}); }
     function card(g,spx){ var st=stateOf(g); var when=st==="scheduled"?hhmm(g.date):(st==="live"?('<span style="color:var(--red);font-weight:800">● '+t("inplay")+'</span>'):t("finished"));
-      return '<div class="sv-card" style="margin-bottom:9px"><div class="sv-row"><div class="sl" style="flex-direction:column;align-items:flex-start;gap:3px;flex:1;min-width:0"><span style="font-size:11.5px;color:var(--muted)">'+(SPORT_ICON[spx]||"")+' '+esc(g.league||"")+'</span><span style="font-weight:800;color:var(--navy)">'+esc(g.home||"")+' <span style="color:var(--muted)">vs</span> '+esc(g.away||"")+'</span><span style="font-size:12px;color:var(--muted)">'+when+'</span></div><div class="sr"><button class="ch-enter" data-id="'+esc(g.id)+'" data-sp="'+esc(spx)+'" style="background:var(--navy);color:#fff;border:none;border-radius:9px;padding:8px 13px;font-weight:800;font-size:13px">💬 '+enterBtn()+'</button></div></div></div>'; }
+      return '<div class="sv-card" style="margin-bottom:9px"><div class="sv-row"><div class="sl" style="flex-direction:column;align-items:flex-start;gap:3px;flex:1;min-width:0"><span style="font-size:11.5px;color:var(--muted)">'+(SPORT_ICON[spx]||"")+' '+esc(g.league||"")+'</span><span style="font-weight:800;color:var(--navy)">'+esc(g.home||"")+' <span style="color:var(--muted)">vs</span> '+esc(g.away||"")+'</span><span style="font-size:12px;color:var(--muted)">'+when+'</span></div><div class="sr"><button class="ch-enter" data-id="'+esc(g.id)+'" data-sp="'+esc(spx)+'" style="background:var(--navyFill);color:#fff;border:none;border-radius:9px;padding:8px 13px;font-weight:800;font-size:13px">💬 '+enterBtn()+'</button></div></div></div>'; }
     function wire(list){ var body=$("#chBody"); body.querySelectorAll(".ch-enter").forEach(function(b){ b.onclick=function(){ var id=b.dataset.id, spx=b.dataset.sp; var g=(list||[]).filter(function(x){return String(x.id)===String(id)&&x._sp===spx;})[0]||(list||[]).filter(function(x){return String(x.id)===String(id);})[0]; if(g)openChatRoom(g,spx); }; }); }
     function fillBody(){
       var body=$("#chBody"); if(!body)return;
@@ -7472,7 +7479,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       // 추가 후보
       h+='<div class="sv-sec"><div class="sv-sh">'+tl({en:"Add leagues",ko:"관심 리그 추가",ja:"リーグを追加",zh:"添加联赛",es:"Añadir ligas",hi:"लीग जोड़ें",vi:"Thêm giải",th:"เพิ่มลีก",ru:"Добавить лиги",de:"Ligen hinzufügen",fr:"Ajouter des ligues",it:"Aggiungi leghe"})+'</div>';
       if(!cand.length){ h+='<div class="sv-sub">'+tl({en:"Open this sport's matches to discover more leagues to add.",ko:"이 종목 경기를 열어보면 추가할 리그가 더 나타납니다.",ja:"この種目の試合を開くとリーグが増えます。",zh:"打开该项目比赛以发现更多联赛。",es:"Abre partidos para ver más ligas.",hi:"अधिक लीग हेतु मैच खोलें।",vi:"Mở trận để thấy thêm giải.",th:"เปิดแมตช์เพื่อดูลีกเพิ่ม",ru:"Откройте матчи, чтобы увидеть лиги.",de:"Spiele öffnen für mehr Ligen.",fr:"Ouvrez des matchs pour plus de ligues.",it:"Apri partite per più leghe."})+'</div>'; }
-      else { h+='<div class="sv-card">'+cand.slice(0,40).map(function(x){ return '<div class="sv-row"><div class="sl" style="flex:1;min-width:0">'+(x.logo?'<img src="'+esc(x.logo)+'" style="width:22px;height:22px;object-fit:contain;border-radius:4px" onerror="this.outerHTML=\'<span class=si>🏆</span>\'">':(x.country?cFlag(x.country):'<span class="si">🏆</span>'))+' <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis">'+esc(x.name)+(x.country?' <span style="font-size:11px;color:var(--muted);font-weight:500">'+esc(cLabel(x.country))+'</span>':'')+'</span></div><div class="sr"><button class="fl-add" data-name="'+esc(x.name)+'" data-country="'+esc(x.country)+'" data-logo="'+esc(x.logo)+'" style="background:var(--navy);color:#fff;border:none;border-radius:8px;padding:5px 12px;font-weight:800;font-size:13px">+ '+tl({en:"Add",ko:"추가",ja:"追加",zh:"添加",es:"Añadir",hi:"जोड़ें",vi:"Thêm",th:"เพิ่ม",ru:"Добавить",de:"Hinzufügen",fr:"Ajouter",it:"Aggiungi"})+'</button></div></div>'; }).join("")+'</div>'; }
+      else { h+='<div class="sv-card">'+cand.slice(0,40).map(function(x){ return '<div class="sv-row"><div class="sl" style="flex:1;min-width:0">'+(x.logo?'<img src="'+esc(x.logo)+'" style="width:22px;height:22px;object-fit:contain;border-radius:4px" onerror="this.outerHTML=\'<span class=si>🏆</span>\'">':(x.country?cFlag(x.country):'<span class="si">🏆</span>'))+' <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis">'+esc(x.name)+(x.country?' <span style="font-size:11px;color:var(--muted);font-weight:500">'+esc(cLabel(x.country))+'</span>':'')+'</span></div><div class="sr"><button class="fl-add" data-name="'+esc(x.name)+'" data-country="'+esc(x.country)+'" data-logo="'+esc(x.logo)+'" style="background:var(--navyFill);color:#fff;border:none;border-radius:8px;padding:5px 12px;font-weight:800;font-size:13px">+ '+tl({en:"Add",ko:"추가",ja:"追加",zh:"添加",es:"Añadir",hi:"जोड़ें",vi:"Thêm",th:"เพิ่ม",ru:"Добавить",de:"Hinzufügen",fr:"Ajouter",it:"Aggiungi"})+'</button></div></div>'; }).join("")+'</div>'; }
       h+='</div>';
       var me=null; try{ me=JSON.parse(localStorage.getItem("lu_user")||"null"); }catch(e){}
       h+='<div class="sv-foot">'+(me?tl({en:"Saved on this device.",ko:"이 기기에 저장됩니다.",ja:"この端末に保存。",zh:"保存在本设备。",es:"Guardado en este dispositivo.",hi:"इस डिवाइस पर सहेजा।",vi:"Lưu trên thiết bị.",th:"บันทึกในเครื่อง",ru:"Сохранено на устройстве.",de:"Auf diesem Gerät gespeichert.",fr:"Enregistré sur cet appareil.",it:"Salvato su questo dispositivo."}):tl({en:"Saved on this device (log in to keep across devices).",ko:"이 기기에 저장됩니다(로그인 시 계정 연동 예정).",ja:"この端末に保存（ログインで連携予定）。",zh:"保存在本设备（登录后跨设备）。",es:"En este dispositivo (inicia sesión para sincronizar).",hi:"इस डिवाइस पर (लॉगिन से सिंक)।",vi:"Trên thiết bị (đăng nhập để đồng bộ).",th:"ในเครื่อง (ล็อกอินเพื่อซิงก์)",ru:"На устройстве (войдите для синхрон.).",de:"Auf Gerät (anmelden zum Sync).",fr:"Sur l'appareil (connectez-vous).",it:"Su questo dispositivo (accedi per sincron.)."}))+'</div></div>';
@@ -7498,7 +7505,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       render();
     }
     // 검색/찾기 버튼(두 탭 공통) — 여기서 팀·선수를 검색해 추가할 수 있게.
-    function findBtnHtml(){ return '<button id="fvFind" style="width:100%;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--navy);color:#fff;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:600;margin-bottom:12px;cursor:pointer">🔎 '+tl({en:"Find teams & players",ko:"팀·선수 검색·찾기",ja:"チーム・選手を探す",zh:"查找球队·球员",es:"Buscar equipos y jugadores",hi:"टीम-खिलाड़ी खोजें",vi:"Tìm đội & cầu thủ",th:"ค้นหาทีมและผู้เล่น",ru:"Найти команды и игроков",de:"Teams & Spieler finden",fr:"Trouver équipes & joueurs",it:"Trova squadre e giocatori"})+'</button>'; }
+    function findBtnHtml(){ return '<button id="fvFind" style="width:100%;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--navyFill);color:#fff;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:600;margin-bottom:12px;cursor:pointer">🔎 '+tl({en:"Find teams & players",ko:"팀·선수 검색·찾기",ja:"チーム・選手を探す",zh:"查找球队·球员",es:"Buscar equipos y jugadores",hi:"टीम-खिलाड़ी खोजें",vi:"Tìm đội & cầu thủ",th:"ค้นหาทีมและผู้เล่น",ru:"Найти команды и игроков",de:"Teams & Spieler finden",fr:"Trouver équipes & joueurs",it:"Trova squadre e giocatori"})+'</button>'; }
     function bindFind(){ var fb=$("#fvFind"); if(fb)fb.onclick=function(){ openFind(); }; }
     function render(){
       var b=$("#fvBody"); if(!b)return;
@@ -7510,7 +7517,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         if(!all.length){ b.innerHTML=findBtnHtml()+'<div class="msg"><div class="big">⭐</div>'+tl({en:"Open the sport/date of your saved matches to see them here.",ko:"저장한 경기의 종목·날짜를 열면 여기 표시됩니다.",ja:"保存した試合の種目・日付を開くと表示されます。",zh:"打开已保存比赛的项目·日期即可查看。",es:"Abre el deporte/fecha para verlos.",hi:"सहेजे मैच का खेल/तारीख खोलें।",vi:"Mở môn/ngày để xem.",th:"เปิดกีฬา/วันที่เพื่อดู",ru:"Откройте вид/дату.",de:"Sportart/Datum öffnen.",fr:"Ouvrez le sport/date.",it:"Apri sport/data."})+'</div>'; bindFind(); return; }
         b.innerHTML=''; var fbWrap=document.createElement("div"); fbWrap.innerHTML=findBtnHtml(); b.appendChild(fbWrap.firstChild); bindFind(); all.forEach(function(x){ var c=gameCardFav(x.g,x.sp); b.appendChild(c); });
       } else {
-        var findBtn='<button id="fvFind" style="width:100%;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--navy);color:#fff;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:600;margin-bottom:12px;cursor:pointer">＋ '+tl({en:"Find teams & players",ko:"팀·선수 찾기",ja:"チーム・選手を探す",zh:"查找球队·球员",es:"Buscar equipos y jugadores",hi:"टीम-खिलाड़ी खोजें",vi:"Tìm đội & cầu thủ",th:"ค้นหาทีมและผู้เล่น",ru:"Найти команды и игроков",de:"Teams & Spieler finden",fr:"Trouver équipes & joueurs",it:"Trova squadre e giocatori"})+'</button>';
+        var findBtn='<button id="fvFind" style="width:100%;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--navyFill);color:#fff;border:none;border-radius:12px;padding:12px;font-size:14px;font-weight:600;margin-bottom:12px;cursor:pointer">＋ '+tl({en:"Find teams & players",ko:"팀·선수 찾기",ja:"チーム・選手を探す",zh:"查找球队·球员",es:"Buscar equipos y jugadores",hi:"टीम-खिलाड़ी खोजें",vi:"Tìm đội & cầu thủ",th:"ค้นหาทีมและผู้เล่น",ru:"Найти команды и игроков",de:"Teams & Spieler finden",fr:"Trouver équipes & joueurs",it:"Trova squadre e giocatori"})+'</button>';
         if(!S.favTeams.length){ b.innerHTML=findBtn+emptyMsg(); }
         else { b.innerHTML=findBtn+'<div class="rosterw" style="grid-template-columns:1fr">'+S.favTeams.map(function(tm,i){ return '<div class="rosterp" style="justify-content:space-between"><span class="nm" style="flex:1">'+(tm.logo?'<img src="'+esc(tm.logo)+'" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;object-fit:contain" onerror="this.remove()">':'')+esc(tm.name)+'</span><button class="refbtn fvdel" data-i="'+i+'">✕</button></div>'; }).join("")+'</div>';
           b.querySelectorAll(".fvdel").forEach(function(btn){ btn.onclick=function(){ S.favTeams.splice(+btn.dataset.i,1); saveFavTeams(S.favTeams); render(); }; });
@@ -7934,7 +7941,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       D.innerHTML='<div class="iz-pt">'+L({en:"Today's board",ko:"오늘 현황판",ja:"今日の状況",zh:"今日概况",es:"Panel de hoy",hi:"आज का बोर्ड",vi:"Bảng hôm nay",th:"สรุปวันนี้",ru:"Сводка дня",de:"Heute im Überblick",fr:"Tableau du jour",it:"Quadro di oggi"})+'<span class="iz-pr">'+((LANG==="ko"||LANG==="ja"||LANG==="zh")?(esc(hm)+' '+L({ko:"기준",ja:"時点",zh:"更新",en:""})):(L({en:"as of",es:"a las",hi:"समय",vi:"lúc",th:"ณ",ru:"на",de:"Stand",fr:"à",it:"alle"})+' '+esc(hm)))+'</span></div>'+
         '<table class="iz-tb"><thead><tr><th></th>'+cols.map(function(c){return '<th>'+esc(c[1])+'</th>';}).join("")+'</tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td>'+L({en:"Total",ko:"합계",ja:"合計",zh:"合计",es:"Total",hi:"कुल",vi:"Tổng",th:"รวม",ru:"Итого",de:"Gesamt",fr:"Total",it:"Totale"})+'</td>'+cols.map(function(c){return '<td>'+tot[c[0]]+'</td>';}).join("")+'</tr></tfoot></table>'+
         '<div class="iz-note">'+L({en:"Tap a number to open that list.",ko:"숫자를 누르면 해당 목록으로 이동합니다.",ja:"数字をタップすると一覧へ移動します。",zh:"点击数字进入对应列表。",es:"Toca un número para abrir la lista.",hi:"सूची खोलने के लिए संख्या दबाएँ।",vi:"Chạm số để mở danh sách.",th:"แตะตัวเลขเพื่อเปิดรายการ",ru:"Нажмите число, чтобы открыть список.",de:"Zahl antippen, um die Liste zu öffnen.",fr:"Touchez un nombre pour ouvrir la liste.",it:"Tocca un numero per aprire l'elenco."})+'</div>';
-      D.querySelectorAll(".iz-n[data-sp]").forEach(function(b){ b.onclick=function(){ var st=b.dataset.st; izOpenList(b.dataset.sp, st==="live"?"live":(st==="scheduled"?"sched":(st==="finished"?"fin":"all"))); }; });
+      D.querySelectorAll(".iz-n[data-sp]").forEach(function(b){ b.onclick=function(){ var st=b.dataset.st; izOpenList(b.dataset.sp, st==="live"?"live":(st==="scheduled"?"sched":(st==="finished"?"fin":"dead"))); }; });
       // ③ 오늘의 빅매치 — 종목별 1경기(홈 빅매치와 같은 선정 규칙)
       var picks=[]; IZ_ORDER.forEach(function(sp){ var gs=games.filter(function(g){return g.sport===sp&&!isDeadGame(g);}); if(!gs.length)return; var r=izWithSport(sp,function(){ try{ return pickSportBig(gs); }catch(e){ return null; } }); var g=r&&r.list&&r.list[0];
         if(!g){ g=gs.slice().sort(function(a,b){ return izWithSport(sp,function(){ return heroCompRank(a)-heroCompRank(b); }); })[0]; } if(g)picks.push(g); });

@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v671';
+const APP_VERSION = 'v672';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -944,7 +944,9 @@ app.get('/api/footballnews', async (req, res) => {
   const oppKoAlias = FBNEWS_KO[_fbNorm(opp)] || '';
   const teamTerms = Array.from(new Set([teamKo, team, local, koAlias].filter(Boolean)));
   const oppTerms = Array.from(new Set([oppKo, opp, oppLocal, oppKoAlias].filter(Boolean)));
-  const leagueTerms = [leagueKo, league].filter(Boolean);
+  // v672: 공급사 대회명의 국가 접두어·숫자 앞 공백 정규화 — '한국 K리그 1'/'Korean K League 1'로는 기사 검색 0건(실측) → 'K리그1'/'K League 1'
+  const _lgClean = x => String(x || '').replace(/^(한국|일본|중국|Korean|Japanese|Chinese|English|Spanish|Italian|German|French)\s+/i, '').replace(/(K리그|J리그|J1리그)\s+(\d)/, '$1$2').trim();
+  const leagueTerms = Array.from(new Set([leagueKo, _lgClean(leagueKo), league, _lgClean(league)].filter(Boolean)));
   const map = it => ({ title: it.title, source: it.source, link: it.link, ts: it.ts, date: it.ts ? new Date(it.ts).toISOString() : '' });
   try {
     if (mode === 'match' || mode === 'overview') {
@@ -956,7 +958,7 @@ app.get('/api/footballnews', async (req, res) => {
         _gnewsSearch(_orPhrase(teamTerms)), _gnewsSearch(_orPhrase(oppTerms))]);
       // 2) 이번 경기 직접 기사 = 맞대결 결과 + (팀 기사 중 상대팀도 언급 + 축구단서). 유스·여자·과거 제외 + 경기일 창 + 스토리 중복 묶음.
       //   + 프리뷰 승격: 상대팀명이 제목·요약에 없어도(본문에만 명시) 프리뷰 단서 + 경기일 창 + (대회명 언급 or 상대 느슨 언급)이면 이번 경기로 승격.
-      const lgPromo = Array.from(new Set([leagueKo, league, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || ''].filter(Boolean)));
+      const lgPromo = Array.from(new Set([leagueKo, league, _lgClean(leagueKo), _lgClean(league), FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', _lgClean(leagueKo)].filter(Boolean)));
       const _promote = (it, oppT) => {
         const tx = (it.title || '') + ' ' + (it.desc || '');
         if (!_FBCUE_RE.test(tx)) return false;
@@ -977,7 +979,7 @@ app.get('/api/footballnews', async (req, res) => {
         return res.json({ ok: true, mode, homeName: teamKo || team, awayName: oppKo || opp, h2h: linkFirst(thisMatch), thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away) });
       }
       // overview: 이번 경기 → 팀 → 리그 → 전체 축구(보조). 뒤 섹션에서 앞 섹션 스토리 중복 제거.
-      const lgTermsO = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || ''].filter(Boolean)));
+      const lgTermsO = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', _lgClean(leagueKo)].filter(Boolean)));
       let leagueItems = [];
       if (lgTermsO.length) { const rawL = await _gnewsSearch(_orPhrase(lgTermsO)); const BLK = /족구|풋살|당구/i; leagueItems = _dedupStory(rawL.filter(it => _relevant(it, [lgTermsO]) && !BLK.test((it.title || '') + ' ' + (it.desc || '')) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')))).slice(0, 6).map(map); }
       const seenToks = [...thisMatch, ...home, ...away].map(_tokset);
@@ -993,7 +995,7 @@ app.get('/api/footballnews', async (req, res) => {
     if (mode === 'league') {
       // 리그 화면: 대회 직접 기사(+그 리그를 직접 다룬 구단 기사 — 리그명 언급으로 함께 수집됨) 우선.
       //   부족하면 '전체 축구 뉴스'(ESPN soccer, 출처·링크 유지)를 별도 구분으로 보조. 중복 제거. 0건과 조회실패는 ok로 구분.
-      const lgTerms = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || ''].filter(Boolean)));
+      const lgTerms = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(league)] || '', FBNEWS_LEAGUE_KO[_fbNorm(leagueKo)] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', _lgClean(leagueKo)].filter(Boolean)));
       if (!lgTerms.length) return res.json({ ok: false, mode, reason: 'need league', league: [], general: [] });
       const rawL = await _gnewsSearch(_orPhrase(lgTerms));
       // 동일 문자열 타 종목 제거: 'J1리그'는 족구 리그와 문자열 충돌 → 명백한 비축구 도메인어 블록.
@@ -3725,7 +3727,10 @@ async function tsBasketballGames(date, tz) {
 //   status_id 스킴 불확실성 회피: detail_live 진행여부 + status_id + 경기시각으로 상태 판정.
 //   scores: {ft:[h,a], p1,p2,p3,(ot)}  / detail_live: score[3]=scores, timer=[run,period,upd_ts,cap]
 // ============================================================================
-const TS_HKY_FIN = new Set([100, 110, 115, 120, 125, 11, 12, 13]);   // 종료 계열 코드(과대 포함, 라이브맵보다 우선)
+// v672: 운영 7일 실측 — 100(정규 종료 903건)·105(연장 종료 115건, 연장 줄 있음)·110(승부치기 종료 81건)만 '결과 있는 종료'.
+//   14·16은 점수·피리어드 없이 내려옴(공급사 정의 문서 미확보) → 종료(0:0)로 보이지 않게 '경기 미진행(연기·취소 계열)'로 분리.
+const TS_HKY_FIN = new Set([100, 105, 110]);
+const TS_HKY_NOPLAY = new Set([11, 12, 13, 14, 15, 16]);   // 종료 계열 코드(과대 포함, 라이브맵보다 우선)
 function tsHkyState(st, inLive, m) {
   const now = Math.floor(Date.now() / 1000);
   if (st != null && (TS_HKY_FIN.has(st) || st >= 100)) return 'finished';   // v668: 105(연장 종료) 등 100번대 = 종료 계열
@@ -3787,15 +3792,18 @@ async function tsHockeyGames(date, tz) {
         if (lv.score && lv.score[3]) scores = lv.score[3];
         if (lv.timer) { timerRun = lv.timer[0] || 0; period = lv.timer[1] || null; timerUpd = lv.timer[2] || 0; const cap = lv.timer[3] || 1200; const el = timerUpd ? Math.max(0, Math.floor(Date.now() / 1000) - timerUpd) : 0; timerSec = Math.max(0, cap - el); }
       }
-      const _fin = hkyFinal(scores); const hs = _fin.hs, as = _fin.as;
+      const _fin = hkyFinal(scores); let hs = _fin.hs, as = _fin.as;
       const setScores = hkySetScores(scores);
+      const _stN = Number(m.status_id); const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
+      const deadNoPlay = !inLive && _noPlay && (TS_HKY_NOPLAY.has(_stN) || (_stN === 1 && state === 'finished'));
+      if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지
       const periodLabel = (state === 'live' && period) ? (period <= 3 ? 'P' + period : (period === 4 ? 'OT' : 'SO')) : '';
       out.push({
         id: 'ts' + id, tsid: id, sport: 'hockey',
         league: hc.name || 'Ice Hockey', leagueOrig: hc.name || '', leagueLogo: hc.logo || '', country: hc.country || '',
         home: ht.name || '', homeLogo: ht.logo || '', away: at.name || '', awayLogo: at.logo || '',
         homeTid: m.home_team_id, awayTid: m.away_team_id,
-        hs, as, status: periodLabel, statusLong: String(m.status_id), period, periodLabel,
+        hs, as, status: deadNoPlay ? 'PST' : periodLabel, statusLong: String(m.status_id), noPlay: deadNoPlay || undefined, period, periodLabel,
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd,
         setScores, endNote: state === 'finished' ? _fin.endNote : '', date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
@@ -7276,12 +7284,13 @@ function _fbSeasonPlayer(x) {
   return {
     id: p.id || '', name: p.name || '', photo: p.logo || '', pos: p.position || '', nat: p.nationality || '',
     teamId: t.id || '', team: t.name || '', teamLogo: t.logo || '',
-    matches: _n0(x.matches), starts: _n0(x.first), minutes: _n0(x.minutes_played),
+    // v672: 원본 matches=명단 포함 경기, court=실제 출전, first=선발 (홀란: 12/12/12, 케파: 명단 11·출전 20분) → '출전'은 court
+    matches: (x.court != null ? _n0(x.court) : _n0(x.matches)), squadMatches: _n0(x.matches), starts: _n0(x.first), minutes: _n0(x.minutes_played),
     goals: _n0(x.goals), assists: _n0(x.assists), penalty: _n0(x.penalty),
     shots: _n0(x.shots), sot: _n0(x.shots_on_target), keyPasses: _n0(x.key_passes), bigChances: _n0(x.big_chance_created),
     passes: _n0(x.passes), passesAcc: _n0(x.passes_accuracy), tackles: _n0(x.tackles), interceptions: _n0(x.interceptions),
     saves: _n0(x.saves), yc: _n0(x.yellow_cards), rc: _n0(x.red_cards),
-    rating: (rt && rt > 0) ? Math.round((rt > 100 ? rt / 1000 : rt) * 100) / 100 : null   // 공급값 ×1000(8275=8.28)
+    rating: (function () { if (!rt || rt <= 0) return null; const v = Math.round((rt > 100 ? rt / 1000 : rt) * 100) / 100; return (v >= 1 && v <= 10) ? v : null; })()   // 공급값 ×1000(9090=9.09). 10점 척도 밖(예: 케파 원본 570→0.57)은 표시하지 않음
   };
 }
 function _fbSeasonTeam(x) {
@@ -7313,14 +7322,14 @@ app.get('/api/football/seasonstats', async (req, res) => {
     const _teamNoAst = new Set();
     teams.forEach(t => {
       const m = +t.matches || 0; if (!m) return;
-      ['shots', 'sot', 'passes', 'passesAcc', 'tackles', 'interceptions', 'fouls', 'poss'].forEach(k => { if (t[k] === 0) t[k] = null; });
-      if (m >= 3) ['corners', 'saves', 'bigChances'].forEach(k => { if (t[k] === 0) t[k] = null; });
-      if (t.assists === 0 && (+t.goals || 0) >= 3) { t.assists = null; _teamNoAst.add(String(t.id)); }
+      ['passes', 'passesAcc', 'poss'].forEach(k => { if (t[k] === 0) t[k] = null; });   // 경기를 했다면 패스·점유율 0은 성립 불가
+      if (m >= 3) ['shots', 'sot', 'tackles', 'interceptions', 'fouls'].forEach(k => { if (t[k] === 0) t[k] = null; });   // 3경기 이상 누적 0은 성립 불가
+      // 코너·선방·결정적 기회는 0이 실제로 가능한 값이라 근거 없이 숨기지 않음(v672)
+      // v672: '득점≥3인데 도움 0 → 미제공' 규칙 제거(지시). 도움 0은 원본 값 그대로 표시 — 제공 여부 구분 근거 없음(보고서에 필드 기록).
     });
     players.forEach(p => {
       if (p.rating === 0) p.rating = null;
       if ((+p.minutes || 0) >= 90 && p.passes === 0) ['shots', 'sot', 'keyPasses', 'bigChances', 'passes', 'passesAcc', 'tackles', 'interceptions', 'saves'].forEach(k => { p[k] = null; });
-      if (_teamNoAst.has(String(p.teamId)) && p.assists === 0) p.assists = null;
     });
     res.json({ found: players.length > 0 || teams.length > 0, seasonId: sea.id, seasonName: sea.name, players: team ? players.filter(p => String(p.teamId) === team) : players, teams });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
@@ -7404,11 +7413,41 @@ app.get('/api/football/tsstanding', async (req, res) => {
 });
 // ⚽ 팀 상세(TheSports) — 팀정보(team/additional) + 그 팀의 최근/다음 경기(match/analysis history[side]) + 폼.
 //    recent/list?team_id 는 이 플랜에서 팀 필터가 안 돼 전역 목록을 주므로, 경기 분석의 history를 팀 경기 소스로 사용.
+// v672: 순위표·검색처럼 경기 없이 팀으로 들어온 경로 — 같은 팀 ID의 '가장 최근 종료 경기'를 일정표(diary)에서 찾아
+//   경기 경로와 동일한 match/analysis 조건으로 최근·다음 경기를 만든다(경로마다 최근 5경기가 달라지던 원인).
+const _fbLastMatchCache = new Map();
+async function tsFbTeamLastMatch(teamId) {
+  teamId = String(teamId); const hit = _fbLastMatchCache.get(teamId);
+  if (hit && Date.now() - hit.t < 3 * 3600e3) return hit.v;
+  const base = Date.now(); let found = null;
+  // 1순위: 다가오는 경기(그 경기의 분석 history = 지금까지의 최근 경기 전부 포함 → 경기 상세 경로와 같은 목록)
+  { const days = []; for (let i = 0; i <= 14; i++) days.push(new Date(base + i * 864e5).toISOString().slice(0, 10).replace(/-/g, ''));
+    const ds = await Promise.all(days.map(ymd => tsFetch('/football/match/diary', { date: ymd }, 3 * 3600e3, 8000).catch(() => null)));
+    ds.forEach(d => { ((d && d.results) || []).forEach(m => {
+      if (!(String(m.home_team_id) === teamId || String(m.away_team_id) === teamId)) return;
+      if (Number(m.status_id) !== 1) return; const mt = Number(m.match_time) || 0; if (mt * 1000 < base - 3 * 3600e3) return;
+      if (!found || mt < found.mt) found = { id: m.id, mt, side: String(m.home_team_id) === teamId ? 'home' : 'away', kind: 'next' };
+    }); }); }
+  for (let start = 0; start < 42 && !found; start += 14) {
+    const days = []; for (let i = start; i < start + 14; i++) days.push(new Date(base - i * 864e5).toISOString().slice(0, 10).replace(/-/g, ''));
+    const ds = await Promise.all(days.map(ymd => tsFetch('/football/match/diary', { date: ymd }, 6 * 3600e3, 8000).catch(() => null)));
+    ds.forEach(d => { ((d && d.results) || []).forEach(m => {
+      if (!(String(m.home_team_id) === teamId || String(m.away_team_id) === teamId)) return;
+      if (Number(m.status_id) !== 8) return;
+      const mt = Number(m.match_time) || 0;
+      if (!found || mt > found.mt) found = { id: m.id, mt, side: String(m.home_team_id) === teamId ? 'home' : 'away', kind: 'last' };
+    }); });
+  }
+  _fbLastMatchCache.set(teamId, { t: Date.now(), v: found });
+  return found;
+}
 app.get('/api/football/tsteam', async (req, res) => {
   let id = String(req.query.id || '').replace(/^ts(?=[a-z0-9]{10,})/, '');
   let match = String(req.query.match || '').replace(/^ts(?=[a-z0-9]{10,})/, '');
-  const side = (String(req.query.side || 'home') === 'away') ? 'away' : 'home';
+  let side = (String(req.query.side || 'home') === 'away') ? 'away' : 'home';
   if (!id) return res.status(400).json({ error: 'need id' });
+  let matchFrom = match ? 'request' : '';
+  if (!match) { const lm = await tsFbTeamLastMatch(id).catch(() => null); if (lm) { match = lm.id; side = lm.side; matchFrom = lm.kind === 'next' ? 'next-match' : 'last-finished'; } }
   try {
     const [tj, aj] = await Promise.all([
       tsFootTeam(id),
@@ -7447,7 +7486,7 @@ app.get('/api/football/tsteam', async (req, res) => {
         venueName: venue ? venue.name : '', venueCap: venue ? venue.capacity : null, venueCity: venue ? venue.city : '', venueCountry: venue ? venue.country : ''
       };
     }
-    res.json({ found: !!tj, team: tj, info, form: { w, d, l, n: recent.length }, recent: recent.map(addN), next: next.map(addN), seasonId });
+    res.json({ found: !!tj, team: tj, info, form: { w, d, l, n: recent.length }, recent: recent.map(addN), next: next.map(addN), seasonId, matchUsed: match || '', matchFrom });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 // ⚽ 경기 통계(TheSports detail_live stats) — 공격·위험공격·점유율·유효슈팅·빗나간·코너·카드.
