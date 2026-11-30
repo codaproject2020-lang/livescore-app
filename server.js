@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v677';
+const APP_VERSION = 'v678';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -764,7 +764,8 @@ app.get('/api/news', async (req, res) => {
 const FBNEWS_LOCAL = {
   'urawaredsdiamonds': '浦和レッズ', 'urawareddiamonds': '浦和レッズ', 'urawareds': '浦和レッズ',
   'kawasakifrontale': '川崎フロンターレ', 'kashimaantlers': '鹿島アントラーズ', 'yokohamafmarinos': '横浜F・マリノス',
-  'viselkobe': 'ヴィッセル神戸', 'gambaosaka': 'ガンバ大阪', 'cerezoosaka': 'セレッソ大阪', 'fctokyo': 'FC東京'
+  'viselkobe': 'ヴィッセル神戸', 'gambaosaka': 'ガンバ大阪', 'cerezoosaka': 'セレッソ大阪', 'fctokyo': 'FC東京',
+  'kashiwareysol': '柏レイソル', 'sanfreccehiroshima': 'サンフレッチェ広島'   // v677: 가시와-히로시마 이번경기 기사 0건 원인(한국어 검색 결과가 집계 페이지뿐)
 };
 // 한글 별칭(한글 출처 재현율↑). 공급사 영문명에 한국어 번역이 없을 때 검색어로 사용. key: 정규화 영문명.
 const FBNEWS_KO = {
@@ -792,9 +793,10 @@ function parseGNews(xml) {
   }
   return items;
 }
-async function _gnewsSearch(q) {
-  const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=ko&gl=KR&ceid=KR:ko';
-  const ck = 'gn|' + q; const hit = fbNewsCache.get(ck);
+async function _gnewsSearch(q, loc) {
+  // v677: loc='ja' → 일본어 판 검색(J리그 구단 경기 기사는 한국어 판에 집계 페이지만 잡힘)
+  const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + (loc === 'ja' ? '&hl=ja&gl=JP&ceid=JP:ja' : '&hl=ko&gl=KR&ceid=KR:ko');
+  const ck = 'gn|' + (loc || '') + '|' + q; const hit = fbNewsCache.get(ck);
   if (hit && Date.now() - hit.t < 900000) return hit.items;   // 15분 캐시
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000);
   try {
@@ -1013,6 +1015,8 @@ app.get('/api/footballnews', async (req, res) => {
       const [rawVs, rawH, rawA] = await Promise.all([
         _gnewsSearch('(' + _orPhrase(teamTerms) + ') (' + _orPhrase(oppTerms) + ')'),
         _gnewsSearch(_orPhrase(teamTerms)), _gnewsSearch(_orPhrase(oppTerms))]);
+      // v677: 양 팀 모두 현지(일본어) 표기가 있으면 일본어 판 맞대결 검색을 추가(경기 기사 원문이 일본어로만 존재)
+      if (local && oppLocal) { try { const rawJa = await _gnewsSearch('"' + local + '" "' + oppLocal + '"', 'ja'); rawVs.push(...rawJa); } catch (e) {} }
       // 2) 이번 경기 직접 기사 = 맞대결 결과 + (팀 기사 중 상대팀도 언급 + 축구단서). 유스·여자·과거 제외 + 경기일 창 + 스토리 중복 묶음.
       //   + 프리뷰 승격: 상대팀명이 제목·요약에 없어도(본문에만 명시) 프리뷰 단서 + 경기일 창 + (대회명 언급 or 상대 느슨 언급)이면 이번 경기로 승격.
       const lgPromo = Array.from(new Set([_lgClean(leagueKo), _lgClean(league), FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
@@ -1025,7 +1029,10 @@ app.get('/api/footballnews', async (req, res) => {
       const vsCand = rawVs.filter(it => _relevant(it, [teamTerms]) || _relevant(it, [oppTerms]));
       const promoH = rawH.filter(it => _promote(it, oppTerms));
       const promoA = rawA.filter(it => _promote(it, teamTerms));
-      const thisMatch = _dedupStory(_thisMatch(_dedup([...vsCand, ...promoH, ...promoA]), matchTs)).slice(0, 6).map(map);
+      // v677: 경기 전(프리뷰·은퇴식 등)과 경기 후 기사를 나눠 각각 상한 — 경기 후 기사가 늘면서 상위 6개에서 신광훈 은퇴식(11/24) 기사가 밀려나던 원인
+      const _tmAll = _dedupStory(_thisMatch(_dedup([...vsCand, ...promoH, ...promoA]), matchTs));
+      const _tmPost = _tmAll.filter(it => !matchTs || !it.ts || it.ts >= matchTs).slice(0, 6), _tmPre = _tmAll.filter(it => matchTs && it.ts && it.ts < matchTs).slice(0, 3);
+      const thisMatch = [..._tmPost, ..._tmPre].map(map);
       const tmToks = thisMatch.map(_tokset); const tmKeys = thisMatch.map(_keyset);
       const inTm = it => { const a = _tokset(it), k = _keyset(it); return tmToks.some((t, i) => _jac(a, t) >= 0.5 || _sharedKeys(k, tmKeys[i]) >= 2); };
       // 3) 팀 뉴스(성인팀, 도시 동명이의 제거) — 이번 경기 기사(유사·같은 소식 포함)는 제외.
@@ -1908,16 +1915,19 @@ app.get('/api/team/squad', async (req, res) => {
       try {
         const tg = await tsTeamDiaryGames('basketball', tid, new Date().toISOString().slice(0, 10)).catch(() => null);
         const games = ((tg && tg.events) || []).slice(0, 4);
-        const seen = new Map(); let used = 0;
+        const seen = new Map(); let used = 0; var _hChecked = 0, _hEmpty = 0;
         for (const gm of games) {
           const side = String(gm.homeId) === String(tid) ? 'home' : (String(gm.awayId) === String(tid) ? 'away' : '');
           if (!side) continue;
+          _hChecked++;
           const h = await tsBskHistory(gm.id).catch(() => null); const arr = (h && h[side]) || [];
-          if (!arr.length) continue; used++;
+          if (!arr.length) { _hEmpty++; continue; } used++;
           arr.forEach(p => { if (!p || !p.id || !p.name) return; const o = seen.get(p.id) || { id: p.id, name: p.name, number: p.number || '', pos: '', photo: p.photo || '', apps: 0 }; if (p.min > 0 || p.pts > 0) o.apps++; seen.set(p.id, o); });
         }
         const rp = [...seen.values()].filter(p => p.apps > 0).sort((a, b) => b.apps - a.apps || (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
         if (rp.length) { await tsFillPhotos('basketball', rp, 30).catch(() => {}); return res.json({ players: rp, kind: 'recent', gamesUsed: used, note: 'official-empty', squadSrc: 'empty-array', src: 'thesports', tid }); }
+        // v678: 공식 선수단·최근 경기 박스 선수 모두 원본 빈 배열 → 확인 범위를 그대로 전달(화면에서 '조회 실패'와 구분)
+        return res.json({ players: [], kind: '', note: 'empty', squadSrc: 'empty-array', histChecked: _hChecked, histEmpty: _hEmpty, src: 'thesports', tid });
       } catch (e) { }
       return res.json({ players: [], kind: '', note: 'empty', squadSrc: 'empty-array', src: 'thesports', tid });
     }
@@ -4973,6 +4983,12 @@ const DISC_TEAM_ALIAS = {
   'olympiquelyonnais': ['리옹', '올림피크리옹'], 'lyon': ['리옹'],
   'asmonaco': ['모나코'], 'monaco': ['모나코']
 };
+// v678: WKBL 팀 한글 별칭(TheSports 팀 ID 기준 — 이름 추정 연결 아님)
+const DISC_BSK_ALIAS = {
+  'gpxwrx5t49wqyk0': ['BNK 썸', 'BNK썸', '부산 BNK', 'BNK'], '56ypq3ktyg9md7o': ['삼성생명', '용인 삼성생명', '삼성생명 블루밍스'],
+  'jednm9kty6dryox': ['KB스타즈', 'KB 스타즈', '청주 KB'], 'gpxwrx5t87kqyk0': ['우리은행', '아산 우리은행', '우리은행 우리WON'],
+  '9k82re8t7z8repz': ['하나은행', '부천 하나은행', '하나은행 하나원큐'], '4zp5rzktv0pr82w': ['신한은행', '인천 신한은행', '신한은행 에스버드', '신한']
+};
 function _discAliasFor(name) { return DISC_TEAM_ALIAS[_nrm(name)] || []; }
 
 // 검색 인덱스 — 리그는 즉시(카탈로그 캐시), 팀은 백그라운드 빌드(검색이 매번 무거운 호출 안 하도록).
@@ -5002,6 +5018,16 @@ function _discTeamsIndex() {
         const results = await Promise.all(fbMajor.map(lg => rankFootballTS(lg.id, '').catch(() => null)));
         const seen = new Set(), teams = [];
         results.forEach((r, i) => { const lg = fbMajor[i]; (r && r.table || []).forEach(row => { if (!row.teamId || seen.has(row.teamId)) return; seen.add(row.teamId); teams.push({ type: 'team', id: row.teamId, name: row.team || '', logo: row.logo || '', sport: 'football', league: (r && r.compName) || lg.name, aliases: _discAliasFor(row.team) }); }); });
+        // v678: 농구 주요 대회(NBA·KBL·WKBL 등) 팀도 검색 인덱스에 포함 — 종전엔 축구 팀만 색인돼 'BNK'·'신한' 검색 0건(운영 실측 indexedTeams 143)
+        try {
+          const bkL = await discoverBasketballLeagues().catch(() => []);
+          const bkT = await Promise.all(bkL.map(l => bskStandingTS(l.id).catch(() => null)));
+          bkT.forEach((v, i) => {
+            const rows = v && v.found ? (v.groups && v.groups.length ? v.groups.flatMap(g => g.table) : (v.table || [])) : [];
+            rows.forEach(row => { if (!row.teamId || seen.has(row.teamId)) return; seen.add(row.teamId);
+              teams.push({ type: 'team', id: row.teamId, name: row.team || '', nameKo: row.teamKo || '', logo: row.logo || '', sport: 'basketball', league: bkL[i].name, leagueId: bkL[i].id, aliases: (DISC_BSK_ALIAS[row.teamId] || []) }); });
+          });
+        } catch (e) {}
         _discTeams = { t: Date.now(), v: teams };
       } catch (e) {} finally { _discTeamsBuilding = false; }
     })();
@@ -6777,7 +6803,7 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
           if (!name) { name = teamNames[teamId] || ''; logo = teamLogos[teamId] || ''; }
           const mt = Number(m.match_time) || 0;
           const [hs, as] = _tsFinalScore(m, sport);
-          const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (m.competition_id && (ex.competition || []).find(c => c.id === m.competition_id) || {}).name || '' , homeId: m.home_team_id, awayId: m.away_team_id };
+          const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (((m.competition_id || m.unique_tournament_id) && (ex.competition || ex.unique_tournament || []).find(c => c.id === (m.competition_id || m.unique_tournament_id))) || {}).name || '', homeId: m.home_team_id, awayId: m.away_team_id };
           const _hkDead = (sport === 'hockey' && typeof TS_HKY_NOPLAY !== 'undefined' && TS_HKY_NOPLAY.has(Number(m.status_id)));   // 하키 미진행(연기·취소 등)은 전적 제외
           const finished = !_hkDead && ((Number(m.status_id) === 8 && sport === 'football') || (mt && mt < now - 3 * 3600 && hs != null && as != null));
           if (finished) recent.push(row); else if (mt && mt > now - 3 * 3600) upcoming.push(row);
@@ -6808,14 +6834,17 @@ async function tsResolveTeamIdByName(sport, wantName, baseDate) {
   const ymdOf = off => new Date(base - off * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
   const offsets = []; for (let o = -14; o <= 7; o++) offsets.push(o);   // NBA/KBL은 자주 경기 → 3주 창이면 전 팀 등장
   const names = {};
-  try {
+  const scan = async offs => { try {
     const BATCH = 11;
-    for (let s = 0; s < offsets.length; s += BATCH) {
-      const chunk = offsets.slice(s, s + BATCH);
+    for (let s = 0; s < offs.length; s += BATCH) {
+      const chunk = offs.slice(s, s + BATCH);
       const ds = await Promise.all(chunk.map(o => tsFetch(path, { date: ymdOf(o) }, 3600e3, 8000).catch(() => null)));
       ds.forEach(d => { const ex = (d && d.results_extra) || {}; (ex.team || []).forEach(t => { if (t && t.id && t.name) names[t.id] = t.name; }); });
     }
-  } catch (e) { }
+  } catch (e) { } };
+  await scan(offsets);
+  // v677: 시즌 종료 팀(MLB 다저스 등)은 최근 3주 일정에 없음 → 과거 120일까지(3일 간격) 확장 조회. 정확일치가 없을 때만.
+  if (!Object.values(names).some(n => norm(n) === want)) { const more = []; for (let o = 8; o <= 120; o += 3) more.push(o); await scan(more); }
   let best = null, bestExact = false;
   // 부분일치는 짧은 쪽이 5자 이상 + 길이비 0.35 이상일 때만, 그리고 후보가 1개일 때만(애매하면 연결하지 않음).
   const loose = [];
