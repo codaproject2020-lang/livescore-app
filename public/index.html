@@ -4562,7 +4562,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(j.splits&&j.groups&&j.groups.length===1){
         var ttl=j.seasonName?('<div class="dt-sec-t">🏆 '+esc(j.seasonName)+'</div>'):(j.league?('<div class="dt-sec-t">🏆 '+esc(tnLeague(j.league))+'</div>'):'');
         var db0=$("#dtBody"); if(!db0)return;
-        fbStandRender(db0,j.groups[0].rows,[g.home,g.away],ttl,{promotions:j.promotions,formNa:j.formNa,srcUpd:j.srcUpdatedAt,scrollHi:true},function(row){ var tid=row.dataset.teamid; if(tid)openFbCanon(tid,row.dataset.team,g.league||""); });
+        fbStandRender(db0,j.groups[0].rows,[g.home,g.away],ttl,{promotions:j.promotions,formNa:j.formNa,srcUpd:j.srcUpdatedAt,fetchedAt:j.serverFetchedAt,scrollHi:true},function(row){ var tid=row.dataset.teamid; if(tid)openFbCanon(tid,row.dataset.team,g.league||""); });
         return;
       }
       var h='';
@@ -6260,7 +6260,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function fbStandRender(host,tb,hiNames,titleHtml,meta,onTeamClick){
     meta=meta||{}; var mode="all";
     var hasSplit=tb.some(function(r){return r.hPlayed!=null||r.aPlayed!=null;});
-    var updNote=meta.srcUpd?('<p style="color:#8a93a3;font-size:11px;margin-top:4px">'+esc(tl({en:"Table as provided by our data provider, updated ",ko:"데이터 제공처 순위표 기준 · 갱신 "}))+esc((function(v){ try{ return new Date(v).toLocaleString(LANG==="ko"?"ko-KR":"en-US",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",timeZone:TZ}); }catch(e){ return v; } })(meta.srcUpd))+'</p>'):'';   // v680
+    var _fmtT=function(v){ try{ return new Date(v).toLocaleString(LANG==="ko"?"ko-KR":"en-US",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",timeZone:TZ}); }catch(e){ return v; } };
+    var updNote=(meta.srcUpd||meta.fetchedAt)?('<p style="color:#8a93a3;font-size:11px;margin-top:4px">'+esc(tl({en:"Table as provided by our data provider.",ko:"데이터 제공처 순위표 기준입니다."}))+(meta.srcUpd?(' '+esc(tl({en:"Provider record updated: ",ko:"제공처 기록 갱신: "}))+esc(_fmtT(meta.srcUpd))):'')+(meta.fetchedAt?(' · '+esc(tl({en:"Fetched by LIVE UP: ",ko:"라이브업 수신: "}))+esc(_fmtT(meta.fetchedAt))):'')+'</p>'):'';   // v680b: 공급사 갱신 시각과 우리 서버 조회 시각 분리 표기
     var naNote=(meta.formNa?('<p style="color:#8a93a3;font-size:11px;margin-top:6px">'+tl({en:"Last 5 is not provided for this competition by our data provider.",ko:"최근5는 데이터 제공처에서 제공되지 않습니다.",ja:"直近5は提供元で未提供です。",zh:"数据提供方未提供近5。",es:"Últimos 5 no disponible.",hi:"अंतिम5 उपलब्ध नहीं।",vi:"Không có 5 trận gần.",th:"ไม่มี 5 ล่าสุด",ru:"Посл.5 недоступно.",de:"Letzte 5 nicht verfügbar.",fr:"5 derniers indisponibles.",it:"Ultime 5 non disponibili."})+'</p>'):'')+updNote;
     function paint(){
       host.innerHTML=(titleHtml||'')+(hasSplit?fbSplitToggle(mode):'')+'<div class="rk-scroll">'+fbStandTableHtml(tb,mode,hiNames)+'</div>'+fbPromoLegend(meta.promotions)+naNote;
@@ -6296,7 +6297,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         var warn=matched?'':'<div class="rk-note" style="color:#b06a00">'+tl({en:"(Couldn't match the two teams in this table — showing the league table.)",ko:"(순위표에서 두 팀을 찾지 못해 리그 순위표를 표시합니다.)",ja:"(2チームを特定できず、リーグ順位を表示します。)",zh:"(未能匹配两队，显示联赛排名。)",es:"(No se emparejaron los equipos; se muestra la tabla.)",hi:"(दोनों टीमें नहीं मिलीं; तालिका दिखाई जा रही है।)",vi:"(Không khớp 2 đội; hiển thị BXH giải.)",th:"(จับคู่สองทีมไม่ได้ แสดงตารางลีก)",ru:"(Команды не сопоставлены; показана таблица лиги.)",de:"(Teams nicht zugeordnet; Liga-Tabelle wird gezeigt.)",fr:"(Équipes non appariées ; table affichée.)",it:"(Squadre non abbinate; mostrata la classifica.)"})+'</div>';
         var _ttlH='<div class="rk-ttl">'+esc(g.league||t(sport))+'</div>'+seasonTag+warn;
         if(sport==="football"){
-          fbStandRender($("#rkBody"),tb,[g.home,g.away],_ttlH,{promotions:(j&&j.promotions),formNa:(j&&j.formNa),srcUpd:(j&&j.srcUpdatedAt),scrollHi:true},function(row){ var nm=row.dataset.team; if(nm)openRankTeam(nm,sport,row.dataset.teamid,{league:(g.league||league||""),season:(j&&j.season)||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); });
+          fbStandRender($("#rkBody"),tb,[g.home,g.away],_ttlH,{promotions:(j&&j.promotions),formNa:(j&&j.formNa),srcUpd:(j&&j.srcUpdatedAt),fetchedAt:(j&&j.serverFetchedAt),scrollHi:true},function(row){ var nm=row.dataset.team; if(nm)openRankTeam(nm,sport,row.dataset.teamid,{league:(g.league||league||""),season:(j&&j.season)||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); });
         } else {
           $("#rkBody").innerHTML=_ttlH+rankTableHtml(sport,tb,[g.home,g.away]);
           $("#rkBody").querySelectorAll(".rkrow").forEach(function(row){ row.style.cursor="pointer"; row.onclick=function(){ var nm=row.dataset.team; if(nm)openRankTeam(nm,sport,row.dataset.teamid,{league:(g.league||league||""),season:(j&&j.season)||"",logo:row.dataset.logo||"",seasonId:(j&&j.seasonId)||"",logo:row.dataset.logo||""}); }; });
@@ -6377,8 +6378,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function toggleTeamFav(name,logo,sport,tid){ var i=S.favTeams.findIndex(function(x){return String(x.name||"").toLowerCase()===String(name||"").toLowerCase();}); if(i>=0)S.favTeams.splice(i,1); else { var _sp=sport||(_dt&&_dt.sport)||(S.sport!=="all"?S.sport:""); var o={name:name,logo:logo||""}; if(_sp)o.sport=_sp; if(tid)o.id=String(tid); S.favTeams.push(o); } saveFavTeams(S.favTeams); return i<0; }   // v680: 새 관심 팀은 종목(·팀 ID) 함께 저장
   // v680: 기존 관심 팀(이름·로고만 저장)의 종목 복원 — 근거 순서: 저장된 sport → 로고 주소의 종목 경로(TheSports·구 공급사) → 종목 한정 한글 팀 사전에서 단일 종목. 근거 없으면 '판정 불가'(숨기지도 지우지도 않음).
   function favTeamSport(x){ if(!x)return ""; if(x.sport)return String(x.sport); var lg=String(x.logo||"");
-    var m=lg.match(/img\.thesports\.com\/(football|basketball|baseball|volleyball|ice_hockey|esports|csgo|lol|dota2)\//i)||lg.match(/media\.api-sports\.io\/(football|basketball|baseball|volleyball|hockey)\//i);
-    if(m){ var k=m[1].toLowerCase(); return k==="ice_hockey"?"hockey":((k==="csgo"||k==="lol"||k==="dota2")?"esports":k); }
+    var m=lg.match(/(?:e?img)\.thesports\.com\/(football|basketball|baseball|volleyball|ice_hockey|esports|csgo|lol|dota2|valorant|kog)\//i)||lg.match(/media\.api-sports\.io\/(football|basketball|baseball|volleyball|hockey)\//i);
+    if(m){ var k=m[1].toLowerCase(); return k==="ice_hockey"?"hockey":((k==="csgo"||k==="lol"||k==="dota2"||k==="valorant"||k==="kog")?"esports":k); }
     try{ var kk=knorm(x.name||""), hit=[]; ["football","basketball","baseball","volleyball","hockey"].forEach(function(sp){ if(KN_TEAM_SP[sp+"|"+kk])hit.push(sp); }); if(hit.length===1)return hit[0]; }catch(e){}
     return ""; }
   function favTeamsVisible(){ return (S.favTeams||[]).filter(function(x){ var sp=favTeamSport(x); return !sp||spOn(sp); }); }   // 중단 종목으로 확인된 팀만 숨김(저장값은 그대로)

@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v680';
+const APP_VERSION = 'v681';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -3887,7 +3887,10 @@ async function tsBasketballGames(date, tz) {
 // v672: 운영 7일 실측 — 100(정규 종료 903건)·105(연장 종료 115건, 연장 줄 있음)·110(승부치기 종료 81건)만 '결과 있는 종료'.
 //   14·16은 점수·피리어드 없이 내려옴(공급사 정의 문서 미확보) → 종료(0:0)로 보이지 않게 '경기 미진행(연기·취소 계열)'로 분리.
 const TS_HKY_FIN = new Set([100, 105, 110]);
-const TS_HKY_NOPLAY = new Set([11, 12, 13, 14, 15, 16]);   // 종료 계열 코드(과대 포함, 라이브맵보다 우선)
+// v680b: 공식 문서 확인(docs.thesports.com/ice-hockey/status-code/match-status): 0 ABNORMAL(숨김 권장)·14 POSTPONED·15 DELAYED·16 CANCELED·17 INTERRUPTED·19 Cut in half·99 TBD.
+//   종전 집합 {11..16}은 추정치였고 13=PENALTY_SHOOTING(진행 중)·11·12(미정의)가 섞여 있었음 → 공식 코드로 교체.
+const TS_HKY_NOPLAY = new Set([0, 14, 15, 16, 17, 19, 99]);   // 결과 없는(전적 제외) 상태
+const TS_HKY_STLBL = { 0: 'ABN', 14: 'PST', 15: 'DELAYED', 16: 'CANC', 17: 'INT', 19: 'ABD', 99: 'TBD' };
 function tsHkyState(st, inLive, m) {
   const now = Math.floor(Date.now() / 1000);
   if (st != null && (TS_HKY_FIN.has(st) || st >= 100)) return 'finished';   // v668: 105(연장 종료) 등 100번대 = 종료 계열
@@ -3942,7 +3945,9 @@ async function tsHockeyGames(date, tz) {
       const lv = liveMap[id];
       const inLive = !!lv;
       const _stL = (lv && lv.score && lv.score[1] != null) ? +lv.score[1] : null;   // v668: 실시간 응답의 종료 상태가 일정표보다 최신이면 우선
-      const state = tsHkyState((_stL != null && _stL >= 100) ? _stL : m.status_id, inLive, m);
+      if (Number(m.status_id) === 0 && !inLive) continue;   // v680b: 공식 0=ABNORMAL(Suggest Hiding) → 목록에서 숨김
+      let state = tsHkyState((_stL != null && _stL >= 100) ? _stL : m.status_id, inLive, m);
+      if (!inLive && (Number(m.status_id) === 15 || Number(m.status_id) === 99)) state = 'scheduled';   // v680b: 15 DELAYED·99 TBD는 미종료(예정 취급)
       let scores = m.scores || null;
       let period = null, timerSec = null, timerRun = 0, timerUpd = 0;
       if (lv) {
@@ -3952,7 +3957,7 @@ async function tsHockeyGames(date, tz) {
       const _fin = hkyFinal(scores); let hs = _fin.hs, as = _fin.as;
       const setScores = hkySetScores(scores);
       const _stN = Number(m.status_id); const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
-      const deadNoPlay = !inLive && _noPlay && (TS_HKY_NOPLAY.has(_stN) || (_stN === 1 && state === 'finished'));
+      const deadNoPlay = !inLive && _noPlay && ((TS_HKY_NOPLAY.has(_stN) && _stN !== 15 && _stN !== 99) || (_stN === 1 && state === 'finished'));
       if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지
       const periodLabel = (state === 'live' && period) ? (period <= 3 ? 'P' + period : (period === 4 ? 'OT' : 'SO')) : '';
       out.push({
@@ -3960,7 +3965,7 @@ async function tsHockeyGames(date, tz) {
         league: hc.name || 'Ice Hockey', leagueOrig: hc.name || '', leagueLogo: hc.logo || '', country: hc.country || '',
         home: ht.name || '', homeLogo: ht.logo || '', away: at.name || '', awayLogo: at.logo || '',
         homeTid: m.home_team_id, awayTid: m.away_team_id,
-        hs, as, status: deadNoPlay ? 'PST' : periodLabel, statusLong: String(m.status_id), noPlay: deadNoPlay || undefined, period, periodLabel,
+        hs, as, status: deadNoPlay ? (TS_HKY_STLBL[_stN] || 'PST') : periodLabel, statusLong: String(m.status_id), noPlay: deadNoPlay || undefined, period, periodLabel,
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd,
         setScores, endNote: state === 'finished' ? _fin.endNote : '', date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
@@ -4714,6 +4719,7 @@ async function _fbSeasonForYear(compId, year, curSeasonId) {
   return null;
 }
 // league: 리그명 또는 TheSports 대회 uuid. season: 선택 연도("2026"). 과거 시즌은 실데이터 있으면 연결, 없으면 'season-na'(현재로 대체 금지).
+const _tsFetchedAt = new WeakMap();
 async function rankFootballTS(league, season) {
   if (!TS_ON) return null;
   const s = String(league || '').trim();
@@ -4738,7 +4744,8 @@ async function rankFootballTS(league, season) {
   const tables = (r && r.results && r.results.tables) || [];
   if (!tables.length) return (reqY && +reqY[0] !== _fbCurYear()) ? { table: [], note: 'season-na', kind: 'football', season: reqY[0] } : null;
   const rows0 = (tables.length === 1) ? (tables[0].rows || []) : [].concat(...tables.map(t => t.rows || []));
-  const _srcUpd = rows0.reduce((m, rw) => Math.max(m, +rw.updated_at || 0), 0);   // v680: 공급사 순위표 갱신 시각(원본 그대로 전달 — 최신성 판단은 화면에서 '공급사 기준'으로만 표기)
+  const _srcUpd = rows0.reduce((m, rw) => Math.max(m, +rw.updated_at || 0), 0);
+  if (r && !_tsFetchedAt.has(r)) _tsFetchedAt.set(r, Date.now());   // v680b: 우리 서버가 이 원본을 실제로 받아온 시각(캐시 객체 기준) — 공급사 updated_at과 구분   // v680: 공급사 순위표 갱신 시각(원본 그대로 전달 — 최신성 판단은 화면에서 '공급사 기준'으로만 표기)
   if (!rows0.length) return null;
   // 진출·강등 범례(색상) — promotion_id → {name,color}
   const promos = (r.results.promotions || []).reduce((o, p) => { if (p && p.id) o[p.id] = { name: p.name || '', color: p.color || '' }; return o; }, {});
@@ -4761,7 +4768,7 @@ async function rankFootballTS(league, season) {
     promo: (rw.promotion_id && promos[rw.promotion_id]) ? promos[rw.promotion_id] : null,
     form: ''   // ⚠️ 최근5: 현 TheSports 플랜은 팀별 최근경기 엔드포인트 미인증 → 미제공(임의 생성 금지)
   }));
-  return { table, kind: 'football', season: seasonLabel, seasonId, compId, compName: (comp && comp.name) || '', source: 'thesports', srcUpdatedAt: _srcUpd ? new Date(_srcUpd * 1000).toISOString() : '', promotions: Object.values(promos), splits: true, formNa: true };
+  return { table, kind: 'football', season: seasonLabel, seasonId, compId, compName: (comp && comp.name) || '', source: 'thesports', srcUpdatedAt: _srcUpd ? new Date(_srcUpd * 1000).toISOString() : '', srcUpdatedField: 'rows[].updated_at (max)', serverFetchedAt: new Date(_tsFetchedAt.get(r) || Date.now()).toISOString(), promotions: Object.values(promos), splits: true, formNa: true };
 }
 // ========================================================================
 // 🔎 탐색(리그·팀·선수 찾기) — TheSports 전용. 라이브 피드와 캐시·호출 분리.
