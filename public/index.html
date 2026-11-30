@@ -899,6 +899,12 @@ html[data-theme="dark"] .cpl .cpt{color:#9aa6b6}
 html[data-theme="dark"] .st-badge{background:#15233c;border-color:#2c3a54;color:#8fb6f5}
 .dt-share{display:flex;align-items:center;gap:5px;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--navy);cursor:pointer;white-space:nowrap}
 .dt-share:active{opacity:.6}
+/* v675: 공유 버튼 — 세 점 연결 아이콘 + '공유' 글자 둥근 버튼(아이콘만 표시 금지). 좁은 화면에서도 줄어들지 않고 제목이 말줄임됨 */
+.dt-share{flex:0 0 auto;min-height:34px;padding:6px 13px 6px 11px;border-radius:18px;gap:6px;line-height:1}
+.dt-share svg{width:16px;height:16px;flex:0 0 auto;display:block}
+.dt-share .lbl{font-size:13px;font-weight:800}
+html[data-theme="dark"] .dt-share{background:#1b2639;border-color:#2c3a54;color:#E9EEF7}
+@media (max-width:360px){.dt-share{padding:6px 10px 6px 9px}.dt-share .lbl{font-size:12px}}
 .inj-team{font-weight:800;font-size:13px;color:var(--navy);margin:10px 2px 4px}
 .inj-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line)}
 .inj-row .avw{flex:0 0 auto;width:30px;height:30px;border-radius:50%;overflow:hidden;background:var(--soft)}
@@ -1366,6 +1372,10 @@ html[data-theme="dark"] .hm-tm .hm-tl{background:#232f46}
 .hm-sec{margin-top:12px;margin-bottom:7px}
 .hm-sphead{margin-top:10.5px;margin-bottom:6px}
 .hm-track{padding-bottom:4.5px}
+/* v675: '전체 경기' 목록 행도 같은 기준(세로 25%↓). 폭·글자·로고·행 높이 44px 이상 유지 */
+.ags-row{padding-top:7px;padding-bottom:7px}
+.ags-lgh{margin-bottom:3px}
+.ags-list{padding:1.5px 0}
 </style>
 </head>
 <body>
@@ -3499,7 +3509,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var live=stateOf(g)==="live";
     // 🎥 트래커 지원 종목이면(라이브·예정 모두) 점수 배너 대신 경기장(트래커)을 상단에 고정 — 점수/시작시간은 트래커가 표시.
     var pinTrk=TRK.indexOf(sport)>=0;   // 라이브·예정·종료 모두 경기장 상단 고정(종목 무관)
-    var bar='<div class="dt-bar"><button class="bk" id="dtBack">‹</button><div class="ti">'+esc(tnTeam(g.home||""))+' vs '+esc(tnTeam(g.away||""))+'</div><button class="bk" id="dtShare" title="'+esc(t("shareApp"))+'" style="margin-left:auto">⤴</button></div>';
+    var bar='<div class="dt-bar"><button class="bk" id="dtBack">‹</button><div class="ti">'+esc(tnTeam(g.home||""))+' vs '+esc(tnTeam(g.away||""))+'</div>'+shareBtnHtml("dtShare")+'</div>';
     var lgline='<div class="dt-lg">'+leagueIcon(g)+esc(tnGroup(g.country,g.league))+'</div>';
     var head;
     // v668: 트래커가 '평가판 종료' 등으로 비어도 경기 상태·점수는 자체 헤더에서 항상 읽히게 — 점수 헤더를 늘 먼저 그리고, 트래커는 그 아래에 고정.
@@ -5552,7 +5562,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       }).catch(function(){ var b2=$("#btSquad"); if(!b2)return; b2.innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'<div style="margin-top:8px;text-align:center"><button class="refbtn" id="btSqRetry">↻</button></div></div>'; var rb=$("#btSqRetry"); if(rb)rb.onclick=function(){ btSquad(); }; }); }
     o.querySelectorAll("[data-bt2]").forEach(function(b){ b.onclick=function(){ _bt.tab=b.dataset.bt2; btShow(); }; });
     var bb=$("#btBack"); if(bb)bb.onclick=function(){ closeOverlay("ovBskTeam"); };
-    bindShareBtn("btShare",tnTeam(name||""));
+    bindShareBtn("btShare",tnTeam(name||""),"basketball",tid);
     fetch("/api/basketball/teamgames?tid="+encodeURIComponent(tid)+"&name="+encodeURIComponent(name||"")+"&date="+encodeURIComponent(date?String(date).slice(0,10):S.date)).then(function(r){return r.json();}).then(function(j){
       var b=$("#btBody"); if(!b)return;
       // R01: 서버가 공급사 숫자 ID→TheSports ID로 복원했으면 이후 경기행·팀 클릭도 같은 ID 사용.
@@ -5652,7 +5662,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var o=overlay("ovFbTeam");
     o.innerHTML='<div class="dt-bar"><button class="bk" id="ftBack">‹</button><div class="ti">'+esc(tnTeam(name||""))+'</div>'+shareBtnHtml("ftShare")+'</div><div class="dt-body" id="ftBody" style="padding:14px 14px 40px"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
     var bb=$("#ftBack"); if(bb)bb.onclick=function(){ closeOverlay("ovFbTeam"); };
-    bindShareBtn("ftShare",tnTeam(name||""));
+    bindShareBtn("ftShare",tnTeam(name||""),"football",tid);
     fetch("/api/football/teamgames?tid="+encodeURIComponent(tid)+"&date="+encodeURIComponent(date?String(date).slice(0,10):S.date)).then(function(r){return r.json();}).then(function(j){
       var b=$("#ftBody"); if(!b)return;
       if(!j||!j.found||!j.games||!j.games.length){ b.innerHTML='<div class="msg"><div class="big">📋</div>'+t("noRecentRec")+'</div>'; return; }
@@ -5911,7 +5921,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var o=overlay("ovVbTeam"); o.dataset.sport="volleyball"; var tab="games";
     o.innerHTML='<div class="dt-bar"><button class="bk" id="vtBack">‹</button><div class="ti">'+esc(name||"")+'</div>'+shareBtnHtml("vtShare")+'</div><div class="dt-body" id="vtMain"></div>';
     $("#vtBack").onclick=function(){ closeOverlay("ovVbTeam"); };
-    bindShareBtn("vtShare",name||"");
+    bindShareBtn("vtShare",name||"","volleyball",teamId);
     var fav=teamFav(name);
     function render(){
       var head='<div class="sv-prof" style="align-items:center;margin-bottom:8px"><div style="font-size:30px">🏐</div><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px;color:var(--navy)">'+esc(name||"")+'</h3></div><button class="sv-editb" id="vtFav" style="'+(fav?"background:var(--navyFill);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済",zh:"已关注",es:"Siguiendo",hi:"फॉलो",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow",ko:"관심 등록",ja:"登録",zh:"关注",es:"Seguir",hi:"फॉलो",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div>';
@@ -6453,7 +6463,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(!q){ box.innerHTML=''; return; } url="/api/football/seasonstats?"+q;
     } else if(sport==="basketball"){
       var sid=info.seasonId||(g&&g.seasonId)||bskSeasonIdFor(info.teamId,info.league||(g&&g.league));
-      if(!sid){ box.innerHTML=''; return; } url="/api/basketball/seasonstats?season="+encodeURIComponent(sid)+"&player="+encodeURIComponent(pid);
+      var _tTid=String(info.teamId||"");
+      if(!sid&&!(_tTid&&/[a-z]/i.test(_tTid))){ box.innerHTML=''; return; }
+      url="/api/basketball/seasonstats?"+(sid?("season="+encodeURIComponent(sid)):("team="+encodeURIComponent(_tTid)))+"&player="+encodeURIComponent(pid);   // v675: 시즌 ID가 없으면 서버가 팀 최근 경기로 시즌 복원
     } else { box.innerHTML=''; return; }
     box.innerHTML='<div class="sv-sec"><div class="sv-sh">📊 '+tl(SEA_L.season)+'</div><div class="msg" style="padding:12px"><div class="big">⏳</div></div></div>';
     var lg=info.league||(g&&(g.leagueOrig||g.league))||"";
@@ -6789,7 +6801,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     luArm(); var o=overlay("ovFbTeam");
     o.innerHTML='<div class="dt-bar"><button class="bk" id="ftBack">‹</button><div class="ti">'+esc(teamName||"")+'</div>'+shareBtnHtml("ftShare2")+'</div><div class="dt-body" id="ftBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
     $("#ftBack").onclick=function(){ ftBackStep(); };
-    bindShareBtn("ftShare2",teamName||"");
+    bindShareBtn("ftShare2",teamName||"","football",teamId);
     fetch("/api/football/tsteam?id="+encodeURIComponent(teamId)+"&match="+encodeURIComponent(matchTsid||"")+"&side="+encodeURIComponent(side||"home")).then(function(r){return r.json();}).then(function(j){
       if(!$("#ftBody"))return;
       if(!j||!j.found||!j.team){ $("#ftBody").innerHTML='<div class="msg"><div class="big">📋</div>'+t("noRecentRec")+'</div>'; return; }
@@ -6898,7 +6910,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var o=overlay("ovTeam"); try{ o.dataset.sport=sport||S.sport; }catch(e){}
     o.innerHTML='<div class="dt-bar"><button class="bk" id="tmBack">‹</button><div class="ti">'+esc(name)+'</div>'+shareBtnHtml("tmShare")+'</div><div class="dt-body" id="tmBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
     $("#tmBack").onclick=function(){ closeOverlay("ovTeam"); };
-    bindShareBtn("tmShare",name);
+    bindShareBtn("tmShare",name,sport,teamId);
     var canStats=(teamId&&sp==="football"), canSquad=(teamId&&(sp==="football"||sp==="basketball"));
     var asOk=(teamId&&(sp==="football"||sp==="basketball"||sp==="baseball"||sp==="volleyball"));
     var url=asOk?("/api/team/as?sport="+encodeURIComponent(sp)+"&id="+encodeURIComponent(teamId)+"&name="+encodeURIComponent(name||"")):("/api/team/recent?name="+encodeURIComponent(name)+"&sport="+encodeURIComponent(sp));
@@ -7232,7 +7244,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   var NEWS_RET_KEY="luNewsRet";
   function newsRetGet(){ try{ var v=JSON.parse(sessionStorage.getItem(NEWS_RET_KEY)||"null"); if(v&&Date.now()-v.t<1800000)return v; }catch(e){} return null; }
   function newsRetSet(v){ try{ if(v)sessionStorage.setItem(NEWS_RET_KEY,JSON.stringify(v)); else sessionStorage.removeItem(NEWS_RET_KEY); }catch(e){} }
-  function newsWhen(n){ var w=n.pubDate||n.published||n.isoDate||n.date||""; if(!w)return ""; var d=new Date(w); if(isNaN(d))return String(w).slice(0,16);
+  function newsWhen(n){ var w=n.pubDate||n.published||n.isoDate||n.date||(n.ts?Number(n.ts):""); if(!w)return ""; var d=new Date(w); if(isNaN(d))return String(w).slice(0,16);
     try{ return d.toLocaleString(LANG==="ko"?"ko-KR":undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}); }catch(e){ return d.toISOString().slice(0,16).replace("T"," "); } }
   function openNews(opts){
     opts=opts||{};
@@ -7242,7 +7254,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var cur=(ret&&ret.cur)||({basketball:"nba",football:"soccer",baseball:"mlb",hockey:"nhl"})[S.sport]||"all";
     var srcTxt=tl({en:"Read original",ko:"원문 보기",ja:"原文を見る",zh:"查看原文",es:"Ver original",hi:"मूल देखें",vi:"Xem gốc",th:"อ่านต้นฉบับ",ru:"Оригинал",de:"Original lesen",fr:"Lire l'original",it:"Leggi originale"});
     var endTxt=tl({en:"You're all caught up",ko:"마지막 기사입니다",ja:"これ以上の記事はありません",zh:"已经到底了",es:"No hay más noticias",hi:"और समाचार नहीं",vi:"Đã hết tin",th:"ไม่มีข่าวเพิ่มเติม",ru:"Больше новостей нет",de:"Keine weiteren Nachrichten",fr:"Plus d'actualités",it:"Non ci sono altre notizie"});
-    var moreTxt=tl({en:"Load more",ko:"더 보기",ja:"もっと見る",zh:"加载更多",es:"Cargar más",hi:"और लोड करें",vi:"Tải thêm",th:"โหลดเพิ่ม",ru:"Ещё",de:"Mehr laden",fr:"Charger plus",it:"Carica altro"});
+    var moreTxt=tl({en:"Load more",ko:"이어 보기",ja:"もっと見る",zh:"加载更多",es:"Cargar más",hi:"और लोड करें",vi:"Tải thêm",th:"โหลดเพิ่ม",ru:"Ещё",de:"Mehr laden",fr:"Charger plus",it:"Carica altro"});
     var st={cur:cur,items:[],seen:{},next:0,end:false,busy:false,gen:0};
     function saveRet(){ newsRetSet({cur:st.cur,n:st.items.length,y:o.scrollTop,t:Date.now()}); }
     function card(n,hero){
@@ -7296,7 +7308,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // ====== 공유 (주소 복사 · 친구에게 공유) ======
   function shareUrl(){ try{ var o=location.origin; if(o&&o.indexOf("http")===0&&o.indexOf("localhost")<0&&o.indexOf("127.0.0.1")<0) return o; }catch(e){} return "https://liveup.fans"; }
   // 경기별 공유: ?ev=<sport>:<id> 딥링크
-  function matchUrl(g,sport){ return shareUrl()+"/?ev="+encodeURIComponent((sport||S.sport)+":"+g.id); }
+  function matchUrl(g,sport){ var d=""; try{ d=g.date?ymd(new Date(g.date)):""; }catch(e){} return shareUrl()+"/?ev="+encodeURIComponent((sport||g.sport||S.sport)+":"+g.id)+(d?"&d="+d:""); }
   function shareMatch(g,sport){
     var url=matchUrl(g,sport), title="LIVE UP · "+(g.home||"")+" vs "+(g.away||"");
     if(navigator.share){ navigator.share({title:title,text:title,url:url}).catch(function(){}); return; }
@@ -7304,18 +7316,21 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     else toastMsg(url);
   }
   // 🔗 팀 상세 공유: 팀명 + 앱 URL. navigator.share 없으면 링크 복사.
-  function shareTeam(name){
-    var url=shareUrl(), title="LIVE UP · "+(name||"");
+  // v675: 팀 공유 링크 ?tm=<sport>:<teamId>&n=<이름> — 받는 사람이 열면 그 팀 상세로 이동. 팀 ID가 없을 때만 사이트 링크.
+  function teamUrl(sport,teamId,name){ if(!teamId)return shareUrl(); return shareUrl()+"/?tm="+encodeURIComponent((sport||"football")+":"+teamId)+(name?"&n="+encodeURIComponent(name):""); }
+  function shareTeam(name,sport,teamId){
+    var url=teamUrl(sport,teamId,name), title="LIVE UP · "+(name||"");
     if(navigator.share){ navigator.share({title:title,text:title,url:url}).catch(function(){}); return; }
-    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(function(){ toastMsg(t("linkCopied")); }).catch(function(){ toastMsg(t("copyFail"),1); }); }
-    else openShare();
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(function(){ toastMsg(t("linkCopied")); }).catch(function(){ toastMsg(url); }); }
+    else toastMsg(url);
   }
   // 상세 헤더 공유 버튼 HTML(팀명 옆). 반환 후 bindShareBtn 으로 바인딩.
+  var SHARE_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>';
   function shareBtnHtml(id){
     var lbl=tl({en:"Share",ko:"공유",ja:"共有",zh:"分享",es:"Compartir",hi:"शेयर",vi:"Chia sẻ",th:"แชร์",ru:"Поделиться",de:"Teilen",fr:"Partager",it:"Condividi"});
-    return '<button class="dt-share" id="'+id+'" style="margin-left:auto"><span style="font-size:14px">⤴</span>'+lbl+'</button>';
+    return '<button type="button" class="dt-share" id="'+id+'" style="margin-left:auto" aria-label="'+esc(lbl)+'">'+SHARE_SVG+'<span class="lbl">'+lbl+'</span></button>';
   }
-  function bindShareBtn(id,name){ var b=document.getElementById(id); if(b)b.onclick=function(){ shareTeam(name); }; }
+  function bindShareBtn(id,name,sport,teamId){ var b=document.getElementById(id); if(b)b.onclick=function(){ shareTeam(name,sport,teamId); }; }
   // 경기 공유 바텀시트(명령서 10)
   function openMatchShare(g,sport){
     var url=matchUrl(g,sport), sp=sport||S.sport, ic=SPORT_ICON[sp]||"🏟";
@@ -8607,13 +8622,21 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   })();
 
   // 경기 공유 딥링크 ?ev=<sport>:<id> — 종목 먼저 설정 후 로드, 경기 로드되면 상세 자동 오픈
-  var _evDeep=(function(){ try{ var m=(location.search.match(/[?&]ev=([^&]+)/)||[])[1]; if(!m)return null; m=decodeURIComponent(m); var p=m.split(":"); var sp=p[0], id=p.slice(1).join(":"); if(!sp||!id)return null; var SPK={football:1,baseball:1,basketball:1,volleyball:1,hockey:1,esports:1}; if(!SPK[sp])return null; S.sport=sp; S.date=todayStr(); return {sp:sp,id:id}; }catch(e){ return null; } })();
+  var _evDeep=(function(){ try{ var m=(location.search.match(/[?&]ev=([^&]+)/)||[])[1]; if(!m)return null; m=decodeURIComponent(m); var p=m.split(":"); var sp=p[0], id=p.slice(1).join(":"); if(!sp||!id)return null; var SPK={football:1,baseball:1,basketball:1,volleyball:1,hockey:1,esports:1}; if(!SPK[sp])return null; var dq=(location.search.match(/[?&]d=(\d{4}-\d{2}-\d{2})/)||[])[1]; S.sport=sp; S.date=dq||todayStr(); return {sp:sp,id:id,d:dq||""}; }catch(e){ return null; } })();
+  // v675: 팀 공유 링크 ?tm=<sport>:<teamId>&n=<팀명> — 로그아웃·새 탭에서도 그 팀 상세로 이동
+  var _tmDeep=(function(){ try{ var m=(location.search.match(/[?&]tm=([^&]+)/)||[])[1]; if(!m)return null; m=decodeURIComponent(m); var p=m.split(":"); var sp=p[0], id=p.slice(1).join(":"); if(!sp||!id)return null; var n=(location.search.match(/[?&]n=([^&]+)/)||[])[1]; return {sp:sp,id:id,n:n?decodeURIComponent(n):""}; }catch(e){ return null; } })();
+  if(_tmDeep) setTimeout(function(){ try{ var d=_tmDeep;
+    if(d.sp==="football") openFootballTeam(d.id,d.n,"","","home",{});
+    else if(d.sp==="basketball") openBskTeam(d.id,d.n,"",null,{});
+    else if(d.sp==="volleyball") openVolleyTeam(d.id,d.n,"",vbCurSeason());
+    else openTeam(d.n,d.sp,d.id,{});
+  }catch(e){} },1200);
   // 📰 기사 원문에서 돌아왔는데 앱이 다시 열린 경우(30분 내) 뉴스 화면·종목·스크롤 복원
-  setTimeout(function(){ try{ if(!_evDeep&&newsRetGet()&&!document.getElementById("ovNews"))openNews({restore:true}); }catch(e){} },900);
+  setTimeout(function(){ try{ if(!_evDeep&&!_tmDeep&&newsRetGet()&&!document.getElementById("ovNews"))openNews({restore:true}); }catch(e){} },900);
 
   // 명령서2: 저장된 보던 화면 복원(딥링크가 있으면 딥링크 우선). load() 전에 S를 복원해야 올바른 종목·날짜로 로드됨.
   var _restoreView=null;
-  if(!_evDeep){
+  if(!_evDeep&&!_tmDeep){
     var _vw=readView();
     // 복귀 규칙: 최근 5분 이내 저장된 상태만 복원(최초 접속·5분 이상 이탈 후엔 메인 맨 위부터).
     var _vwFresh=_vw&&_vw.v===1&&typeof _vw.savedAt==="number"&&(Date.now()-_vw.savedAt<=5*60*1000);
@@ -8661,7 +8684,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       } else if(tries>40){ clearInterval(iv); }   // 콜드 서버(6종목 조회)로 데이터가 늦어도 최대 ~10초까지 대기
     }, 250);
   })(_restoreView); }
-  if(_evDeep){ var _tries=0; var _dl=setInterval(function(){ _tries++; var d=S.data[_evDeep.sp+"|"+S.date]; if(d&&d.games){ var g=d.games.filter(function(x){return String(x.id)===String(_evDeep.id);})[0]; clearInterval(_dl); if(g){ openDetail(g); } else { toastMsg(tl({en:"Match not found or already finished.",ko:"경기를 찾지 못했거나 종료되었습니다.",ja:"試合が見つからないか終了しました。",zh:"未找到或已结束。",es:"Partido no encontrado o finalizado.",hi:"मैच नहीं मिला।",vi:"Không tìm thấy trận.",th:"ไม่พบแมตช์",ru:"Матч не найден.",de:"Spiel nicht gefunden.",fr:"Match introuvable.",it:"Partita non trovata."}),1); } } else if(_tries>14){ clearInterval(_dl); } },500); }
+  // v675: 공유된 경기 링크 — 링크의 날짜(d) 목록에서 같은 ID를 찾고, 없으면 앞뒤 하루 목록도 조회(시간대 차이). 끝까지 없으면 안내.
+  if(_evDeep){ var _tries=0; var _evFound=function(g){ if(S.sport!==_evDeep.sp)S.sport=_evDeep.sp; openDetail(g); };
+    var _evNear=function(){ var base=_evDeep.d||S.date, dt=new Date(base+"T12:00:00"); var ds=[-1,1].map(function(k){ return ymd(new Date(dt.getTime()+k*864e5)); });
+      Promise.all(ds.map(function(dd){ return fetch("/api/asports/games?sport="+encodeURIComponent(_evDeep.sp)+"&date="+dd+"&tz="+encodeURIComponent(TZ)).then(function(r){return r.json();}).catch(function(){return null;}); })).then(function(js){
+        var g=null; js.forEach(function(j){ if(g||!j)return; g=((j.games)||[]).filter(function(x){return String(x.id)===String(_evDeep.id);})[0]||null; });
+        if(g) _evFound(g); else toastMsg(tl({en:"Match not found or already finished.",ko:"경기를 찾지 못했거나 종료되었습니다.",ja:"試合が見つからないか終了しました。",zh:"未找到或已结束。",es:"Partido no encontrado o finalizado.",hi:"मैच नहीं मिला।",vi:"Không tìm thấy trận.",th:"ไม่พบแมตช์",ru:"Матч не найден.",de:"Spiel nicht gefunden.",fr:"Match introuvable.",it:"Partita non trovata."}),1); }); };
+    var _dl=setInterval(function(){ _tries++; var d=S.data[_evDeep.sp+"|"+S.date]; if(d&&d.games){ var g=d.games.filter(function(x){return String(x.id)===String(_evDeep.id);})[0]; clearInterval(_dl); if(g){ _evFound(g); } else { _evNear(); } } else if(_tries>40){ clearInterval(_dl); _evNear(); } },500); }
   // PWA: 서비스워커 등록(설치형 앱·오프라인 폴백) — 네트워크 우선이라 항상 최신 우선
   if("serviceWorker" in navigator){ try{ navigator.serviceWorker.register("/sw.js").catch(function(){});
     navigator.serviceWorker.addEventListener("message",function(e){ var m=e.data||{};

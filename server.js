@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v674';
+const APP_VERSION = 'v675';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -754,7 +754,7 @@ app.get('/api/news', async (req, res) => {
   const need = page.filter(it => !it.image && it.link && !it._ogTried);
   await Promise.all(need.map(async it => { it.image = await fetchOgImage(it.link); it._ogTried = 1; }));
   const next = offset + page.length;
-  res.json({ ok: all.length > 0, cat, items: page.map(({ _ogTried, ...x }) => x), offset, next, total: all.length, end: next >= all.length });
+  res.json({ ok: all.length > 0, cat, items: page.map(({ _ogTried, ...x }) => (x.ts && !x.pubDate ? Object.assign({}, x, { pubDate: new Date(x.ts).toISOString() }) : x)), offset, next, total: all.length, end: next >= all.length });
 });
 
 // 📰 축구 팀/경기 뉴스 — 구단명(한/영/현지)으로 Google News RSS 검색.
@@ -7423,8 +7423,23 @@ app.get('/api/football/seasonstats', async (req, res) => {
 function _bkMainScope(rows) { const m = {}; rows.forEach(r => { m[r.scope] = (m[r.scope] || 0) + (_n0(r.matches) || 0); }); return Object.keys(m).sort((a, b) => m[b] - m[a])[0]; }
 const _avg = (v, g) => (v == null || !g) ? null : Math.round(v / g * 10) / 10;
 const _pctv = (m, a) => (m == null || !a) ? null : Math.round(m / a * 1000) / 10;
+// v675: 시즌 ID 없이 선수 프로필에 들어온 경우(순위표→선수단→프로필, 오늘 농구 목록 미로딩) 팀의 최근 경기(diary)에서 시즌 ID 복원.
+const _bskTeamSeasonCache = new Map();
+async function _bskTeamSeason(tid) {
+  if (!tid) return '';
+  const c = _bskTeamSeasonCache.get(tid); if (c && Date.now() - c.t < 6 * 3600e3) return c.v;
+  let v = '';
+  for (let i = 0; i < 21 && !v; i += 7) {
+    const days = []; for (let k = i; k < i + 7; k++) days.push(new Date(Date.now() - k * 864e5).toISOString().slice(0, 10).replace(/-/g, ''));
+    const ds = await Promise.all(days.map(ymd => tsFetch('/basketball/match/diary', { date: ymd }, 3600000, 8000).catch(() => null)));
+    for (const d of ds) { const m = ((d && d.results) || []).find(x => x && (x.home_team_id === tid || x.away_team_id === tid) && x.season_id); if (m) { v = String(m.season_id); break; } }
+  }
+  _bskTeamSeasonCache.set(tid, { t: Date.now(), v });
+  return v;
+}
 app.get('/api/basketball/seasonstats', async (req, res) => {
-  const sid = String(req.query.season || '');
+  let sid = String(req.query.season || '');
+  if (!sid && req.query.team && !/^\d+$/.test(String(req.query.team))) sid = await _bskTeamSeason(String(req.query.team)).catch(() => '');
   if (!sid) return res.json({ found: false, reason: 'no-season' });
   try {
     const [pr, tr] = await Promise.all([
