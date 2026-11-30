@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v682';
+const APP_VERSION = 'v683';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6226,9 +6226,27 @@ async function tsFbPlayer(pid) {
   FB_PLAYER.set(pid, v); return v;
 }
 const tsFbIsStarter = p => p.first === 1 || p.first === true || p.first === '1' || p.type === 1 || p.on_bench === 0;
+/* v683: 축구 라인업 좌표 유효성 — 원본 x/y는 그대로 전달하고 판정만 첨부. 0,0·중복·범위밖·누락·7명 미만이면 false(화면은 목록 표시) */
+function tsFbXYValid(xi) { if (!Array.isArray(xi) || xi.length < 7) return false; const seen = {}; for (const p of xi) { if (!p || p.x == null || p.y == null || p.x === '' || p.y === '') return false; const x = +p.x, y = +p.y; if (!isFinite(x) || !isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100 || (x === 0 && y === 0)) return false; const k = Math.round(x) + ':' + Math.round(y); if (seen[k]) return false; seen[k] = 1; } return true; }
+/* v683: 라인업 선수별 사건(공급사 incidents 원문 type 기준). 골·PK골·자책골·도움·경고·퇴장·교체 IN/OUT(분)·PK실축.
+   취소골은 공급사가 VAR(28) 결과를 선수 incidents에 별도 표기하지 않는 한 표시하지 않음(추정 금지). */
+function tsFbPlayerEv(p, pid) {
+  const inc = Array.isArray(p && p.incidents) ? p.incidents : []; const me = String(pid); const out = [];
+  inc.forEach(ev => { const t = +ev.type; const m = ev.time != null ? String(ev.time) : (ev.minute != null ? String(ev.minute) : '');
+    const isP = ev.player && String(ev.player.id) === me, isA = ev.assist1 && String(ev.assist1.id) === me;
+    if ((t === 1 || t === 8) && isP) out.push({ k: t === 8 ? 'pen' : 'goal', m });
+    if ((t === 1 || t === 8) && isA) out.push({ k: 'ast', m });
+    if (t === 17 && isP) out.push({ k: 'og', m });
+    if (t === 16 && isP) out.push({ k: 'penmiss', m });
+    if (t === 3 && isP) out.push({ k: 'yc', m });
+    if ((t === 4 || t === 15) && isP) out.push({ k: t === 15 ? 'y2r' : 'rc', m });
+    if (t === 9) { if (ev.out_player && String(ev.out_player.id) === me) out.push({ k: 'out', m }); if (ev.in_player && String(ev.in_player.id) === me) out.push({ k: 'in', m }); }
+  });
+  return out;
+}
 async function tsFbBuildSide(arr) {
   if (!Array.isArray(arr)) return { xi: [], subs: [] };
-  const mk = async p => { const pid = p.id || p.player_id || p.uuid; const info = await tsFbPlayer(pid); return { id: pid, name: p.name || info.name || '', number: (p.shirt_number != null ? p.shirt_number : (p.number != null ? p.number : '')), pos: p.position || p.pos || '', grid: '', photo: p.logo || info.logo || '', rating: (p.rating != null && p.rating !== '') ? String(p.rating) : null, x: (p.x != null ? p.x : null), y: (p.y != null ? p.y : null), captain: p.captain ? 1 : 0 }; };
+  const mk = async p => { const pid = p.id || p.player_id || p.uuid; const info = await tsFbPlayer(pid); return { id: pid, name: p.name || info.name || '', number: (p.shirt_number != null ? p.shirt_number : (p.number != null ? p.number : '')), pos: p.position || p.pos || '', grid: '', photo: p.logo || info.logo || '', rating: (p.rating != null && p.rating !== '') ? String(p.rating) : null, x: (p.x != null ? p.x : null), y: (p.y != null ? p.y : null), captain: p.captain ? 1 : 0, ev: tsFbPlayerEv(p, pid) }; };
   const st = arr.filter(tsFbIsStarter), sb = arr.filter(p => !tsFbIsStarter(p));
   return { xi: await Promise.all(st.slice(0, 11).map(mk)), subs: await Promise.all(sb.slice(0, 12).map(mk)) };
 }
@@ -6253,8 +6271,8 @@ async function tsFootLineup(tsid, wantRaw) {
   if (!(homeArr || []).length && !(awayArr || []).length) return { teams: null, debug: dbg };
   const H = await tsFbBuildSide(homeArr), A = await tsFbBuildSide(awayArr);
   const teams = [
-    { team: '', logo: '', formation: r.home_formation || (r.home && r.home.formation) || '', coach: (r.home_coach && r.home_coach.name) || '', startXI: H.xi, subs: H.subs },
-    { team: '', logo: '', formation: r.away_formation || (r.away && r.away.formation) || '', coach: (r.away_coach && r.away_coach.name) || '', startXI: A.xi, subs: A.subs }
+    { team: '', logo: '', formation: r.home_formation || (r.home && r.home.formation) || '', coach: (r.home_coach && r.home_coach.name) || '', startXI: H.xi, subs: H.subs, xyValid: tsFbXYValid(H.xi) },
+    { team: '', logo: '', formation: r.away_formation || (r.away && r.away.formation) || '', coach: (r.away_coach && r.away_coach.name) || '', startXI: A.xi, subs: A.subs, xyValid: tsFbXYValid(A.xi) }
   ];
   return { teams, debug: dbg, confirmed: r.confirmed };
 }
@@ -6333,21 +6351,24 @@ async function tsFootMatchPlayer(tsid, pid, wantDebug, isFin) {
   const info = await tsFbPlayer(pstr).catch(() => ({}));
   // ⚠️ TheSports 우리 플랜: 상세 선수 매치스탯 엔드포인트는 미인가('URL is not authorized').
   //    → lineup/detail의 선수별 rating + incidents(골·카드·교체)만 제공. 그 안에서 뽑아낼 수 있는 값만 계산(임의 수치 금지).
-  //    incidents type: 1=골, 3=옐로, 4/11/17=레드(퇴장), 8=페널티, 9=교체(in/out). assist1=도움.
+  //    incidents type(공식 docs.thesports.com Technical Statistics): 1=골, 3=옐로, 4=레드, 8=페널티(득점), 9=교체(in/out), 15=카드 상향 확정(경고누적 퇴장),
+  //    16=페널티 실축, 17=자책골, 28=VAR. assist1=도움. v683: 종전 4/11/17을 레드로 본 오류 수정(11=Midfield, 17=자책골).
   const stats = [];
   const pushStat = (label, val) => { if (val == null || val === '') return; stats.push({ label, value: String(val) }); };
   const inc = Array.isArray(p.incidents) ? p.incidents : [];
   const MATCH_END = 90;   // 정규시간 기준(추가시간 별도 미제공) — 교체 분으로 출전시간 근사
-  let goals = 0, assists = 0, yellow = 0, red = 0, pens = 0, subOff = null, subOn = null;
+  let goals = 0, assists = 0, yellow = 0, red = 0, pens = 0, ownGoals = 0, penMiss = 0, subOff = null, subOn = null;
   inc.forEach(ev => {
     const t = +ev.type;
     const isScorer = ev.player && String(ev.player.id) === pstr;
     const isAssist = ev.assist1 && String(ev.assist1.id) === pstr;
     const minv = (ev.minute != null ? +ev.minute : (parseInt(ev.time, 10) || null));
     if (t === 1) { if (isScorer) goals++; if (isAssist) assists++; }
+    else if (t === 8) { if (isScorer) { goals++; pens++; } if (isAssist) assists++; }   /* 페널티 득점도 득점에 포함, 별도 표기 */
     else if (t === 3 && isScorer) yellow++;
-    else if ((t === 4 || t === 11 || t === 17) && isScorer) red++;
-    else if (t === 8 && isScorer) pens++;
+    else if ((t === 4 || t === 15) && isScorer) red++;
+    else if (t === 17 && isScorer) ownGoals++;   /* 자책골 — 득점에 넣지 않음 */
+    else if (t === 16 && isScorer) penMiss++;
     else if (t === 9) {
       if (ev.out_player && String(ev.out_player.id) === pstr) subOff = minv;
       if (ev.in_player && String(ev.in_player.id) === pstr) subOn = minv;
@@ -6369,6 +6390,8 @@ async function tsFootMatchPlayer(tsid, pid, wantDebug, isFin) {
     if (yellow) pushStat('Yellow', yellow);
     if (red) pushStat('Red', red);
     if (pens) pushStat('Penalty', pens);
+    if (ownGoals) pushStat('Own goal', ownGoals);
+    if (penMiss) pushStat('Penalty missed', penMiss);
   }
   // ✅ 정식 상세 선수 매치스탯 — player_stats/list는 '최근 120초 변경분' 증분 피드라 uuid 단건 조회가 안 됨.
   //    서버가 1분마다 폴링해 쌓아둔 캐시(_fbPStats)에서 이 경기의 선수 스탯을 읽는다(라이브 중 쌓이고 종료 후 유지).
@@ -7102,8 +7125,8 @@ app.get('/api/football/lineup', async (req, res) => {
       return { xi: await Promise.all(st.slice(0, 11).map(mk)), subs: await Promise.all(sb.slice(0, 12).map(mk)) };
     };
     const H = await build(homeArr), A = await build(awayArr);
-    const t1 = { team: match.home, logo: match.homeLogo, formation: hForm, coach: (r.home_coach && r.home_coach.name) || '', startXI: H.xi, subs: H.subs };
-    const t2 = { team: match.away, logo: match.awayLogo, formation: aForm, coach: (r.away_coach && r.away_coach.name) || '', startXI: A.xi, subs: A.subs };
+    const t1 = { team: match.home, logo: match.homeLogo, formation: hForm, coach: (r.home_coach && r.home_coach.name) || '', startXI: H.xi, subs: H.subs, xyValid: tsFbXYValid(H.xi) };
+    const t2 = { team: match.away, logo: match.awayLogo, formation: aForm, coach: (r.away_coach && r.away_coach.name) || '', startXI: A.xi, subs: A.subs, xyValid: tsFbXYValid(A.xi) };
     res.json({ teams: [t1, t2], src: 'thesports', swap });
   } catch (e) { res.json({ teams: [], error: String(e.message || e) }); }
 });
