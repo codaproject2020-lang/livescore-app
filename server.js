@@ -29,7 +29,11 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v678';
+const APP_VERSION = 'v679';
+// v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
+//   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
+const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
+const sportOn = sp => !SPORTS_OFF.has(String(sp || ''));
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -409,7 +413,7 @@ async function sendWelcomeMail(to, name) {
   try { await mailer.sendMail({ from: MAIL_FROM, to, subject: 'LIVE UP 가입을 환영합니다 🎉', html }); }
   catch (e) { console.error('welcome mail failed:', e.message); }
 }
-app.get('/api/config', (req, res) => res.json({ build: APP_VERSION, googleClientId: GOOGLE_CLIENT_ID, flags: CFG.flags || {}, maint: CFG.maint || '', bskSrc: CFG.bskSrc || 'auto', ftbSrc: CFG.ftbSrc || 'thesports', volSrc: CFG.volSrc || 'thesports', bigPin: CFG.bigPin || '', starTeamIds: CFG.starTeamIds || '' }));
+app.get('/api/config', (req, res) => res.json({ build: APP_VERSION, sportsOff: [...SPORTS_OFF], googleClientId: GOOGLE_CLIENT_ID, flags: CFG.flags || {}, maint: CFG.maint || '', bskSrc: CFG.bskSrc || 'auto', ftbSrc: CFG.ftbSrc || 'thesports', volSrc: CFG.volSrc || 'thesports', bigPin: CFG.bigPin || '', starTeamIds: CFG.starTeamIds || '' }));
 app.post('/api/auth/google', async (req, res) => {
   const cred = req.body && req.body.credential;
   if (!GOOGLE_CLIENT_ID) return res.json({ ok: false, error: '서버에 GOOGLE_CLIENT_ID 미설정' });
@@ -732,6 +736,7 @@ function _diversifySoccer(items, topN, cap) {
 }
 app.get('/api/news', async (req, res) => {
   const cat = String(req.query.cat || 'all').toLowerCase();
+  if (cat === 'mlb' && !sportOn('baseball')) return res.json({ items: [], off: true, note: 'sport-paused' });   // v679
   const url = NEWS_FEEDS[cat] || NEWS_FEEDS.all;
   // 무한 스크롤: offset/limit 페이지. 전체 피드를 한 번 파싱·중복제거해 캐시하고, 요청 페이지만 og:image 보강.
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
@@ -745,6 +750,8 @@ app.get('/api/news', async (req, res) => {
       let items = parseRss(xml);
       { const seen = new Set(); items = items.filter(it => { const k = _fbNorm(it.title).slice(0, 48); const lk = String(it.link || ''); if (!k || seen.has(k) || (lk && seen.has(lk))) return false; seen.add(k); if (lk) seen.add(lk); return true; }); }
       if (cat === 'soccer' || cat === 'all') items = _diversifySoccer(items, 6, 2);
+      // v679: 종합 피드에서 운영 중단 종목(야구 MLB·e스포츠) 기사 제외 — ESPN 기사 URL 경로(/mlb/, /esports/)로 판별
+      if (cat === 'all') items = items.filter(it => { const lk = String(it.link || ''); return !((!sportOn('baseball') && /\/mlb\//i.test(lk)) || (!sportOn('esports') && /\/esports\//i.test(lk))); });
       if (items.length) { newsCache.set(cat, { t: now, items }); all = items; }
       else all = hit ? hit.items : [];
     } catch (e) { all = hit ? hit.items : []; }
@@ -844,7 +851,7 @@ function _inMatchWin(it, matchTs, lo, hi) { if (!matchTs || !it.ts) return false
 function _lgHit(txt, lgTerms) { const t = _fbNorm(txt); return (lgTerms || []).some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); }); }
 // 이번 경기 직접 기사 판정: 제외군 + 게시일이 경기일 창(−8일~+3일) 안.
 // v673: 경기 결과·하이라이트 집계 페이지(기사 아님)는 경기·팀 기사 자리에서 제외
-const _NOTARTICLE_RE = /경기 결과[·・ ]*하이라이트|하이라이트[·・ ]*골 기록|라이브 ?스코어|live ?score|match result|head to head|h2h stats|vs .{1,40} (prediction|odds)|배당|중계 일정/i;
+const _NOTARTICLE_RE = /경기 결과[·・ ]*하이라이트|하이라이트[·・ ]*골 기록|라이브 ?스코어|live ?score|match result|head to head|h2h stats|vs .{1,40} (prediction|odds)|배당|중계 일정|official ?site$|オフィシャルサイト$|公式サイト$/i;   // v679: 구단 공식 홈페이지 항목(기사 아님) 제외
 const _NOTARTICLE_SRC = /懂球帝|dongqiudi|flashscore|sofascore|aiscore|livescore|fotmob|besoccer|soccerway|forebet|betexplorer|oddsportal/i;
 function _isArticle(it) { return !(_NOTARTICLE_RE.test(it.title || '') || _NOTARTICLE_SRC.test(it.source || '')); }
 function _thisMatch(items, matchTs) {
@@ -1910,26 +1917,38 @@ app.get('/api/team/squad', async (req, res) => {
       if (!tid) return res.json({ players: [], note: 'empty', src: 'thesports' });
       const players = await tsOfficialSquad('basketball', tid).catch(() => []);
       if (players && players.length) return res.json({ players, kind: 'official', note: '', src: 'thesports', tid });
-      // v677 W04: 공식 선수단 원본이 '인증 조회 성공·빈 배열'(BNK·신한은행 실측)인 팀 → 같은 팀 ID로 최근 종료 경기 박스스코어(live/history)의
-      //   실제 출전 선수만 표시(kind:'recent'). 다른 팀·이름 유사 선수로 채우지 않음. 원본 상태는 squadSrc로 함께 전달.
+      // v677 W04 / v679: 공식 선수단이 비면 같은 팀 ID의 최근 종료 경기 박스스코어(live/history)의 실제 출전 선수만 표시(kind:'recent').
+      //   다른 팀·이름 유사 선수로 채우지 않음. 확인 근거(원본 응답 형태·건수, 조회 경기 ID·기간, 파싱 결과)를 evidence로 함께 반환.
+      //   '빈 배열'은 미제공·권한 부족의 확정 근거가 아님 → status는 확인된 사실만('empty-array' 등) 기록.
+      const ev = { teamId: tid, squad: null, recent: null };
       try {
-        const tg = await tsTeamDiaryGames('basketball', tid, new Date().toISOString().slice(0, 10)).catch(() => null);
+        const rq = await tsFetch('/basketball/team/squad/list', { uuid: tid }, 6 * 3600e3, 9000).catch(e => ({ __err: String((e && e.message) || e) }));
+        const rr = rq && rq.results;
+        ev.squad = { endpoint: '/basketball/team/squad/list', httpOk: !(rq && rq.__err), err: (rq && (rq.__err || rq.err || rq.error)) || null, code: (rq && rq.code != null) ? rq.code : null,
+          resultsType: Array.isArray(rr) ? 'array(' + rr.length + ')' : (rr == null ? 'null' : typeof rr),
+          status: (rq && rq.__err) ? 'request-failed' : (Array.isArray(rr) && !rr.length ? 'empty-array' : (rr == null ? 'no-results' : 'has-results')), parsed: 0 };
+      } catch (e) { ev.squad = { endpoint: '/basketball/team/squad/list', status: 'check-failed', err: String((e && e.message) || e) }; }
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const tg = await tsTeamDiaryGames('basketball', tid, today).catch(() => null);
         const games = ((tg && tg.events) || []).slice(0, 4);
-        const seen = new Map(); let used = 0; var _hChecked = 0, _hEmpty = 0;
+        const seen = new Map(); let used = 0; const gl = [];
         for (const gm of games) {
           const side = String(gm.homeId) === String(tid) ? 'home' : (String(gm.awayId) === String(tid) ? 'away' : '');
-          if (!side) continue;
-          _hChecked++;
+          if (!side) { gl.push({ matchId: gm.id, date: gm.date, side: '', status: 'team-not-in-match' }); continue; }
+          const raw = await tsFetch('/basketball/match/live/history', { uuid: gm.id }, 1800000).catch(e => ({ __err: String((e && e.message) || e) }));
+          const it = raw && raw.results; const rp = it && it.players;
+          const rawSide = Array.isArray(rp) && Array.isArray(rp[side === 'home' ? 0 : 1]) ? rp[side === 'home' ? 0 : 1].length : null;
           const h = await tsBskHistory(gm.id).catch(() => null); const arr = (h && h[side]) || [];
-          if (!arr.length) { _hEmpty++; continue; } used++;
+          gl.push({ matchId: gm.id, date: gm.date, side, status: (raw && raw.__err) ? 'request-failed' : (!it ? 'no-results' : (Array.isArray(rp) && !rp.length ? 'players-empty-array' : (rawSide === 0 ? 'side-empty' : 'has-players'))), rawPlayers: Array.isArray(rp) ? rp.length : null, rawSide, parsed: arr.length });
+          if (!arr.length) continue; used++;
           arr.forEach(p => { if (!p || !p.id || !p.name) return; const o = seen.get(p.id) || { id: p.id, name: p.name, number: p.number || '', pos: '', photo: p.photo || '', apps: 0 }; if (p.min > 0 || p.pts > 0) o.apps++; seen.set(p.id, o); });
         }
+        ev.recent = { endpoint: '/basketball/match/live/history', from: games.length ? games[games.length - 1].date : null, to: games.length ? games[0].date : null, gamesChecked: gl.length, gamesWithPlayers: used, games: gl };
         const rp = [...seen.values()].filter(p => p.apps > 0).sort((a, b) => b.apps - a.apps || (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
-        if (rp.length) { await tsFillPhotos('basketball', rp, 30).catch(() => {}); return res.json({ players: rp, kind: 'recent', gamesUsed: used, note: 'official-empty', squadSrc: 'empty-array', src: 'thesports', tid }); }
-        // v678: 공식 선수단·최근 경기 박스 선수 모두 원본 빈 배열 → 확인 범위를 그대로 전달(화면에서 '조회 실패'와 구분)
-        return res.json({ players: [], kind: '', note: 'empty', squadSrc: 'empty-array', histChecked: _hChecked, histEmpty: _hEmpty, src: 'thesports', tid });
-      } catch (e) { }
-      return res.json({ players: [], kind: '', note: 'empty', squadSrc: 'empty-array', src: 'thesports', tid });
+        if (rp.length) { await tsFillPhotos('basketball', rp, 30).catch(() => {}); return res.json({ players: rp, kind: 'recent', gamesUsed: used, note: 'official-empty', squadSrc: (ev.squad && ev.squad.status) || '', evidence: ev, src: 'thesports', tid }); }
+      } catch (e) { ev.recentErr = String((e && e.message) || e); }
+      return res.json({ players: [], kind: '', note: 'empty', squadSrc: (ev.squad && ev.squad.status) || '', histChecked: (ev.recent && ev.recent.gamesChecked) || 0, histEmpty: ev.recent ? ev.recent.games.filter(g => !g.parsed).length : 0, evidence: ev, src: 'thesports', tid });
     }
     return res.json({ players: [], note: 'sport-todo' });
   } catch (e) { return res.json({ players: [], error: String(e.message || e) }); }
@@ -4013,6 +4032,7 @@ async function tsEsportsGames(date, tz) {
 }
 // 🎮 e스포츠 라이브 상세 — 현재 맵/라운드 + (CS2) 선수 K/D/A
 app.get('/api/esports/live', async (req, res) => {
+  if (!sportOn('esports')) return res.json({ off: true, note: 'sport-paused' });   // v679
   res.set('Cache-Control', 'no-store');
   const game = String(req.query.game || '').toLowerCase(); const g = ES_GAMES[game];
   const raw = String(req.query.id || ''); if (!g || !/^ts/.test(raw)) return res.json({ found: false });
@@ -6008,13 +6028,14 @@ function warmFeeds() {
     }
     if (APISPORTS_KEY) {
       fullGamesCached('football', d, tz).catch(() => {});         // 축구는 매 사이클 워밍 → 항상 뜨겁게
-      if (_warmN % 2 === 0) fullGamesCached('baseball', d, tz).catch(() => {}); // 야구는 40초마다
+      if (_warmN % 2 === 0 && sportOn('baseball')) fullGamesCached('baseball', d, tz).catch(() => {}); // 야구는 40초마다(v679: 운영 중단 시 워밍 안 함)
     }
     _warmN++;
   } catch (e) {}
 }
 setTimeout(warmFeeds, 1500); setInterval(warmFeeds, 20000);
 app.get('/api/asports/games', async (req, res) => {
+  if (!sportOn(req.query.sport)) { res.set('Cache-Control', 'no-store'); return res.json({ games: [], off: true, sport: req.query.sport, note: 'sport-paused' }); }   // v679: 운영 중단 종목은 공급사 조회 안 함
   // 🏀 농구는 Goalserve 사용(API-Sports 키 불필요) → 키 없어도 통과
   if (!APISPORTS_KEY && !['basketball', 'esports', 'hockey'].includes(req.query.sport)) return res.json({ needKey: true, games: [] });
   const sport = req.query.sport || 'football';
@@ -8578,7 +8599,7 @@ function _hlFeedFinished(g) {
   return false;
 }
 function _ymdSeoul(off) { return new Date(Date.now() + (off || 0) * 86400000).toISOString().slice(0, 10); }
-const HL_SPORTS = ['football', 'basketball', 'baseball', 'volleyball', 'hockey', 'esports'];
+const HL_SPORTS = ['football', 'basketball', 'baseball', 'volleyball', 'hockey', 'esports'].filter(sportOn);   // v679: 중단 종목 하이라이트 자동 스캔 제외
 let _hlScanBusy = false, _hlLastScan = 0, _hlLastResult = null;
 // 배치 스캔: 종료 경기(피드) 중 미등록·미제외·미대기 건을 할당량 내에서 자동 매칭.
 async function hlAutoScan(opts) {
@@ -8930,7 +8951,7 @@ async function sendPushEvent(type, prefKey, sport, g, opts) {
 
 // 스케줄러: 구독자가 있으면 30초마다 관심 종목 감지
 const pushSnap = {};   // gameId -> {state,total,lineup,reds}
-const PUSH_SPORTS = ['football', 'baseball', 'basketball'];
+const PUSH_SPORTS = ['football', 'baseball', 'basketball'].filter(sportOn);   // v679: 중단 종목 알림 발송 안 함(구독 설정은 보존)
 let _pushLastTick = 0, _pushLastTickFav = false;   // 진단용(마지막 감지 틱 시각·관심팀 보유 여부)
 async function pushTick() {
   if (!PUSH_ON || !subs.size || !APISPORTS_KEY) return;
@@ -8998,7 +9019,7 @@ function castBroadcast(room, obj) { pushHistory(room, obj, 100); broadcast(room,
 // 🕘 늦게 들어온 사람용: 현재 경기 데이터로 이전 회차 요약 + 사전 안내를 재구성
 async function buildRecap(gameId) {
   const date = new Date().toISOString().slice(0, 10);
-  for (const sport of ['baseball', 'football']) {
+  for (const sport of ['baseball', 'football'].filter(sportOn)) {   // v679: 중단 종목 폴링 제외
     let games = [];
     try { games = (await buildGamesCoreCached(sport, date)).games || []; } catch (e) { continue; }
     const g = games.find(x => String(x.id) === String(gameId));
@@ -9057,7 +9078,7 @@ async function castTick() {
   if (!watched.length) return;
   const ids = new Set(watched.map(r => r.slice(6)));
   const date = new Date().toISOString().slice(0, 10);
-  for (const sport of ['baseball', 'football']) {
+  for (const sport of ['baseball', 'football'].filter(sportOn)) {   // v679: 중단 종목 폴링 제외
     let games = [];
     try { games = (await buildGamesCoreCached(sport, date)).games || []; } catch (e) { continue; }
     for (const g of games) { if (ids.has(String(g.id)) && g.state === 'live') detectCast(sport, g); }
