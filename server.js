@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v667';
+const APP_VERSION = 'v668';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -3728,7 +3728,7 @@ async function tsBasketballGames(date, tz) {
 const TS_HKY_FIN = new Set([100, 110, 115, 120, 125, 11, 12, 13]);   // 종료 계열 코드(과대 포함, 라이브맵보다 우선)
 function tsHkyState(st, inLive, m) {
   const now = Math.floor(Date.now() / 1000);
-  if (st != null && TS_HKY_FIN.has(st)) return 'finished';
+  if (st != null && (TS_HKY_FIN.has(st) || st >= 100)) return 'finished';   // v668: 105(연장 종료) 등 100번대 = 종료 계열
   if (inLive) return 'live';
   if (st === 1 || st === 0 || st == null) {
     if (m && m.match_time && m.match_time > now - 3600) return 'scheduled';
@@ -3742,8 +3742,18 @@ function hkySetScores(scores) {
   if (!scores) return null;
   const out = [];
   for (let i = 1; i <= 7; i++) { const k = 'p' + i; if (scores[k]) out.push({ home: (+scores[k][0] || 0), away: (+scores[k][1] || 0) }); }
-  if (scores.ot) out.push({ home: (+scores.ot[0] || 0), away: (+scores.ot[1] || 0), ot: true });
+  // v668: TheSports scores.ot = '연장 포함 누적 점수'(정규 2-2 → ot 2-3). 연장 줄에는 연장 득점만(= ot - ft) 표시.
+  if (scores.ot) { const ft = scores.ft || [0, 0]; out.push({ home: Math.max(0, (+scores.ot[0] || 0) - (+ft[0] || 0)), away: Math.max(0, (+scores.ot[1] || 0) - (+ft[1] || 0)), ot: true }); }
   return out.length ? out : null;
+}
+// v668: 하키 최종 점수 = 연장 누적(ot) 우선, 승부치기(ap)는 승자 +1(NHL 표기). endNote 'OT'/'SO'.
+function hkyFinal(scores) {
+  if (!scores) return { hs: null, as: null, endNote: '' };
+  const base = (scores.ot && scores.ot[0] != null) ? scores.ot : scores.ft;
+  if (!base) return { hs: null, as: null, endNote: '' };
+  let hs = +base[0] || 0, as = +base[1] || 0, note = (scores.ot && scores.ot[0] != null && (+scores.ot[0] !== +(scores.ft || [])[0] || +scores.ot[1] !== +(scores.ft || [])[1] || hs === as)) ? 'OT' : '';
+  if (scores.ap && (+scores.ap[0] || +scores.ap[1]) && +scores.ap[0] !== +scores.ap[1] && hs === as) { if (+scores.ap[0] > +scores.ap[1]) hs++; else as++; note = 'SO'; }
+  return { hs, as, endNote: note };
 }
 async function tsHockeyGames(date, tz) {
   tz = canonTz(tz);
@@ -3769,15 +3779,15 @@ async function tsHockeyGames(date, tz) {
       const hc = comp[cid] || {}, ht = team[m.home_team_id] || {}, at = team[m.away_team_id] || {};
       const lv = liveMap[id];
       const inLive = !!lv;
-      const state = tsHkyState(m.status_id, inLive, m);
+      const _stL = (lv && lv.score && lv.score[1] != null) ? +lv.score[1] : null;   // v668: 실시간 응답의 종료 상태가 일정표보다 최신이면 우선
+      const state = tsHkyState((_stL != null && _stL >= 100) ? _stL : m.status_id, inLive, m);
       let scores = m.scores || null;
       let period = null, timerSec = null, timerRun = 0, timerUpd = 0;
       if (lv) {
         if (lv.score && lv.score[3]) scores = lv.score[3];
         if (lv.timer) { timerRun = lv.timer[0] || 0; period = lv.timer[1] || null; timerUpd = lv.timer[2] || 0; const cap = lv.timer[3] || 1200; const el = timerUpd ? Math.max(0, Math.floor(Date.now() / 1000) - timerUpd) : 0; timerSec = Math.max(0, cap - el); }
       }
-      const hs = scores && scores.ft ? (+scores.ft[0] || 0) : null;
-      const as = scores && scores.ft ? (+scores.ft[1] || 0) : null;
+      const _fin = hkyFinal(scores); const hs = _fin.hs, as = _fin.as;
       const setScores = hkySetScores(scores);
       const periodLabel = (state === 'live' && period) ? (period <= 3 ? 'P' + period : (period === 4 ? 'OT' : 'SO')) : '';
       out.push({
@@ -3788,7 +3798,7 @@ async function tsHockeyGames(date, tz) {
         hs, as, status: periodLabel, statusLong: String(m.status_id), period, periodLabel,
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd,
-        setScores, date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
+        setScores, endNote: state === 'finished' ? _fin.endNote : '', date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
       });
     }
   }
