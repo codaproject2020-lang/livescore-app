@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v676';
+const APP_VERSION = 'v677';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -1902,7 +1902,24 @@ app.get('/api/team/squad', async (req, res) => {
       }
       if (!tid) return res.json({ players: [], note: 'empty', src: 'thesports' });
       const players = await tsOfficialSquad('basketball', tid).catch(() => []);
-      return res.json({ players: players || [], kind: (players && players.length) ? 'official' : '', note: (players && players.length) ? '' : 'empty', src: 'thesports', tid });
+      if (players && players.length) return res.json({ players, kind: 'official', note: '', src: 'thesports', tid });
+      // v677 W04: 공식 선수단 원본이 '인증 조회 성공·빈 배열'(BNK·신한은행 실측)인 팀 → 같은 팀 ID로 최근 종료 경기 박스스코어(live/history)의
+      //   실제 출전 선수만 표시(kind:'recent'). 다른 팀·이름 유사 선수로 채우지 않음. 원본 상태는 squadSrc로 함께 전달.
+      try {
+        const tg = await tsTeamDiaryGames('basketball', tid, new Date().toISOString().slice(0, 10)).catch(() => null);
+        const games = ((tg && tg.events) || []).slice(0, 4);
+        const seen = new Map(); let used = 0;
+        for (const gm of games) {
+          const side = String(gm.homeId) === String(tid) ? 'home' : (String(gm.awayId) === String(tid) ? 'away' : '');
+          if (!side) continue;
+          const h = await tsBskHistory(gm.id).catch(() => null); const arr = (h && h[side]) || [];
+          if (!arr.length) continue; used++;
+          arr.forEach(p => { if (!p || !p.id || !p.name) return; const o = seen.get(p.id) || { id: p.id, name: p.name, number: p.number || '', pos: '', photo: p.photo || '', apps: 0 }; if (p.min > 0 || p.pts > 0) o.apps++; seen.set(p.id, o); });
+        }
+        const rp = [...seen.values()].filter(p => p.apps > 0).sort((a, b) => b.apps - a.apps || (parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999));
+        if (rp.length) { await tsFillPhotos('basketball', rp, 30).catch(() => {}); return res.json({ players: rp, kind: 'recent', gamesUsed: used, note: 'official-empty', squadSrc: 'empty-array', src: 'thesports', tid }); }
+      } catch (e) { }
+      return res.json({ players: [], kind: '', note: 'empty', squadSrc: 'empty-array', src: 'thesports', tid });
     }
     return res.json({ players: [], note: 'sport-todo' });
   } catch (e) { return res.json({ players: [], error: String(e.message || e) }); }
@@ -4302,8 +4319,12 @@ app.get('/api/basketball/playerrecent', async (req, res) => {
     for (const m of cand) {
       if (games.length >= 5) break;
       let lu = await tsBasketballLineup(m.id).catch(() => null), src = lu ? 'lineup_live' : '';
+      // v677 W02: 경기 상세(/api/basketball/lineup)와 같은 순서 — lineup_live → live/history(종료 경기 공식 박스) → 스냅샷.
+      //   최근 집계만 history를 건너뛰어 인디애나전(318q6nt6e2w9mo9) 맥시 29분 14점을 'no-boxscore'로 빼던 원인.
+      let histErr = false;
+      if (!lu) { const h = await tsBskHistory(m.id).catch(() => { histErr = true; return null; }); if (h && ((h.home && h.home.length) || (h.away && h.away.length))) { lu = { home: h.home, away: h.away }; src = 'history'; _snapSet('box|' + m.id, { id: h.id, home: h.home, away: h.away, homePts: h.homePts, awayPts: h.awayPts, hasStarters: h.hasStarters, source: 'history' }); } }
       if (!lu) { const snap = await _snapGet('box|' + m.id).catch(() => null); if (snap && snap.v && (snap.v.home || snap.v.away)) { lu = snap.v; src = 'snapshot'; } }
-      if (!lu) { diag.push({ mid: m.id, date: m.date, reason: 'no-boxscore' }); continue; }   // 종료 후 lineup_live 미제공 + 라이브 스냅샷 없음(player_stats/detail 권한 거부)
+      if (!lu) { diag.push({ mid: m.id, date: m.date, reason: histErr ? 'lookup-failed' : 'no-boxscore' }); continue; }   // 조회 실패와 원본 미제공을 구분
       const row = [].concat(lu.home || [], lu.away || []).find(p => p && String(p.id) === pid);
       if (!row) { diag.push({ mid: m.id, date: m.date, reason: 'not-in-boxscore', src }); continue; }
       if (row.min === 0 && row.pts === 0 && row.reb === 0 && row.ast === 0 && row.starter !== true) { diag.push({ mid: m.id, date: m.date, reason: 'dnp', src }); continue; }   // 미출전/빈 기록 제외(실제 0 선발은 포함)
@@ -4815,7 +4836,7 @@ async function _bbResolveMajorComps() {
 async function _diaryTeamsOfComp(sport, compId) {
   const ck = 'dteams:' + sport + ':' + compId; const cached = _discGet(ck, 6 * 3600e3); if (cached) return cached;
   const ids = new Set(); let season = '';
-  for (let i = 0; i <= 200; i += 10) {
+  for (let i = 0; i <= 200; i += (i < 60 ? 1 : 10)) {   // v677 W03: 최근 60일은 매일(10일 간격 표본은 리그 일부 팀만 잡힘)
     const dt = new Date(Date.now() - i * 864e5); const ymd = dt.toISOString().slice(0, 10).replace(/-/g, '');
     const d = await tsFetch('/' + sport + '/match/diary', { date: ymd }, 6 * 3600e3, 8000).catch(() => null);
     const rows = (d && d.results) || [];
@@ -4890,11 +4911,17 @@ app.get('/api/discover/teams', async (req, res) => {
       let pick = null;
       if (season) pick = seasons.find(s => String(s.year || '').indexOf(season) === 0) || null;
       if (!pick) pick = seasons.find(s => s.is_current) || seasons.find(s => s.has_table) || seasons[0] || null;
+      // v677 W03: season/list가 빈 대회(WKBL 실측 array(0)) → 실제 경기의 season_id로 현재 시즌 확인(순위 메뉴와 같은 출처)
+      if (!pick && !season) { const dsid = await _bskSeasonFromDiary(league).catch(() => ''); if (dsid) pick = { id: dsid, year: '' }; }
       let teams = [], seasonUsed = '';
       if (pick && pick.id) {
         const td = await tsFetch('/basketball/season/recent/table/detail', { uuid: pick.id }, 30 * 60e3, 9000).catch(() => null);
-        const tables = (td && td.results && td.results.tables) || [];
-        const rows = tables.length === 1 ? (tables[0].rows || []) : [].concat(...tables.map(t => t.rows || []));
+        // v677 W03: 응답 results는 '표 배열'(운영 실측) — results.tables로만 읽어 항상 0팀 → 10일 간격 diary 표본(4팀)으로 떨어지던 원인
+        const _res = td && td.results;
+        const tablesAll = Array.isArray(_res) ? _res : ((_res && _res.tables) || []);
+        const _s5 = tablesAll.filter(t => t && t.scope === 5);
+        const tables = _s5.length ? _s5 : tablesAll;
+        const rows = [].concat(...tables.map(t => t.rows || []));
         const ids = [...new Set(rows.map(r => r.team_id).filter(Boolean))];
         const nm = await bskResolveNames(ids).catch(() => ({}));
         teams = ids.map(id => ({ id, name: (nm[id] && nm[id].name) || '', logo: (nm[id] && nm[id].logo) || '' })).filter(x => x.name);
@@ -6712,11 +6739,24 @@ app.get('/api/debug/bskstats', async (req, res) => {
 //    window: 과거 ~90일, 미래 ~21일. 결과: {name, logo, events:[최근 종료 최대8], next:[예정 최대6]}.
 const _tsTeamGamesCache = new Map();
 function _tsScoreOf(v) { if (v == null) return null; if (Array.isArray(v)) return v[0] != null ? v[0] : null; return v; }
+// v677 W01: 종목별 최종 점수 규칙(공급사 배열 구조가 종목마다 다름) — 공통 팀 경기 목록이 축구 규칙(index 0)을 모든 종목에 적용해
+//   농구는 1쿼터 점수(29:16)를 최종(74:64)으로, 하키·야구·배구는 home_scores 부재로 null → '최근 전적 없음'이 되던 원인.
+//   football: home_scores[0]=정규시간 / basketball: 쿼터·연장 합계(live/history 등 농구 전용 경로와 동일) /
+//   ice_hockey: scores.ot(연장 포함 누적)→없으면 ft, 승부치기 반영(hkyFinal) / baseball·volleyball: scores.ft=[홈,원정]
+function _tsFinalScore(m, sport) {
+  if (!m) return [null, null];
+  if (sport === 'basketball') { const sum = a => (Array.isArray(a) && a.length) ? a.reduce((x, y) => x + (+y || 0), 0) : null; return [sum(m.home_scores), sum(m.away_scores)]; }
+  if (sport === 'hockey' || sport === 'ice_hockey') { const f = hkyFinal(m.scores || null); return [f.hs, f.as]; }
+  if (sport === 'baseball' || sport === 'volleyball') { const ft = (m.scores && m.scores.ft) || []; const n = v => (v == null || v === '' || isNaN(+v)) ? null : +v; return [n(ft[0]), n(ft[1])]; }
+  return [_tsScoreOf(m.home_scores), _tsScoreOf(m.away_scores)];
+}
+// v677: LIVE UP 종목 키 → TheSports 경로 키(하키는 ice_hockey). '/hockey/match/diary'로 조회해 하키 팀 경기가 항상 비던 원인.
+function _tsSportPath(sport) { return sport === 'hockey' ? 'ice_hockey' : sport; }
 async function tsTeamDiaryGames(sport, teamId, baseDate) {
   teamId = String(teamId);
   const ck = sport + '|' + teamId + '|' + baseDate;
   const hit = _tsTeamGamesCache.get(ck); if (hit && Date.now() - hit.t < 1800e3) return hit.v;
-  const path = '/' + sport + '/match/diary';
+  const path = '/' + _tsSportPath(sport) + '/match/diary';
   const now = Math.floor(Date.now() / 1000);
   const base = Date.parse(baseDate + 'T12:00:00Z');
   const ymdOf = off => new Date(base - off * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
@@ -6736,9 +6776,10 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
           if (!isH && !isA) return;
           if (!name) { name = teamNames[teamId] || ''; logo = teamLogos[teamId] || ''; }
           const mt = Number(m.match_time) || 0;
-          const hs = _tsScoreOf(m.home_scores), as = _tsScoreOf(m.away_scores);
-          const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (m.competition_id && (ex.competition || []).find(c => c.id === m.competition_id) || {}).name || '' };
-          const finished = (Number(m.status_id) === 8) || (mt && mt < now - 3 * 3600 && hs != null && as != null);
+          const [hs, as] = _tsFinalScore(m, sport);
+          const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (m.competition_id && (ex.competition || []).find(c => c.id === m.competition_id) || {}).name || '' , homeId: m.home_team_id, awayId: m.away_team_id };
+          const _hkDead = (sport === 'hockey' && typeof TS_HKY_NOPLAY !== 'undefined' && TS_HKY_NOPLAY.has(Number(m.status_id)));   // 하키 미진행(연기·취소 등)은 전적 제외
+          const finished = !_hkDead && ((Number(m.status_id) === 8 && sport === 'football') || (mt && mt < now - 3 * 3600 && hs != null && as != null));
           if (finished) recent.push(row); else if (mt && mt > now - 3 * 3600) upcoming.push(row);
         });
       });
@@ -6746,7 +6787,7 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
   } catch (e) { }
   // 중복 제거 + 정렬
   const uniq = arr => { const seen = {}; return arr.filter(x => { if (seen[x.id]) return false; seen[x.id] = 1; return true; }); };
-  recent = uniq(recent).sort((a, b) => b.mt - a.mt).slice(0, 8).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league }));
+  recent = uniq(recent).sort((a, b) => b.mt - a.mt).slice(0, 8).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league, homeId: x.homeId, awayId: x.awayId }));
   upcoming = uniq(upcoming).sort((a, b) => a.mt - b.mt).slice(0, 6).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, league: x.league }));
   const v = { name, logo, events: recent, next: upcoming };
   _tsTeamGamesCache.set(ck, { t: Date.now(), v });
@@ -6762,7 +6803,7 @@ async function tsResolveTeamIdByName(sport, wantName, baseDate) {
   let want = norm(wantName); if (!want) return null; if (ALIAS[want]) want = ALIAS[want];
   const key = sport + '|' + want + '|' + baseDate;
   const hit = _tsTeamIdByNameCache.get(key); if (hit && Date.now() - hit.t < 6 * 3600e3) return hit.v;
-  const path = '/' + sport + '/match/diary';
+  const path = '/' + _tsSportPath(sport) + '/match/diary';
   const base = Date.parse(baseDate + 'T12:00:00Z');
   const ymdOf = off => new Date(base - off * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
   const offsets = []; for (let o = -14; o <= 7; o++) offsets.push(o);   // NBA/KBL은 자주 경기 → 3주 창이면 전 팀 등장
@@ -6794,7 +6835,7 @@ const BSK_LEAGUE_COMP = { nba: '49vjxm8xt4q6odg', kbl: '9d23xmv1t4mg8ny' };
 async function tsResolveTeamCandidates(sport, wantName, baseDate, compFilter) {
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const want = norm(wantName); if (!want) return [];
-  const path = '/' + sport + '/match/diary';
+  const path = '/' + _tsSportPath(sport) + '/match/diary';
   const base = Date.parse(baseDate + 'T12:00:00Z');
   const ymdOf = off => new Date(base - off * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
   const offsets = []; for (let o = -14; o <= 7; o++) offsets.push(o);
