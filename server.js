@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v670';
+const APP_VERSION = 'v671';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -4568,7 +4568,7 @@ async function rankFootballTS(league, season) {
     promo: (rw.promotion_id && promos[rw.promotion_id]) ? promos[rw.promotion_id] : null,
     form: ''   // ⚠️ 최근5: 현 TheSports 플랜은 팀별 최근경기 엔드포인트 미인증 → 미제공(임의 생성 금지)
   }));
-  return { table, kind: 'football', season: seasonLabel, compName: (comp && comp.name) || '', source: 'thesports', promotions: Object.values(promos), splits: true, formNa: true };
+  return { table, kind: 'football', season: seasonLabel, seasonId, compId, compName: (comp && comp.name) || '', source: 'thesports', promotions: Object.values(promos), splits: true, formNa: true };
 }
 // ========================================================================
 // 🔎 탐색(리그·팀·선수 찾기) — TheSports 전용. 라이브 피드와 캐시·호출 분리.
@@ -7342,6 +7342,8 @@ app.get('/api/basketball/seasonstats', async (req, res) => {
     P = P.filter(r => String(r.scope) === String(ps)); T = T.filter(r => String(r.scope) === String(ts));
     const want = String(req.query.teams || '').split(',').map(x => x.trim()).filter(Boolean);
     if (want.length) P = P.filter(r => want.includes(String(r.team_id)));
+    const onlyP = String(req.query.player || '');   // v671: 선수 프로필용 — 같은 시즌의 그 선수 ID 행만(이름 비슷한 선수로 대체 안 함)
+    if (onlyP) P = P.filter(r => String(r.player_id) === onlyP);
     // 선수 이름: 공식 선수단(고급데이터)에서. 팀 수만큼 6h 캐시 조회.
     const tids = [...new Set(P.map(r => String(r.team_id)))].slice(0, 40);
     const nm = {};
