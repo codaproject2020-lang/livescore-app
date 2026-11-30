@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v668';
+const APP_VERSION = 'v669';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -7306,10 +7306,22 @@ app.get('/api/football/seasonstats', async (req, res) => {
     const players = ((pr && Array.isArray(pr.results)) ? pr.results : []).map(_fbSeasonPlayer).filter(p => p.id && p.name);
     const teams = ((tr && Array.isArray(tr.results)) ? tr.results : []).map(_fbSeasonTeam).filter(t => t.id);
     const team = String(req.query.team || '');
-    // v667: 리그 전체가 0인 항목 = 공급사 미제공 → null(0 채움 금지). 하위 리그는 슈팅·패스 등을 안 줌.
-    const _nullAllZero = (rows, keep) => { if (!rows.length) return; Object.keys(rows[0]).forEach(k => { if (keep.indexOf(k) >= 0) return; if (rows.every(r => typeof r[k] === 'number' && r[k] === 0)) rows.forEach(r => { r[k] = null; }); }); };
-    _nullAllZero(teams, ['matches', 'goals', 'ga', 'yc', 'rc']);
-    _nullAllZero(players, ['matches', 'goals', 'yc', 'rc']);
+    // v669: 실제 0 vs 미제공 구분 — 공급사는 미제공 항목도 0으로 보냄. '리그 전체 0'이 아니라 행(팀·선수)마다 근거로 판정.
+    //   팀: 경기≥1인데 슈팅·패스·태클·인터셉트·파울·점유율이 0 = 경기를 했다면 0일 수 없음 → 미제공(null).
+    //       코너·선방·결정적기회는 경기≥3에서 0이면 미제공. 도움은 득점≥3인데 0이면 미제공. 득점·실점·카드는 0이어도 실제값 유지.
+    //   선수: 출전 90분 이상인데 패스 0 = 세부기록 미제공 → 세부 항목 null. 평점 0 = 미제공. 소속팀 도움이 미제공이면 선수 도움도 null.
+    const _teamNoAst = new Set();
+    teams.forEach(t => {
+      const m = +t.matches || 0; if (!m) return;
+      ['shots', 'sot', 'passes', 'passesAcc', 'tackles', 'interceptions', 'fouls', 'poss'].forEach(k => { if (t[k] === 0) t[k] = null; });
+      if (m >= 3) ['corners', 'saves', 'bigChances'].forEach(k => { if (t[k] === 0) t[k] = null; });
+      if (t.assists === 0 && (+t.goals || 0) >= 3) { t.assists = null; _teamNoAst.add(String(t.id)); }
+    });
+    players.forEach(p => {
+      if (p.rating === 0) p.rating = null;
+      if ((+p.minutes || 0) >= 90 && p.passes === 0) ['shots', 'sot', 'keyPasses', 'bigChances', 'passes', 'passesAcc', 'tackles', 'interceptions', 'saves'].forEach(k => { p[k] = null; });
+      if (_teamNoAst.has(String(p.teamId)) && p.assists === 0) p.assists = null;
+    });
     res.json({ found: players.length > 0 || teams.length > 0, seasonId: sea.id, seasonName: sea.name, players: team ? players.filter(p => String(p.teamId) === team) : players, teams });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });

@@ -901,6 +901,54 @@ html[data-theme="dark"] .st-badge{background:#15233c;border-color:#2c3a54;color:
 .pst .v{display:block;font-size:17px;font-weight:900;color:var(--navy)}
 .pst .l{display:block;font-size:10.5px;color:var(--muted);font-weight:700;margin-top:2px}
 /* 🧭 인사이트 바로가기 그리드 */
+.iz2{padding:6px 12px 26px;display:flex;flex-direction:column;gap:12px}
+.iz-pan{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 12px}
+.iz-pt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:16px;font-weight:900;color:var(--navy);margin:0 2px 11px}
+.iz-pr{font-size:11.5px;font-weight:700;color:var(--muted)}
+.iz-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.iz-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:16px 6px 13px;min-height:92px;cursor:pointer;font-family:inherit}
+.iz-tile:active{transform:scale(.97)}
+.iz-tile.soon{opacity:.7}
+.iz-ti{width:28px;height:28px;color:var(--amber);display:block;margin-bottom:2px}
+.iz-ti svg,.iz-spi svg,.iz-bmi svg{width:100%;height:100%;display:block}
+.iz-tt{font-size:13.5px;font-weight:800;color:var(--navy)}
+.iz-ts{font-size:10.5px;color:var(--muted);font-weight:600;line-height:1.2}
+.iz-tb{width:100%;border-collapse:collapse;font-size:13px}
+.iz-tb th{font-size:11.5px;color:var(--muted);font-weight:800;padding:4px 2px 8px;text-align:center}
+.iz-tb td{padding:5px 2px;text-align:center;border-top:1px solid var(--line)}
+.iz-tb tbody tr:first-child td{border-top:none}
+.iz-tb td.iz-sp{text-align:left;font-weight:800;color:var(--navy);white-space:nowrap}
+.iz-spi{display:inline-block;width:17px;height:17px;vertical-align:-3px;margin-right:5px;color:var(--muted)}
+.iz-n{min-width:34px;height:28px;border-radius:9px;border:none;font-weight:900;font-size:13.5px;cursor:pointer;font-family:inherit}
+.iz-n.iz-live{background:rgba(232,93,4,.14);color:#e85d04}
+.iz-n.iz-scheduled{background:rgba(43,108,240,.13);color:#2b6cf0}
+.iz-n.iz-finished{background:var(--soft);color:var(--navy)}
+.iz-n.iz-dead{background:rgba(214,158,0,.16);color:#b07500}
+.iz-n.z{background:transparent;color:var(--muted);font-weight:700;cursor:default;opacity:.6}
+.iz-tb tfoot td{font-weight:900;color:var(--navy);padding-top:9px;border-top:1px solid var(--line)}
+.iz-tb tfoot td:first-child{text-align:left}
+.iz-note{font-size:11.5px;color:var(--muted);margin:8px 2px 0;line-height:1.45}
+.iz-bm{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;border-top:1px solid var(--line);padding:11px 2px;text-align:left;cursor:pointer;font-family:inherit;color:inherit}
+.iz-bm:first-of-type{border-top:none}
+.iz-bmi{flex:0 0 auto;width:20px;height:20px;color:var(--amber)}
+.iz-bmb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.iz-bmt{font-size:14px;font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iz-sc{font-weight:900;margin:0 3px}
+.iz-vs{font-size:12px;font-weight:800;color:var(--muted);margin:0 3px}
+.iz-bms{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iz-lv{color:#e85d04;font-weight:800}
+.iz-chev{color:var(--muted);font-size:18px}
+.iz-anah{padding-bottom:12px}
+.iz-card{cursor:pointer}
+.iz-ch{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.iz-ch b{flex:1;min-width:0;font-size:14.5px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iz-lg{flex:0 0 auto;font-size:11.5px;color:var(--muted);font-weight:700;max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iz-ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--ink,inherit)}
+.iz-ul b{color:var(--navy)}
+.iz-mut{color:var(--muted)}
+html[data-theme="dark"] .iz-pan{background:#15202f;border-color:#2c3a54}
+html[data-theme="dark"] .iz-tile{background:#1b2639;border-color:#2c3a54}
+@media(min-width:900px){.iz-grid{grid-template-columns:repeat(5,1fr)}}
 .sc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;padding:4px 16px 24px}
 .sc-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 8px 16px;min-height:118px;cursor:pointer;box-shadow:var(--shadow);color:var(--navy);font-family:inherit}
 .sc-card:active{transform:scale(.97)}
@@ -3338,9 +3386,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function avp(k){ return av[k]!==false; }
     if(sport==="baseball"){ var ba=[["overview",t("overview")],trkTab()]; if(avp("box"))ba.push(["box",t("boxTab")]); ba.push(["chat",t("chat")]); return ba; }
     if(sport==="basketball"){ var ka=[["overview",t("overview")],trkTab()]; if(avp("bsklineup"))ka.push(["bsklineup",t("lineup")]); if(avp("box"))ka.push(["box",t("playerRec")]); if(avp("bskteam"))ka.push(["bskteam",t("teamStat")]); if(avp("bskflow"))ka.push(["bskflow",t("flowTab")]); if(avp("bskrec"))ka.push(["bskrec",t("recordTab")]); if(avp("bskrank"))ka.push(["bskrank",t("standings")]); ka.push(["chat",t("chat")]); return ka; }
-    if(sport==="volleyball"){ var va=[["overview",t("overview")],trkTab()]; if(avp("vbstats"))va.push(["vbstats",t("statsTab")]); va.push(["vbh2h",t("h2hTab")]); va.push(["vbrank",t("standings")]); va.push(["chat",t("chat")]); return va; }   // 맞대결·순위 탭은 항상 유지(지연·빈결과로 제거 금지) — 각 로더에서 상태 표시
+    if(sport==="volleyball"){ var va=[["overview",t("overview")],trkTab()]; if(String(g&&g.id||"").indexOf("ts")===0)va.push(["vbstats",t("statsTab")]); va.push(["vbh2h",t("h2hTab")]); va.push(["vbrank",t("standings")]); va.push(["chat",t("chat")]); return va; }   // 맞대결·순위 탭은 항상 유지(지연·빈결과로 제거 금지) — 각 로더에서 상태 표시
     if(sport==="hockey"){ var ha=[["overview",t("overview")],trkTab()]; if(avp("hkyev"))ha.push(["hkyev",t("eventsTab")]); ha.push(["chat",t("chat")]); return ha; }
-    if(sport==="esports"){ var ea=[["overview",t("overview")],trkTab()]; if(g&&g.game==="csgo"&&avp("esmaps"))ea.push(["esmaps",tl({en:"Maps",ko:"맵",ja:"マップ",zh:"地图",es:"Mapas",hi:"मैप",vi:"Bản đồ",th:"แมป",ru:"Карты",de:"Maps",fr:"Cartes",it:"Mappe"})]); ea.push(["chat",t("chat")]); return ea; }
+    if(sport==="esports"){ var ea=[["overview",t("overview")],trkTab()]; if(g&&g.game==="csgo")ea.push(["esmaps",tl({en:"Maps",ko:"맵",ja:"マップ",zh:"地图",es:"Mapas",hi:"मैप",vi:"Bản đồ",th:"แมป",ru:"Карты",de:"Maps",fr:"Cartes",it:"Mappe"})]); ea.push(["chat",t("chat")]); return ea; }
     return [["overview",t("overview")],["chat",t("chat")]];
   }
   // 최종 탭 목록(트래커 상단고정 제외 + 숨겨진 탭 선택 시 개요 복귀 + 하이라이트 삽입)
@@ -3363,6 +3411,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(_dt.tab!==prev) renderDetailBody();   // 보던 탭이 숨겨졌으면 개요로 전환
   }
   // 빈 탭 숨김(전 종목 공통): 로더가 '데이터 없음' 확인 시 호출 → 해당 탭 숨기고, 보던 탭이면 개요로.
+  // v669: 배구·e스포츠 — 한번 보인 탭은 지우지 않는다. 미제공=탭 안 안내, 조회 실패=탭 안 다시 시도.
+  function dtNA(icon,msg){ dtBody('<div class="msg"><div class="big">'+icon+'</div>'+msg+'</div>'); }
+  function dtErr(tk,retry){ if(tk!=null&&!dtFresh(tk))return; dtBody('<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'<div style="margin-top:10px;text-align:center"><button class="refbtn" id="dtRetry">↻ '+tl({en:"Retry",ko:"다시 시도",ja:"再試行",zh:"重试",es:"Reintentar",hi:"फिर कोशिश",vi:"Thử lại",th:"ลองใหม่",ru:"Повторить",de:"Erneut",fr:"Réessayer",it:"Riprova"})+'</button></div></div>'); var b=$("#dtRetry"); if(b)b.onclick=retry; }
+  var NA_STATS={en:"The data provider doesn't supply stats for this match.",ko:"공급사가 이 경기의 기록을 제공하지 않습니다.",ja:"この試合の記録は提供されていません。",zh:"数据商未提供本场数据。",es:"El proveedor no ofrece estadísticas de este partido.",hi:"इस मैच के आँकड़े उपलब्ध नहीं।",vi:"Nhà cung cấp không có thống kê trận này.",th:"ผู้ให้บริการไม่มีสถิติแมตช์นี้",ru:"Поставщик не предоставляет статистику матча.",de:"Keine Statistiken vom Anbieter.",fr:"Le fournisseur ne fournit pas de stats.",it:"Statistiche non fornite."};
   function dtDrop(tabId){ if(!_dt)return; _dt.avail=_dt.avail||{}; if(_dt.avail[tabId]===false)return; _dt.avail[tabId]=false; refreshTabsBar(); }
   function dtMark(tabId,has){ if(!_dt)return; _dt.avail=_dt.avail||{}; var v=!!has; if(_dt.avail[tabId]===(v?undefined:false)&&v)return; if(_dt.avail[tabId]===(v?true:false))return; _dt.avail[tabId]=v?true:false; refreshTabsBar(); }
   // 상세 열 때 종목별로 '빈 탭' 선조회해서 숨김(클릭 전에 숨김). 기존 캐시 공유로 중복요청 최소화.
@@ -3379,11 +3431,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     } else if(sport==="hockey"){
       fetch("/api/hockey/live?id="+encodeURIComponent(g.id)).then(function(r){return r.json()}).then(function(j){ if(!_dt||_dt.g!==g)return; var ev=(j&&j.events)||[]; if(!ev.length&&stateOf(g)!=="scheduled") dtDrop("hkyev"); }).catch(function(){});
     } else if(sport==="esports"&&g.game==="csgo"){
-      fetch("/api/esports/live?game="+encodeURIComponent(g.game)+"&id="+encodeURIComponent(g.id)).then(function(r){return r.json()}).then(function(j){ if(!_dt||_dt.g!==g)return; var mp=(j&&j.maps)||[]; if(!mp.length) dtDrop("esmaps"); }).catch(function(){});
+      /* v669: 맵 탭 선조회 드롭 제거 — 응답이 비어도 탭 유지, 탭 안에서 안내 */
     } else if(sport==="volleyball"){
       // 통계: ts 경기 + 라이브 scope 있을 때만
-      if(String(g.id).indexOf("ts")!==0){ dtDrop("vbstats"); }
-      else fetch("/api/volleyball/live?id="+encodeURIComponent(g.id)).then(function(r){return r.json()}).then(function(j){ if(!_dt||_dt.g!==g)return; if(!j||!j.found||!j.scopes||!j.scopes.length) dtDrop("vbstats"); }).catch(function(){});
+      /* v669: 통계 탭 선조회 드롭 제거 — TS 경기면 탭을 처음부터 두고, 비면 탭 안에서 안내 */
       // 맞대결·순위 탭은 '항상' 노출 — 늦게 도착한 데이터가 탭을 지워 버튼이 사라지던 문제 방지.
       //  데이터가 비면 탭을 없애지 않고 각 로더(loadVolleyH2H/loadVolleyRank)에서 '미제공' 안내를 표시.
     }
@@ -3559,12 +3610,12 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch("/api/esports/live?game="+encodeURIComponent(g.game||"")+"&id="+encodeURIComponent(g.id)).then(function(r){return r.json();}).then(function(j){
       if(!dtFresh(tk))return;
       var maps=(j&&j.maps)||[];
-      if(!maps.length){ dtDrop("esmaps"); return; }
+      if(!maps.length){ dtNA("🗺️",tl({en:"Map details aren't provided for this match yet.",ko:"이 경기의 맵 정보가 아직 제공되지 않습니다.",ja:"マップ情報は未提供です。",zh:"暂无地图信息。",es:"Sin datos de mapas aún.",hi:"मैप जानकारी उपलब्ध नहीं।",vi:"Chưa có thông tin bản đồ.",th:"ยังไม่มีข้อมูลแมป",ru:"Данных по картам пока нет.",de:"Noch keine Map-Daten.",fr:"Pas encore d'infos de cartes.",it:"Nessun dato mappe."})); return; }
       function roster(players,teamNm){ if(!players||!players.length)return ''; var chips=players.map(function(p){return '<span class="subchip">'+esc(p.name||"")+'</span>';}).join(""); return '<div style="font-weight:800;margin:8px 0 4px">'+esc(teamNm)+'</div><div class="subs">'+chips+'</div>'; }
       var mapLbl=tl({en:"Map",ko:"맵",ja:"マップ",zh:"地图",es:"Mapa",hi:"मैप",vi:"Bản đồ",th:"แมป",ru:"Карта",de:"Map",fr:"Carte",it:"Mappa"});
       var h=maps.map(function(mp,i){ return '<div class="dt-sec-t">'+mapLbl+' '+(mp.box_num||i+1)+' · '+(mp.homeScore!=null?mp.homeScore:"-")+' : '+(mp.awayScore!=null?mp.awayScore:"-")+'</div>'+roster(mp.homePlayers,g.home)+roster(mp.awayPlayers,g.away); }).join("");
       dtBody('<div style="padding:2px">'+h+'</div>');
-    }).catch(function(){ if(dtFresh(tk))dtBody('<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'); });
+    }).catch(function(){ dtErr(tk,function(){ loadEsportsMaps(g); }); });
   }
   function renderDetailBody(){
     _dtTok++;   // 새 탭/경기 렌더마다 토큰 증가 → 이전 요청 응답 무시
@@ -5677,13 +5728,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 통계: 전체/세트 전환 + 서브·리시브·총득점 비교막대(실데이터·교차검증된 statId 매핑)
   var _vbStatSel=0;
   function loadVolleyStats(g){
-    if(g.id.indexOf("ts")!==0){ dtDrop("vbstats"); return; }
+    if(g.id.indexOf("ts")!==0){ dtNA("📊",tl(NA_STATS)); return; }
     dtLoading(); var tk=_dtTok;
     fetch("/api/volleyball/live?id="+encodeURIComponent(g.id)).then(function(r){return r.json();}).then(function(j){
       if(!dtFresh(tk))return;
-      if(!j||!j.found||!j.scopes||!j.scopes.length){ dtDrop("vbstats"); return; }
+      if(!j||!j.found||!j.scopes||!j.scopes.length){ dtNA("📊",tl(NA_STATS)); return; }
       _dt._vbScopes=j.scopes; renderVolleyStats(g);
-    }).catch(function(){ dtBody('<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'); });
+    }).catch(function(){ dtErr(tk,function(){ loadVolleyStats(g); }); });
   }
   function renderVolleyStats(g){
     var scopes=_dt._vbScopes||[]; var nSets=scopes.filter(function(s){return s.scope>0;}).length;
@@ -5777,7 +5828,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function loadVolleyRank(g){
     // 순위 메뉴와 동일한 대회·시즌 사용: 성별 표시명(V리그 남/여자부)으로 해석, 현재 시즌 고정(과거 시즌 자동 노출 방지).
     var lg=g.league||g.leagueOrig||g.vbLeagueId||g.leagueId||"";
-    if(!lg){ dtDrop("vbrank"); return; }
+    if(!lg){ dtNA("🏆",tl({en:"Standings for the current season are not provided.",ko:"현재 시즌 순위 데이터는 제공되지 않습니다.",ja:"今季の順位は未提供です。",zh:"暂不提供本赛季排名。",es:"Clasificación no disponible.",hi:"स्टैंडिंग उपलब्ध नहीं।",vi:"Chưa có BXH mùa này.",th:"ยังไม่มีอันดับฤดูกาลนี้",ru:"Таблица недоступна.",de:"Keine Tabelle.",fr:"Classement indisponible.",it:"Classifica non disponibile."})); return; }
     dtLoading(); var tk=_dtTok;
     fetch("/api/rank?sport=volleyball&league="+encodeURIComponent(lg)+"&season="+encodeURIComponent(vbCurSeason())).then(function(r){return r.json();}).then(function(j){
       if(!dtFresh(tk))return;
@@ -5789,7 +5840,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       h+='<p style="color:#8a93a3;font-size:11px;margin-top:8px">'+tl({en:"Standings via API-Sports.",ko:"순위: API-Sports 제공.",ja:"順位: API-Sports。",zh:"排名来自 API-Sports。",es:"Clasificación de API-Sports.",hi:"स्टैंडिंग: API-Sports।",vi:"BXH từ API-Sports.",th:"อันดับจาก API-Sports",ru:"Таблица: API-Sports.",de:"Tabelle via API-Sports.",fr:"Classement via API-Sports.",it:"Classifica via API-Sports."})+'</p>';
       dtBody(h);
       var db=$("#dtBody"); if(db)db.querySelectorAll("tr.rkrow[data-teamid]").forEach(function(tr){ tr.style.cursor="pointer"; tr.onclick=function(){ var tid=tr.dataset.teamid; var tn=tr.dataset.team; if(tid)openVolleyTeam(tid,tn,(g.league||g.leagueOrig||g.vbLeagueId||g.leagueId),(j.season||vbCurSeason())); else if(tn)openTeam(tn,"volleyball"); }; });
-    }).catch(function(){ dtBody('<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'); });
+    }).catch(function(){ dtErr(tk,function(){ loadVolleyRank(g); }); });
   }
   // 순위표 팀 클릭 공통 라우터: 배구는 전용 팀상세(최근경기 행→경기 상세)로, 그 외는 일반 팀상세.
   //  (일반 openTeam의 배구 최근경기는 상대 팀으로 폴백하던 문제 → 순위 경로에서도 경기 상세로 연결)
@@ -7642,28 +7693,122 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return out;
   }
   var _izToken=0;
-  // 🧭 인사이트 = '바로가기' 대시보드(주요 메뉴 버튼 그리드). 디자인은 앱 테마에 맞춤(다크 대응).
+  // 🧭 v669 인사이트 — 바로가기 + 오늘 현황판 + 오늘의 빅매치 + 주요 경기 분석(공급사 기록 기반, 예측 아님)
+  var IZ_IC={
+    live:'<circle cx="12" cy="12" r="2.2"/><path d="M8.2 8.2a5.4 5.4 0 000 7.6M15.8 8.2a5.4 5.4 0 010 7.6M5.4 5.4a9.3 9.3 0 000 13.2M18.6 5.4a9.3 9.3 0 010 13.2"/>',
+    today:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+    fav:'<path d="M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.4 9.3l6-.7z"/>',
+    rank:'<path d="M7 4h10v4a5 5 0 01-10 0V4zM5 5H3v1a3 3 0 003 3M19 5h2v1a3 3 0 01-3 3M9 17h6M8 20h8M12 13v4"/>',
+    news:'<rect x="3" y="5" width="15" height="14" rx="1.5"/><path d="M18 8h2a1 1 0 011 1v8a2 2 0 01-2 2M6 9h8M6 12h8M6 15h5"/>',
+    menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+    football:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.6 2.6-1.4 4.2H9.8l-1.4-4.2z"/><path d="M12 3v4.5M20.6 9.4l-5 .7M17.4 19.3l-3.2-5M6.6 19.3l3.2-5M3.4 9.4l5 .7"/>',
+    baseball:'<circle cx="12" cy="12" r="9"/><path d="M6.5 5.3c2 2.2 2 11.2 0 13.4M17.5 5.3c-2 2.2-2 11.2 0 13.4"/>',
+    basketball:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3.5 3 3.5 9.8 0 12.8M18.4 5.6c-3.5 3-3.5 9.8 0 12.8"/>',
+    volleyball:'<circle cx="12" cy="12" r="9"/><path d="M12 3c-1.5 4 0 8 0 9s-4.5 4.5-8.4 3.3M12 12c4 .5 7.5-1.5 8.6-4.6M12 12c2 3.5 2 6.5.5 9"/>',
+    hockey:'<path d="M14 3l-4.5 14.5a2 2 0 01-1.9 1.5H4v-2.5h3.2L11.5 3z"/><ellipse cx="17" cy="19" rx="3" ry="1.4"/>',
+    esports:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01"/>',
+    ai:'<path d="M5 20V10M12 20V4M19 20v-7M3 20h18"/>'
+  };
+  function izSvg(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(IZ_IC[k]||IZ_IC.ai)+'</svg>'; }
+  var IZ_ORDER=["football","baseball","basketball","volleyball","hockey","esports"];
+  var _izTm=null, _izBusy=false;
+  function izLoad(force,cb){
+    var dk=todayStr(), k="all|"+dk, c=S.data[k];
+    if(c&&c.games&&!force){ cb(c.games); return; }
+    if(_izBusy)return; _izBusy=true;
+    Promise.all(ALL_SPORTS.map(function(sp){ return fetchGames(sp,dk).then(function(res){ if(!res||res.error)return null; var gs=res.games||[]; gs.forEach(function(g){ g.sport=sp; }); return gs; }).catch(function(){ return null; }); })).then(function(lists){
+      _izBusy=false;
+      if(lists.every(function(x){return x===null;})){ cb(c&&c.games?c.games:null); return; }
+      if(c&&c.games&&lists.some(function(x){return x===null;})){ cb(c.games); return; }   // 일부 실패 시 기존 유지(빈 목록으로 덮지 않음)
+      var all=[].concat.apply([],lists.map(function(x){return x||[];})); try{ regGamesKo(all); }catch(e){}
+      S.data[k]={ games:all, count:all.length, _demo:false }; cb(all);
+    }).catch(function(){ _izBusy=false; cb(c&&c.games?c.games:null); });
+  }
+  function izWithSport(sp,fn){ var sv=S.sport; S.sport=sp; try{ return fn(); } finally{ S.sport=sv; } }
+  function izOpenGame(g){ izWithSport(g.sport,function(){ openDetail(g); }); }
+  function izOpenList(sp,st){ openAllSports(); if(!_ags)return; _ags.sport=sp||"all"; _ags.status=st||"all"; _ags.view="time"; agsRenderCtrl(); try{ agsRenderBody(); }catch(e){} }
+  function izSt(g){ return isDeadGame(g)?"dead":stateOf(g); }
+  function izUnit(sp,n){ var ko=(LANG==="ko"); if(sp==="volleyball")return ko?"세트":(n===1?" set":" sets"); if(sp==="esports")return ko?"맵":(n===1?" map":" maps"); if(sp==="football"||sp==="hockey")return ko?"골":(n===1?" goal":" goals"); return ko?"점":(n===1?" pt":" pts"); }
+  function izTeam(g,side){ return tnTeam(side==="h"?g.home:g.away,g.sport); }
+  function izStatus(g){ return izWithSport(g.sport,function(){ try{ return statusText(g); }catch(e){ return ""; } }); }
+  function izPeriodLbl(g,i){ return izWithSport(g.sport,function(){ try{ return periodColLabel(g.sport,i,g.isHalves); }catch(e){ return String(i+1); } }); }
+  // 공급사 기록만으로 만든 요약 문장(예측·평가 금지)
+  function izBullets(g){
+    var L=function(m){return tl(m);}; var out=[]; var st=stateOf(g); var hs=+g.hs, as=+g.as, sp=g.sport;
+    if(g.hs!=null&&g.as!=null){
+      var d=Math.abs(hs-as), lead=hs>as?izTeam(g,"h"):izTeam(g,"a"), stx=izStatus(g);
+      if(d===0) out.push('<b>'+L({en:"Level",ko:"동점",ja:"同点",zh:"平局",es:"Empate",hi:"बराबरी",vi:"Hòa",th:"เสมอ",ru:"Ничья",de:"Unentschieden",fr:"Égalité",it:"Pareggio"})+' '+hs+'–'+as+'</b>'+(stx?' ('+esc(stx)+')':''));
+      else if(st==="finished") out.push('<b>'+esc(lead)+'</b> '+(LANG==="ko"?(d+izUnit(sp,d)+' 차 승리'):('won by '+d+izUnit(sp,d)))+(stx?' ('+esc(stx)+')':''));
+      else out.push('<b>'+esc(lead)+'</b> '+(LANG==="ko"?(d+izUnit(sp,d)+' 차 리드'):('leads by '+d+izUnit(sp,d)))+(stx?' ('+esc(stx)+')':''));
+    }
+    var ss=(g.setScores||[]).filter(function(p){ return p&&p.home!=null&&p.away!=null; });
+    if(ss.length&&sp!=="football"&&sp!=="esports"){
+      var bi=-1,bd=0; ss.forEach(function(p,i){ var x=(+p.home)-(+p.away); if(Math.abs(x)>Math.abs(bd)){bd=x;bi=i;} });
+      if(bi>=0&&bd!==0){ var u=(sp==="volleyball"?(LANG==="ko"?"점":" pts"):izUnit(sp,Math.abs(bd))); out.push(L({en:"Key period",ko:"승부처",ja:"勝負所",zh:"关键阶段",es:"Periodo clave",hi:"निर्णायक दौर",vi:"Thời điểm then chốt",th:"ช่วงชี้ขาด",ru:"Ключевой отрезок",de:"Entscheidende Phase",fr:"Période clé",it:"Periodo chiave"})+': <b>'+esc(izPeriodLbl(g,bi))+'</b> ('+esc(bd>0?izTeam(g,"h"):izTeam(g,"a"))+' +'+Math.abs(bd)+u+')'); }
+      if(sp!=="volleyball"&&ss.length>=2){ var cum=0,prev=0,ch=0; ss.forEach(function(p){ cum+=(+p.home)-(+p.away); var sg=cum>0?1:(cum<0?-1:0); if(sg!==0){ if(prev!==0&&sg!==prev)ch++; prev=sg; } });
+        if(ch>0) out.push(LANG==="ko"?('기간 종료 기준 리드가 <b>'+ch+'번</b> 바뀐 접전'):('Lead changed <b>'+ch+'</b> time'+(ch>1?'s':'')+' at period ends')); }
+    } else {
+      out.push('<span class="iz-mut">'+L({en:"Detailed stats aren't provided for this match — result only.",ko:"이 경기는 세부 기록이 제공되지 않아 결과만 표시합니다.",ja:"詳細記録が未提供のため結果のみ表示します。",zh:"本场未提供详细数据，仅显示结果。",es:"Sin estadísticas detalladas; solo resultado.",hi:"विस्तृत आँकड़े नहीं — केवल परिणाम।",vi:"Không có thống kê chi tiết — chỉ kết quả.",th:"ไม่มีสถิติละเอียด แสดงเฉพาะผล",ru:"Подробной статистики нет — только счёт.",de:"Keine Detailstatistik – nur Ergebnis.",fr:"Pas de stats détaillées — résultat seul.",it:"Nessuna statistica dettagliata — solo risultato."})+'</span>');
+    }
+    return out;
+  }
   function renderInsight(){
     var v=$("#view"); v.innerHTML="";
-    var head=el("div","iz-head"); head.innerHTML='<h2>'+tl({en:"Shortcuts",ko:"바로가기",ja:"ショートカット",zh:"快捷方式",es:"Accesos",hi:"शॉर्टकट",vi:"Lối tắt",th:"ทางลัด",ru:"Быстрый доступ",de:"Shortcuts",fr:"Raccourcis",it:"Scorciatoie"})+'</h2>';
-    v.appendChild(head);
-    var grid=el("div","sc-grid");
-    function sc(ic,title,sub,fn,soon){ var c=el("button","sc-card"+(soon?" soon":"")); c.innerHTML='<span class="sc-ic">'+ic+'</span><span class="sc-t">'+esc(title)+'</span><span class="sc-s">'+esc(sub)+'</span>'; c.onclick=function(){ if(soon){ toastMsg(tl({en:"Coming soon.",ko:"연결 준비 중입니다.",ja:"準備中です。",zh:"即将上线。",es:"Próximamente.",hi:"जल्द आ रहा है।",vi:"Sắp có.",th:"เร็ว ๆ นี้",ru:"Скоро.",de:"Demnächst.",fr:"Bientôt.",it:"Prossimamente."})); return; } luArm&&luArm(); fn&&fn(); }; return c; }
-    // 1행: 라이브 · 오늘 경기 · 관심 경기
-    grid.appendChild(sc('📡',tl({en:"Live",ko:"라이브",ja:"ライブ",zh:"直播",es:"En vivo",hi:"लाइव",vi:"Trực tiếp",th:"สด",ru:"Лайв",de:"Live",fr:"Direct",it:"Live"}),tl({en:"Matches in play",ko:"진행 중 경기",ja:"進行中の試合",zh:"进行中比赛",es:"Partidos en juego",hi:"चल रहे मैच",vi:"Trận đang đá",th:"แมตช์สด",ru:"Идут матчи",de:"Laufende Spiele",fr:"Matchs en cours",it:"Partite in corso"}),function(){ var chg=(S.date!==todayStr()); if(chg)S.date=todayStr(); S.base="live"; S.screen="live"; if(chg)load(); else render(); window.scrollTo(0,0); }));
-    grid.appendChild(sc('📅',tl({en:"Today",ko:"오늘 경기",ja:"今日の試合",zh:"今日比赛",es:"Hoy",hi:"आज के मैच",vi:"Hôm nay",th:"วันนี้",ru:"Сегодня",de:"Heute",fr:"Aujourd'hui",it:"Oggi"}),tl({en:"All schedule & results",ko:"전체 일정·결과",ja:"全日程・結果",zh:"全部赛程·结果",es:"Calendario y resultados",hi:"कार्यक्रम व परिणाम",vi:"Lịch & kết quả",th:"ตารางและผล",ru:"Расписание и результаты",de:"Spielplan & Ergebnisse",fr:"Calendrier & résultats",it:"Calendario e risultati"}),function(){ openInfoRoom(); }));
-    grid.appendChild(sc('⭐',tl({en:"Favorites",ko:"관심 경기",ja:"お気に入り",zh:"关注",es:"Favoritos",hi:"पसंदीदा",vi:"Yêu thích",th:"รายการโปรด",ru:"Избранное",de:"Favoriten",fr:"Favoris",it:"Preferiti"}),tl({en:"Saved matches",ko:"즐겨찾기",ja:"保存した試合",zh:"收藏",es:"Guardados",hi:"सहेजे गए",vi:"Đã lưu",th:"ที่บันทึก",ru:"Сохранённые",de:"Gespeichert",fr:"Enregistrés",it:"Salvati"}),function(){ openFavTeams("games"); }));
-    // 2행: 리그·순위 · 스포츠 뉴스 · 전체 메뉴
-    grid.appendChild(sc('🏆',tl({en:"Standings",ko:"리그·순위",ja:"順位表",zh:"联赛·排名",es:"Clasificación",hi:"लीग·स्टैंडिंग",vi:"BXH",th:"อันดับลีก",ru:"Таблицы",de:"Tabellen",fr:"Classements",it:"Classifiche"}),tl({en:"Leagues & tables",ko:"리그·순위",ja:"リーグ・順位",zh:"联赛·排名",es:"Ligas y tablas",hi:"लीग व टेबल",vi:"Giải & bảng",th:"ลีกและตาราง",ru:"Лиги и таблицы",de:"Ligen & Tabellen",fr:"Ligues & tableaux",it:"Leghe e tabelle"}),function(){ openStandings(S.sport,""); }));
-    grid.appendChild(sc('📰',tl({en:"News",ko:"스포츠 뉴스",ja:"スポーツニュース",zh:"体育新闻",es:"Noticias",hi:"खेल समाचार",vi:"Tin thể thao",th:"ข่าวกีฬา",ru:"Новости",de:"Sport-News",fr:"Actus sport",it:"Notizie"}),tl({en:"Top stories",ko:"주요 소식",ja:"主要ニュース",zh:"重要新闻",es:"Destacadas",hi:"मुख्य खबरें",vi:"Tin nổi bật",th:"ข่าวเด่น",ru:"Главное",de:"Top-News",fr:"À la une",it:"In evidenza"}),function(){ openNews(); }));
-    grid.appendChild(sc('☰',tl({en:"All menu",ko:"전체 메뉴",ja:"全メニュー",zh:"全部菜单",es:"Menú",hi:"पूरा मेनू",vi:"Menu",th:"เมนูทั้งหมด",ru:"Меню",de:"Menü",fr:"Menu",it:"Menu"}),tl({en:"Settings & info",ko:"설정·정보",ja:"設定・情報",zh:"设置·信息",es:"Ajustes e info",hi:"सेटिंग्स",vi:"Cài đặt",th:"ตั้งค่า·ข้อมูล",ru:"Настройки",de:"Einstellungen",fr:"Réglages & info",it:"Impostazioni"}),function(){ S.screen="menu"; render(); }));
-    // 3~4행: 종목 바로가기
-    RK_SPORTS.concat([["esports","🎮"]]).forEach(function(s){ var spk=s[0];
-      grid.appendChild(sc((SPORT_ICON[spk]||s[1]),t(spk),tl({en:"Today's "+spk,ko:"오늘 "+t(spk)+" 경기",ja:"今日の試合",zh:"今日比赛",es:"Hoy",hi:"आज",vi:"Hôm nay",th:"วันนี้",ru:"Сегодня",de:"Heute",fr:"Aujourd'hui",it:"Oggi"}),function(){ if(S.sport!==spk){S.sport=spk;S.country="";S.leagueF="";} S.base="home"; S.screen="home"; load&&load(); render(); window.scrollTo(0,0); }));
-    });
-    // AI 분석·픽 (경기 분석 화면으로 이동)
-    grid.appendChild(sc('📊',tl({en:"AI analysis",ko:"AI 분석·픽",ja:"AI分析",zh:"AI分析",es:"Análisis IA",hi:"AI विश्लेषण",vi:"Phân tích AI",th:"วิเคราะห์ AI",ru:"AI-анализ",de:"KI-Analyse",fr:"Analyse IA",it:"Analisi IA"}),tl({en:"Match analysis",ko:"경기 분석",ja:"試合分析",zh:"比赛分析",es:"Análisis",hi:"मैच विश्लेषण",vi:"Phân tích trận",th:"วิเคราะห์แมตช์",ru:"Анализ матча",de:"Spielanalyse",fr:"Analyse du match",it:"Analisi partita"}),function(){ renderInsightLegacy(); window.scrollTo(0,0); }));
-    v.appendChild(grid);
+    var L=function(m){return tl(m);};
+    var wrap=el("div","iz2");
+    // ① 바로가기
+    var sc=el("section","iz-pan");
+    sc.innerHTML='<div class="iz-pt">'+L({en:"Shortcuts",ko:"바로가기",ja:"ショートカット",zh:"快捷方式",es:"Accesos",hi:"शॉर्टकट",vi:"Lối tắt",th:"ทางลัด",ru:"Быстрый доступ",de:"Shortcuts",fr:"Raccourcis",it:"Scorciatoie"})+'</div><div class="iz-grid" id="izGrid"></div>';
+    wrap.appendChild(sc);
+    // ② 오늘 현황판 ③ 오늘의 빅매치 ④ 주요 경기 분석
+    var dash=el("section","iz-pan"); dash.id="izDash"; dash.innerHTML='<div class="iz-pt">'+L({en:"Today's board",ko:"오늘 현황판",ja:"今日の状況",zh:"今日概况",es:"Panel de hoy",hi:"आज का बोर्ड",vi:"Bảng hôm nay",th:"สรุปวันนี้",ru:"Сводка дня",de:"Heute im Überblick",fr:"Tableau du jour",it:"Quadro di oggi"})+'</div><div class="msg" style="padding:16px"><div class="big">⏳</div></div>';
+    var big=el("section","iz-pan"); big.id="izBig";
+    var ana=el("div",""); ana.id="izAna";
+    wrap.appendChild(dash); wrap.appendChild(big); wrap.appendChild(ana);
+    v.appendChild(wrap);
+    function tile(ic,title,sub,fn,soon){ var c=el("button","iz-tile"+(soon?" soon":"")); c.innerHTML='<span class="iz-ti">'+izSvg(ic)+'</span><span class="iz-tt">'+esc(title)+'</span><span class="iz-ts">'+esc(sub)+'</span>'; c.onclick=function(){ if(soon){ toastMsg(L({en:"Coming soon.",ko:"연결 준비 중입니다.",ja:"準備中です。",zh:"即将上线。",es:"Próximamente.",hi:"जल्द आ रहा है।",vi:"Sắp có.",th:"เร็ว ๆ นี้",ru:"Скоро.",de:"Demnächst.",fr:"Bientôt.",it:"Prossimamente."})); return; } try{luArm();}catch(e){} fn&&fn(); }; return c; }
+    var grid=$("#izGrid");
+    grid.appendChild(tile("live",L({en:"Live",ko:"라이브",ja:"ライブ",zh:"直播",es:"En vivo",hi:"लाइव",vi:"Trực tiếp",th:"สด",ru:"Лайв",de:"Live",fr:"Direct",it:"Live"}),L({en:"Matches in play",ko:"진행 중 경기",ja:"進行中の試合",zh:"进行中比赛",es:"En juego",hi:"चल रहे मैच",vi:"Đang đá",th:"กำลังแข่ง",ru:"Идут сейчас",de:"Laufend",fr:"En cours",it:"In corso"}),function(){ var chg=(S.date!==todayStr()); if(chg)S.date=todayStr(); S.base="live"; S.screen="live"; if(chg)load(); else render(); window.scrollTo(0,0); }));
+    grid.appendChild(tile("today",L({en:"Today",ko:"오늘 경기",ja:"今日の試合",zh:"今日比赛",es:"Hoy",hi:"आज के मैच",vi:"Hôm nay",th:"วันนี้",ru:"Сегодня",de:"Heute",fr:"Aujourd'hui",it:"Oggi"}),L({en:"Schedule & results",ko:"전체 일정·결과",ja:"日程・結果",zh:"赛程·结果",es:"Calendario y resultados",hi:"कार्यक्रम व परिणाम",vi:"Lịch & kết quả",th:"ตารางและผล",ru:"Расписание",de:"Spielplan",fr:"Calendrier",it:"Calendario"}),function(){ openInfoRoom(); }));
+    grid.appendChild(tile("fav",L({en:"Favorites",ko:"관심 경기",ja:"お気に入り",zh:"关注",es:"Favoritos",hi:"पसंदीदा",vi:"Yêu thích",th:"รายการโปรด",ru:"Избранное",de:"Favoriten",fr:"Favoris",it:"Preferiti"}),L({en:"Saved",ko:"즐겨찾기",ja:"保存済み",zh:"收藏",es:"Guardados",hi:"सहेजे",vi:"Đã lưu",th:"ที่บันทึก",ru:"Сохранённые",de:"Gespeichert",fr:"Enregistrés",it:"Salvati"}),function(){ openFavTeams("games"); }));
+    grid.appendChild(tile("rank",L({en:"Standings",ko:"리그·순위",ja:"順位表",zh:"排名",es:"Clasificación",hi:"स्टैंडिंग",vi:"BXH",th:"อันดับ",ru:"Таблицы",de:"Tabellen",fr:"Classements",it:"Classifiche"}),L({en:"League tables",ko:"리그 순위",ja:"リーグ順位",zh:"联赛排名",es:"Tablas",hi:"लीग टेबल",vi:"Bảng xếp hạng",th:"ตารางลีก",ru:"Лиги",de:"Ligen",fr:"Tableaux",it:"Tabelle"}),function(){ openStandings(S.sport,""); }));
+    grid.appendChild(tile("news",L({en:"News",ko:"스포츠 뉴스",ja:"ニュース",zh:"体育新闻",es:"Noticias",hi:"समाचार",vi:"Tin tức",th:"ข่าว",ru:"Новости",de:"News",fr:"Actus",it:"Notizie"}),L({en:"Top stories",ko:"주요 소식",ja:"主要ニュース",zh:"重要新闻",es:"Destacadas",hi:"मुख्य खबरें",vi:"Nổi bật",th:"ข่าวเด่น",ru:"Главное",de:"Top-News",fr:"À la une",it:"In evidenza"}),function(){ openNews(); }));
+    grid.appendChild(tile("menu",L({en:"All menu",ko:"전체 메뉴",ja:"全メニュー",zh:"全部菜单",es:"Menú",hi:"मेनू",vi:"Menu",th:"เมนู",ru:"Меню",de:"Menü",fr:"Menu",it:"Menu"}),L({en:"Settings & info",ko:"설정·정보",ja:"設定・情報",zh:"设置·信息",es:"Ajustes",hi:"सेटिंग्स",vi:"Cài đặt",th:"ตั้งค่า",ru:"Настройки",de:"Einstellungen",fr:"Réglages",it:"Impostazioni"}),function(){ S.screen="menu"; render(); }));
+    IZ_ORDER.forEach(function(spk){ grid.appendChild(tile(spk,t(spk),(LANG==="ko"?("오늘 "+t(spk)+" 경기"):L({en:"Today's matches",ja:"今日の試合",zh:"今日比赛",es:"Partidos de hoy",hi:"आज के मैच",vi:"Trận hôm nay",th:"แมตช์วันนี้",ru:"Матчи дня",de:"Heutige Spiele",fr:"Matchs du jour",it:"Partite di oggi"})),function(){ if(S.sport!==spk){S.sport=spk;S.country="";S.leagueF="";} S.base="home"; S.screen="home"; load&&load(); render(); window.scrollTo(0,0); })); });
+    grid.appendChild(tile("ai",L({en:"AI analysis",ko:"AI 분석·픽",ja:"AI分析",zh:"AI分析",es:"Análisis IA",hi:"AI विश्लेषण",vi:"Phân tích AI",th:"วิเคราะห์ AI",ru:"AI-анализ",de:"KI-Analyse",fr:"Analyse IA",it:"Analisi IA"}),L({en:"Coming soon",ko:"연결 준비 중",ja:"準備中",zh:"即将上线",es:"Próximamente",hi:"जल्द",vi:"Sắp có",th:"เร็ว ๆ นี้",ru:"Скоро",de:"Demnächst",fr:"Bientôt",it:"Presto"}),null,true));
+    function paint(games){
+      if(S.screen!=="insight")return;
+      var D=$("#izDash"), B=$("#izBig"), A=$("#izAna"); if(!D)return;
+      if(!games){ D.innerHTML='<div class="iz-pt">'+L({en:"Today's board",ko:"오늘 현황판",ja:"今日の状況",zh:"今日概况",es:"Panel de hoy",hi:"आज का बोर्ड",vi:"Bảng hôm nay",th:"สรุปวันนี้",ru:"Сводка дня",de:"Heute im Überblick",fr:"Tableau du jour",it:"Quadro di oggi"})+'</div><div class="msg">⚠️ '+t("loadFailRetry")+'</div>'; return; }
+      var now=new Date(); var hm=hhmm(now.toISOString());
+      // ② 현황판
+      var cols=[["live",L({en:"Live",ko:"진행 중",ja:"進行中",zh:"进行中",es:"En vivo",hi:"लाइव",vi:"Đang đá",th:"สด",ru:"Идёт",de:"Live",fr:"En cours",it:"In corso"})],["scheduled",L({en:"Upcoming",ko:"예정",ja:"予定",zh:"未开始",es:"Próximos",hi:"आगामी",vi:"Sắp tới",th:"จะเริ่ม",ru:"Скоро",de:"Geplant",fr:"À venir",it:"In arrivo"})],["finished",L({en:"Final",ko:"종료",ja:"終了",zh:"完场",es:"Final",hi:"समाप्त",vi:"Kết thúc",th:"จบ",ru:"Завершён",de:"Ende",fr:"Terminé",it:"Finale"})],["dead",L({en:"Postp./Canc.",ko:"연기·취소",ja:"延期・中止",zh:"推迟·取消",es:"Aplaz./Canc.",hi:"स्थगित/रद्द",vi:"Hoãn/Hủy",th:"เลื่อน/ยกเลิก",ru:"Перенос/отмена",de:"Verschoben/Abgesagt",fr:"Reporté/Annulé",it:"Rinv./Ann."})]];
+      var tot={live:0,scheduled:0,finished:0,dead:0};
+      var rows=IZ_ORDER.map(function(sp){ var c={live:0,scheduled:0,finished:0,dead:0}; games.forEach(function(g){ if(g.sport!==sp)return; c[izSt(g)]=(c[izSt(g)]||0)+1; }); Object.keys(c).forEach(function(k){ tot[k]+=c[k]; });
+        return '<tr><td class="iz-sp"><span class="iz-spi">'+izSvg(sp)+'</span>'+esc(t(sp))+'</td>'+cols.map(function(cl){ var n=c[cl[0]]||0; return '<td><button class="iz-n iz-'+cl[0]+(n?"":" z")+'" data-sp="'+sp+'" data-st="'+cl[0]+'"'+(n?"":" disabled")+'>'+n+'</button></td>'; }).join("")+'</tr>'; }).join("");
+      D.innerHTML='<div class="iz-pt">'+L({en:"Today's board",ko:"오늘 현황판",ja:"今日の状況",zh:"今日概况",es:"Panel de hoy",hi:"आज का बोर्ड",vi:"Bảng hôm nay",th:"สรุปวันนี้",ru:"Сводка дня",de:"Heute im Überblick",fr:"Tableau du jour",it:"Quadro di oggi"})+'<span class="iz-pr">'+((LANG==="ko"||LANG==="ja"||LANG==="zh")?(esc(hm)+' '+L({ko:"기준",ja:"時点",zh:"更新",en:""})):(L({en:"as of",es:"a las",hi:"समय",vi:"lúc",th:"ณ",ru:"на",de:"Stand",fr:"à",it:"alle"})+' '+esc(hm)))+'</span></div>'+
+        '<table class="iz-tb"><thead><tr><th></th>'+cols.map(function(c){return '<th>'+esc(c[1])+'</th>';}).join("")+'</tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td>'+L({en:"Total",ko:"합계",ja:"合計",zh:"合计",es:"Total",hi:"कुल",vi:"Tổng",th:"รวม",ru:"Итого",de:"Gesamt",fr:"Total",it:"Totale"})+'</td>'+cols.map(function(c){return '<td>'+tot[c[0]]+'</td>';}).join("")+'</tr></tfoot></table>'+
+        '<div class="iz-note">'+L({en:"Tap a number to open that list.",ko:"숫자를 누르면 해당 목록으로 이동합니다.",ja:"数字をタップすると一覧へ移動します。",zh:"点击数字进入对应列表。",es:"Toca un número para abrir la lista.",hi:"सूची खोलने के लिए संख्या दबाएँ।",vi:"Chạm số để mở danh sách.",th:"แตะตัวเลขเพื่อเปิดรายการ",ru:"Нажмите число, чтобы открыть список.",de:"Zahl antippen, um die Liste zu öffnen.",fr:"Touchez un nombre pour ouvrir la liste.",it:"Tocca un numero per aprire l'elenco."})+'</div>';
+      D.querySelectorAll(".iz-n[data-sp]").forEach(function(b){ b.onclick=function(){ var st=b.dataset.st; izOpenList(b.dataset.sp, st==="live"?"live":(st==="scheduled"?"sched":(st==="finished"?"fin":"all"))); }; });
+      // ③ 오늘의 빅매치 — 종목별 1경기(홈 빅매치와 같은 선정 규칙)
+      var picks=[]; IZ_ORDER.forEach(function(sp){ var gs=games.filter(function(g){return g.sport===sp&&!isDeadGame(g);}); if(!gs.length)return; var r=izWithSport(sp,function(){ try{ return pickSportBig(gs); }catch(e){ return null; } }); var g=r&&r.list&&r.list[0];
+        if(!g){ g=gs.slice().sort(function(a,b){ return izWithSport(sp,function(){ return heroCompRank(a)-heroCompRank(b); }); })[0]; } if(g)picks.push(g); });
+      B.innerHTML='<div class="iz-pt">'+L({en:"Today's big matches",ko:"오늘의 빅매치",ja:"今日の注目試合",zh:"今日焦点战",es:"Partidos destacados",hi:"आज के बड़े मैच",vi:"Trận cầu tâm điểm",th:"บิ๊กแมตช์วันนี้",ru:"Главные матчи дня",de:"Topspiele heute",fr:"Affiches du jour",it:"Big match di oggi"})+'</div>'+(picks.length?picks.map(function(g,i){ var stt=stateOf(g); var mid=(stt==="scheduled")?'<span class="iz-vs">vs</span>':'<b class="iz-sc">'+(g.hs==null?"-":g.hs)+':'+(g.as==null?"-":g.as)+'</b>';
+          return '<button class="iz-bm" data-i="'+i+'"><span class="iz-bmi">'+izSvg(g.sport)+'</span><span class="iz-bmb"><span class="iz-bmt">'+esc(izTeam(g,"h"))+' '+mid+' '+esc(izTeam(g,"a"))+'</span><span class="iz-bms">'+esc(izWithSport(g.sport,function(){ try{ return shortLeague(g.leagueOrig||g.league||"",g.sport); }catch(e){ return g.league||""; } }))+' · <span class="'+(stt==="live"?"iz-lv":"")+'">'+(stt==="scheduled"?esc(hhmm(g.date))+' ':'')+esc(izStatus(g))+'</span></span></span><span class="iz-chev">›</span></button>'; }).join(""):'<div class="iz-note">'+L({en:"No matches today.",ko:"오늘 경기가 없습니다.",ja:"本日の試合はありません。",zh:"今日无比赛。",es:"No hay partidos hoy.",hi:"आज कोई मैच नहीं।",vi:"Hôm nay không có trận.",th:"วันนี้ไม่มีแมตช์",ru:"Сегодня матчей нет.",de:"Heute keine Spiele.",fr:"Aucun match aujourd'hui.",it:"Nessuna partita oggi."})+'</div>');
+      B.querySelectorAll(".iz-bm").forEach(function(b){ b.onclick=function(){ izOpenGame(picks[+b.dataset.i]); }; });
+      // ④ 주요 경기 분석 — 진행 중·종료 경기 중 리그 우선순위 상위 4경기
+      var pool=games.filter(function(g){ var s=izSt(g); return (s==="live"||s==="finished")&&g.hs!=null&&!isYouthGame(g)&&izWithSport(g.sport,function(){return heroCompRank(g);})<900; });   // 여자 일반·하부는 분석 카드 제외(추천 규칙과 동일)
+      pool.sort(function(a,b){ var la=stateOf(a)==="live"?0:1, lb=stateOf(b)==="live"?0:1; var ra=izWithSport(a.sport,function(){return heroCompRank(a);}), rb=izWithSport(b.sport,function(){return heroCompRank(b);}); return (ra-rb)||(la-lb); });
+      var seen={}, top=[]; pool.forEach(function(g){ if(top.length>=4)return; var k=g.sport+"|"+(g.league||""); if(seen[k]>=2)return; seen[k]=(seen[k]||0)+1; top.push(g); });
+      var ah='<section class="iz-pan iz-anah"><div class="iz-pt">'+L({en:"Key match notes",ko:"주요 경기 분석",ja:"主要試合の分析",zh:"焦点比赛分析",es:"Análisis de partidos",hi:"मुख्य मैच विश्लेषण",vi:"Phân tích trận chính",th:"วิเคราะห์แมตช์หลัก",ru:"Разбор главных матчей",de:"Spielanalysen",fr:"Analyses des matchs",it:"Analisi partite"})+'<span class="iz-pr">'+L({en:"From records · not predictions",ko:"기록 기반 · 예측 아님",ja:"記録ベース・予測ではありません",zh:"基于记录·非预测",es:"Basado en datos · no predicción",hi:"रिकॉर्ड आधारित · भविष्यवाणी नहीं",vi:"Dựa trên dữ liệu · không dự đoán",th:"อิงสถิติ · ไม่ใช่การทำนาย",ru:"По данным · не прогноз",de:"Datenbasiert · keine Prognose",fr:"Données · pas de pronostic",it:"Dati · non pronostici"})+'</span></div><div class="iz-note">'+(LANG==="ko"?('진행 중·종료된 경기 중 리그 우선순위가 높은 '+top.length+'경기를 공급사 기록으로 정리했습니다.'):L({en:"Top-priority live and finished matches, summarized from provider records.",ja:"進行中・終了の主要試合を公式記録で整理しました。",zh:"按联赛优先级整理进行中及完场的比赛记录。",es:"Partidos prioritarios resumidos con datos del proveedor.",hi:"प्रदाता रिकॉर्ड से प्रमुख मैचों का सार।",vi:"Tóm tắt trận ưu tiên từ dữ liệu nhà cung cấp.",th:"สรุปแมตช์สำคัญจากสถิติผู้ให้บริการ",ru:"Главные матчи по данным поставщика.",de:"Topspiele aus Anbieterdaten zusammengefasst.",fr:"Matchs prioritaires résumés d'après les données.",it:"Partite principali dai dati del fornitore."}))+'</div></section>';
+      ah+=top.map(function(g,i){ var lg=izWithSport(g.sport,function(){ try{ return shortLeague(g.leagueOrig||g.league||"",g.sport); }catch(e){ return g.league||""; } });
+        return '<section class="iz-pan iz-card" data-i="'+i+'"><div class="iz-ch"><span class="iz-bmi">'+izSvg(g.sport)+'</span><b>'+esc(izTeam(g,"h"))+' vs '+esc(izTeam(g,"a"))+'</b><span class="iz-lg">'+esc(lg)+' ›</span></div><ul class="iz-ul">'+izBullets(g).map(function(x){return '<li>'+x+'</li>';}).join("")+'</ul></section>'; }).join("");
+      A.innerHTML=top.length?ah:'';
+      A.querySelectorAll(".iz-card").forEach(function(c){ c.onclick=function(){ izOpenGame(top[+c.dataset.i]); }; });
+    }
+    izLoad(false,paint);
+    if(_izTm)clearInterval(_izTm);
+    _izTm=setInterval(function(){ if(S.screen!=="insight"||!$("#izDash")){ clearInterval(_izTm); _izTm=null; return; } if(document.hidden||$("#detail")||document.querySelector(".overlay:not(.hide)"))return; izLoad(true,paint); },30000);
     return;
   }
   // (구) 인사이트 분석 화면 — 참고용 보존(현재 미사용)
