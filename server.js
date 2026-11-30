@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v673';
+const APP_VERSION = 'v674';
 
 // ============================================================
 //  📏 성능 계측(instrumentation) — 엔드포인트 지연·캐시·공급사·WS·이벤트루프
@@ -697,7 +697,8 @@ async function fetchOgImage(url) {
     const m = html.match(/<meta[^>]+property=["']og:image(?::url)?["'][^>]*content=["']([^"']+)["']/i)
       || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]*property=["']og:image(?::url)?["']/i)
       || html.match(/<meta[^>]+name=["']twitter:image["'][^>]*content=["']([^"']+)["']/i);
-    const img = m ? decodeEnt(m[1]) : '';
+    let img = m ? decodeEnt(m[1]) : '';
+    if (img) { try { img = new URL(img, r.url || url).href; } catch (e) { img = ''; } }
     ogCache.set(url, { t: Date.now(), img });
     return img;
   } catch (e) { ogCache.set(url, { t: Date.now(), img: '' }); return ''; }
@@ -732,24 +733,28 @@ function _diversifySoccer(items, topN, cap) {
 app.get('/api/news', async (req, res) => {
   const cat = String(req.query.cat || 'all').toLowerCase();
   const url = NEWS_FEEDS[cat] || NEWS_FEEDS.all;
-  const now = Date.now(); const hit = newsCache.get(cat);
-  if (hit && now - hit.t < 600000) return res.json({ ok: true, cat, items: hit.items });
-  try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (LiveUp News)' } });
-    const xml = await r.text();
-    let items = parseRss(xml).slice(0, 15);
-    // 중복 제목 제거 후, 축구/전체 피드는 대회 분산 정렬(상단 6개에 여러 대회).
-    { const seen = new Set(); items = items.filter(it => { const k = _fbNorm(it.title).slice(0, 48); if (!k || seen.has(k)) return false; seen.add(k); return true; }); }
-    if (cat === 'soccer' || cat === 'all') items = _diversifySoccer(items, 6, 2);
-    // 이미지 없는 항목은 기사 og:image로 보강(상위 12개, 병렬·타임아웃·캐시)
-    const need = items.slice(0, 12).filter(it => !it.image && it.link);
-    await Promise.all(need.map(async it => { it.image = await fetchOgImage(it.link); }));
-    if (items.length) newsCache.set(cat, { t: now, items });
-    res.json({ ok: true, cat, items: items.length ? items : (hit ? hit.items : []) });
-  } catch (e) {
-    if (hit) return res.json({ ok: true, cat, items: hit.items });
-    res.json({ ok: false, cat, items: [] });
+  // 무한 스크롤: offset/limit 페이지. 전체 피드를 한 번 파싱·중복제거해 캐시하고, 요청 페이지만 og:image 보강.
+  const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+  const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 15));
+  const now = Date.now(); let hit = newsCache.get(cat);
+  let all = hit && now - hit.t < 600000 ? hit.items : null;
+  if (!all) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (LiveUp News)' } });
+      const xml = await r.text();
+      let items = parseRss(xml);
+      { const seen = new Set(); items = items.filter(it => { const k = _fbNorm(it.title).slice(0, 48); const lk = String(it.link || ''); if (!k || seen.has(k) || (lk && seen.has(lk))) return false; seen.add(k); if (lk) seen.add(lk); return true; }); }
+      if (cat === 'soccer' || cat === 'all') items = _diversifySoccer(items, 6, 2);
+      if (items.length) { newsCache.set(cat, { t: now, items }); all = items; }
+      else all = hit ? hit.items : [];
+    } catch (e) { all = hit ? hit.items : []; }
   }
+  const page = all.slice(offset, offset + limit);
+  // 이미지 없는 항목은 기사 og:image로 보강(요청 페이지만, 병렬·타임아웃·1일 캐시). 결과는 캐시 항목에 기록.
+  const need = page.filter(it => !it.image && it.link && !it._ogTried);
+  await Promise.all(need.map(async it => { it.image = await fetchOgImage(it.link); it._ogTried = 1; }));
+  const next = offset + page.length;
+  res.json({ ok: all.length > 0, cat, items: page.map(({ _ogTried, ...x }) => x), offset, next, total: all.length, end: next >= all.length });
 });
 
 // 📰 축구 팀/경기 뉴스 — 구단명(한/영/현지)으로 Google News RSS 검색.
@@ -886,7 +891,17 @@ function _dedupStory(list) {
 // 상대팀 느슨 언급(‘광주전/광주 원정’ 등 포함) — 이미 홈팀 기사+창 안이라 느슨해도 안전.
 // v673: 한글 구단명은 'FC·축구단' 꼬리를 뗀 도시 어간도 인정('광주 FC' → '광주전'). 은퇴식 기사(포항 '광주전 은퇴식')가 이번 경기에서 빠지던 원인.
 function _koStem(x) { const s = String(x || '').replace(/\s*(FC|fc|에프씨|축구단|유나이티드|시티|스틸러스|현대|하나시티즌)$/g, '').trim(); return /[가-힣]/.test(s) && s.length >= 2 ? s : ''; }
-function _mentionsLoose(it, terms) { const t = _fbNorm((it.title || '') + ' ' + (it.desc || '')); const all = terms.concat(terms.map(_koStem).filter(Boolean)); return all.some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); }); }
+// v674: 도시 어간('광주')만으로 맞은 경우는 축구 문맥(축구·K리그·FC·경기·골·감독·선수·라운드·원정·홈·전 등)이 있어야 인정 — 광주시 일반·타 종목 기사 제외.
+const _FB_CTX_RE = /축구|K리그|K리그1|J리그|FC|fc|에프씨|라운드|원정|홈경기|골|감독|선수|킥오프|스틸야드|득점|승점|리그|전\b|[가-힣]{2}전[ \s,.'"’”…·]|football|soccer|サッカー/;
+const _NONFB_RE = /야구|타이거즈|농구|배구|페퍼|AI페퍼스|핸드볼|e스포츠|광역시장|시의회|구청|교육청|부동산|아파트|날씨/;
+function _mentionsLoose(it, terms) {
+  const raw = (it.title || '') + ' ' + (it.desc || ''); const t = _fbNorm(raw);
+  if (terms.some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); })) return true;
+  const stems = terms.map(_koStem).filter(Boolean);
+  if (!stems.some(x => { const n = _fbNorm(x); return n.length >= 2 && t.includes(n); })) return false;
+  const stemCtx = stems.some(x => new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*(전|원정|FC|에프씨|과의|와의|상대)').test(raw));
+  return (stemCtx || _FB_CTX_RE.test(raw)) && !(_NONFB_RE.test(raw) && !/축구|K리그|FC/.test(raw));
+}
 // Google News RSS 링크 → 실제 언론사 URL 해결.
 //   원인 확정(v660): 서버(Render) IP는 Google이 HTTP 429로 차단 → 기사 페이지 HTML 미수신 → 서명(data-n-a-sg) 없음 → batchexecute 디코드 불가.
 //   그러나 사용자 브라우저/폰에서 Google News URL은 클라이언트에서 발행사로 정상 리다이렉트됨(스포츠경향 등 검증 완료).
@@ -934,9 +949,41 @@ async function _resolveGNews(link) {
   return out;
 }
 // 동시 해결(최대 8건 병렬 배치)로 지연 억제. 캐시 후엔 즉시.
+// v674: 기사 썸네일 — Google News RSS에는 이미지 URL이 없음(포항-광주 표본 전부 공란 확인).
+//   1) 발행사 URL로 해석된 기사 → 발행사 og:image(1일 캐시)
+//   2) 아직 Google URL이면 NAVER 검색 API(상업 서비스 사용 허용, 키 필요: NAVER_CLIENT_ID/NAVER_CLIENT_SECRET)로
+//      같은 제목 기사를 찾아 originallink(발행사 원문) → og:image. 링크도 발행사 원문으로 교체.
+//   3) 둘 다 없으면 이미지 없이 제목·링크만(가짜 이미지 생성 안 함).
+const _nvCache = new Map();
+const _nvNorm = x => String(x || '').replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/gi, ' ').replace(/[^0-9A-Za-z가-힣ぁ-んァ-ン一-龥]/g, '').toLowerCase();
+async function _naverFind(title) {
+  const id = process.env.NAVER_CLIENT_ID, sec = process.env.NAVER_CLIENT_SECRET;
+  if (!id || !sec || !title) return null;
+  const key = _nvNorm(title).slice(0, 40); if (!key) return null;
+  const c = _nvCache.get(key); if (c && Date.now() - c.t < 86400000) return c.v;
+  let v = null;
+  try {
+    const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4000);
+    const q = String(title).replace(/\s+-\s+[^-]+$/, '').slice(0, 80);
+    const r = await fetch('https://openapi.naver.com/v1/search/news.json?display=5&sort=sim&query=' + encodeURIComponent(q), { headers: { 'X-Naver-Client-Id': id, 'X-Naver-Client-Secret': sec }, signal: ctrl.signal });
+    clearTimeout(to);
+    const j = await r.json();
+    const k20 = key.slice(0, 20);
+    const hit = (j.items || []).find(x => { const n = _nvNorm(x.title); return n && (n.indexOf(k20) >= 0 || key.indexOf(n.slice(0, 20)) >= 0); });
+    if (hit) v = { url: hit.originallink || hit.link || '' };
+  } catch (e) {}
+  _nvCache.set(key, { t: Date.now(), v });
+  return v;
+}
+async function _newsImage(it) {
+  if (it.image) return;
+  let pub = it.link && !/news\.google\.com/.test(it.link) ? it.link : '';
+  if (!pub) { const nv = await _naverFind(it.title); if (nv && nv.url && /^https?:/.test(nv.url)) { pub = nv.url; it.link = nv.url; it.linkOk = true; it.via = 'naver'; } }
+  if (pub) { const img = await fetchOgImage(pub); if (img && !/news\.google|gstatic\.com\/gnews|googlelogo/.test(img)) it.image = img; }
+}
 async function _resolveList(items) {
   const arr = items || [];
-  for (let i = 0; i < arr.length; i += 8) { await Promise.all(arr.slice(i, i + 8).map(async it => { const r = await _resolveGNews(it.link); it.link = r.url; it.linkOk = r.ok; })); }
+  for (let i = 0; i < arr.length; i += 8) { await Promise.all(arr.slice(i, i + 8).map(async it => { const r = await _resolveGNews(it.link); it.link = r.url; it.linkOk = r.ok; try { await _newsImage(it); } catch (e) {} })); }
   return arr;
 }
 app.get('/api/footballnews', async (req, res) => {
@@ -1772,6 +1819,30 @@ function _parseTsSquad(r) {
     photo: ''
   })).filter(p => p.id && p.name);
 }
+// v674: 종목별 선수 사진(같은 TheSports 선수 ID). 축구=with_stat/list, 그 외=/{sport}/player/list(농구 인증 확인). 24h 캐시.
+const _PHOTO = new Map();
+async function tsPlayerPhoto(sport, pid) {
+  if (!pid) return '';
+  const k = sport + '|' + pid; if (_PHOTO.has(k)) return _PHOTO.get(k);
+  let ph = '';
+  if (sport === 'football') { const inf = await tsFbPlayer(pid).catch(() => ({})); ph = (inf && inf.logo) || ''; }
+  else { const r = await tsFetch('/' + sport + '/player/list', { uuid: pid }, 24 * 3600e3, 8000).catch(() => null); const p = (r && Array.isArray(r.results)) ? r.results[0] : null; ph = (p && String(p.id) === String(pid) && p.logo) || ''; }
+  _PHOTO.set(k, ph); return ph;
+}
+async function tsFillPhotos(sport, players, max) {
+  const need = players.filter(p => p && p.id && !p.photo).slice(0, max || 60);
+  for (let i = 0; i < need.length; i += 8) await Promise.all(need.slice(i, i + 8).map(async p => { const ph = await tsPlayerPhoto(sport, p.id).catch(() => ''); if (ph) p.photo = ph; }));
+  return players;
+}
+// 목록 화면용 일괄 사진 — 화면이 선수 수만큼 개별 요청하지 않도록 서버에서 묶어서 전달
+app.get('/api/players/photos', async (req, res) => {
+  const sport = String(req.query.sport || 'football').toLowerCase();
+  const ids = String(req.query.ids || '').split(',').map(x => x.trim()).filter(x => /^[a-z0-9]{6,20}$/i.test(x)).slice(0, 60);
+  const out = {};
+  for (let i = 0; i < ids.length; i += 8) await Promise.all(ids.slice(i, i + 8).map(async id => { const ph = await tsPlayerPhoto(sport, id).catch(() => ''); if (ph) out[id] = ph; }));
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.json({ sport, photos: out, asked: ids.length, found: Object.keys(out).length });
+});
 async function tsOfficialSquad(sport, tid) {
   const r = await tsFetch('/' + sport + '/team/squad/list', { uuid: tid }, 6 * 3600e3, 9000).catch(() => null);
   const players = _parseTsSquad(r);
@@ -1780,6 +1851,7 @@ async function tsOfficialSquad(sport, tid) {
       await Promise.all(players.slice(i, i + 10).map(async p => { const inf = await tsFbPlayer(p.id).catch(() => ({})); if (inf && inf.logo) p.photo = inf.logo; }));
     }
   }
+  if (sport !== 'football' && players.length) await tsFillPhotos(sport, players, 40);   // v674: 농구 등 선수단 사진 보강(선수 개별 정보의 사진)
   const order = sport === 'football' ? { G: 0, D: 1, M: 2, F: 3 } : { G: 0, F: 1, C: 2 };
   players.sort((a, b) => ((order[a.pos] != null ? order[a.pos] : 9) - (order[b.pos] != null ? order[b.pos] : 9)) || ((parseInt(a.number, 10) || 999) - (parseInt(b.number, 10) || 999)));
   return players;
@@ -1878,7 +1950,7 @@ app.get('/api/player', async (req, res) => {
     // 선수 상세 경로/파라미터가 플랜·버전마다 달라, 여러 후보를 순차 시도하고 '선수 필드가 실제로 담긴' 첫 응답을 사용.
     //   후보: basic-info/player, player/list, player/additional/list, player (각각 uuid·id 파라미터 둘 다 시도).
     const bases = sp === 'football'
-      ? ['/football/basic-info/player', '/football/player/list', '/football/player/additional/list', '/football/player']
+      ? ['/football/player/with_stat/list', '/football/basic-info/player', '/football/player/list', '/football/player/additional/list', '/football/player']   // v674: with_stat 가 인증된 경로(나이·키·국적·사진)
       : ['/' + sp + '/player/list', '/' + sp + '/basic-info/player', '/' + sp + '/player'];
     const isPlayer = o => o && typeof o === 'object' && (o.name || o.shirt_number != null || o.birthday != null || o.position != null || o.height != null);
     let p = null;
@@ -1905,7 +1977,8 @@ app.get('/api/player', async (req, res) => {
       player: {
         id: p.id, name: p.name || '', photo: p.logo || '', nationality: nat,
         position: p.position || '', number: p.shirt_number != null ? p.shirt_number : (p.number != null ? p.number : null),
-        age, height: ht ? (ht + ' cm') : '', weight: wt ? (wt + ' kg') : '', team, season: '', stats: null
+        age, height: ht ? (ht + ' cm') : '', weight: wt ? (wt + ' kg') : '', team, season: '', stats: null,
+        marketValue: num(p.market_value), marketCur: p.market_value_currency || '', contractUntil: num(p.contract_until) ? new Date(num(p.contract_until) * 1000).toISOString().slice(0, 10) : ''
       }, src: 'thesports'
     });
   } catch (e) { return res.json({ player: null, error: String((e && e.message) || e) }); }
@@ -6012,7 +6085,10 @@ async function tsFbPlayer(pid) {
   if (!pid) return {};
   if (FB_PLAYER.has(pid)) return FB_PLAYER.get(pid);
   let v = {};
-  try { const r = await tsFetch('/football/player/list', { uuid: pid }, 5000); const p = (r.results || [])[0]; if (p) v = { name: p.name || '', logo: p.logo || '' }; } catch (e) {}
+  // v674: /football/player/list 는 권한 거부(운영 실측) → 선수단·라인업 사진이 전부 비던 원인. 인증된 with_stat/list 우선.
+  for (const path of ['/football/player/with_stat/list', '/football/player/list']) {
+    try { const r = await tsFetch(path, { uuid: pid }, 24 * 3600e3, 8000); const p = (r && r.results || [])[0]; if (p && (p.name || p.logo)) { v = { name: p.name || '', logo: p.logo || '' }; break; } } catch (e) {}
+  }
   FB_PLAYER.set(pid, v); return v;
 }
 const tsFbIsStarter = p => p.first === 1 || p.first === true || p.first === '1' || p.type === 1 || p.on_bench === 0;
@@ -7474,7 +7550,17 @@ app.get('/api/football/tsteam', async (req, res) => {
     try { const self = R && R.info ? decM(R.info) : null;
       if (self && String(self.id) === String(match) && self.status === 8 && (String(self.home) === String(id) || String(self.away) === String(id)) && !recentRaw.some(m => String(m.id) === String(self.id))) recentRaw.unshift(self);
     } catch (e) {}
-    const futureRaw = ((side === 'home' ? fut.home : fut.away) || []).map(decM).filter(Boolean);
+    let futureRaw = ((side === 'home' ? fut.home : fut.away) || []).map(decM).filter(Boolean);
+    // v674: 분석(future) 목록에 빠진 같은 시즌 예정 경기 보강 — Arsenal 'Next 5'에 시즌 일정의 12/02 Brentford 원정이 빠져 있던 원인(운영 실측).
+    try {
+      const sid0 = (R && R.info && R.info[9] && R.info[9][0]) || '';
+      if (sid0) {
+        const nowS = Date.now() / 1000;
+        const add = (await _fbSeasonMatches(sid0)).filter(m => Number(m.status_id) === 1 && m.match_time > nowS && (String(m.home_team_id) === String(id) || String(m.away_team_id) === String(id)) && !futureRaw.some(f => String(f.id) === String(m.id)))
+          .map(m => ({ id: m.id, comp: m.competition_id || '', status: 1, time: m.match_time, home: m.home_team_id, away: m.away_team_id, hs: null, as: null, season: '' }));
+        if (add.length) futureRaw = futureRaw.concat(add).sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+      }
+    } catch (e) {}
     const recent = recentRaw.slice(0, 10), next = futureRaw.slice(0, 5);
     let w = 0, d = 0, l = 0;
     // 승무패는 '종료 경기(status 8)'만 집계 — 예정/미진행 경기의 0:0 가짜 무승부 방지.
