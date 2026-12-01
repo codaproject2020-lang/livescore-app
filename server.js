@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v690';
+const APP_VERSION = 'v691';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -4262,15 +4262,26 @@ app.get('/api/hockey/live', async (req, res) => {
       if (e.kind === 'goal') { o.hs = ic.home_score; o.as = ic.away_score; o.scorer = who(ic.player_id, side); o.assists = [ic.assists1_id, ic.assists2_id].filter(x => x).map(x => who(x, side)); }
       else if (e.kind === 'penalty') { o.minute = ic.card_minute || 0; o.player = who(ic.player_id, side); }
       else if (e.kind === 'disallowed') { o.player = who(ic.player_id, side); }
-      else if (e.kind === 'shootout') { o.scored = ic.type === 9; o.player = who(ic.player_id, side); }
+      else if (e.kind === 'shootout') { o.scored = (ic.type === 9 && Number(ic.extra) === 2) ? true : ((ic.type === 9 && Number(ic.extra) === 3) || ic.type === 8) ? false : null; o.player = who(ic.player_id, side); }   /* v690b: type 9 = 승부샷 '시도', extra 2 성공 / 3 실패(운영 20경기 검증). 종전엔 시도 전부를 성공으로 표시 */
       return o;
     });
     // 점수 정합(진단): 득점 사건 수(취소골·승부샷 제외) = 연장 포함 누적 점수. 승부샷은 최종 승자에만 +1(hkyFinal).
     const fin = hkyFinal(scores); const base = scores && ((scores.ot && scores.ot[0] != null) ? scores.ot : scores.ft);
     const gh = events.filter(e => e.kind === 'goal' && e.team === 'home').length, ga = events.filter(e => e.kind === 'goal' && e.team === 'away').length;
     const scoreCheck = base ? { goalEvents: [gh, ga], regPlusOt: [+base[0] || 0, +base[1] || 0], ok: gh === (+base[0] || 0) && ga === (+base[1] || 0), final: [fin.hs, fin.as], endNote: fin.endNote } : null;
+    /* v690b: 승부샷은 ① 사건별 성공 수 ② 공식 최종 점수(score.ap = 정규·연장 + 승부샷 승자 1점) ③ 승자를 따로 보존. 득점 합계에는 넣지 않지만 공식 결과·승패는 ap/hkyFinal 그대로. */
+    const soEv = events.filter(e => e.kind === 'shootout');
+    const apOk = scores && Array.isArray(scores.ap) && (+scores.ap[0] !== +scores.ap[1]);
+    const shootout = (soEv.length || apOk) ? {
+      attempts: { home: soEv.filter(e => e.team === 'home').length, away: soEv.filter(e => e.team === 'away').length },
+      made: soEv.length ? { home: soEv.filter(e => e.team === 'home' && e.scored === true).length, away: soEv.filter(e => e.team === 'away' && e.scored === true).length } : null,
+      officialFinal: apOk ? [+scores.ap[0], +scores.ap[1]] : null,
+      winner: apOk ? (+scores.ap[0] > +scores.ap[1] ? 'home' : 'away') : null
+    } : null;
+    if (shootout && shootout.made && shootout.winner) { const mw = shootout.made.home > shootout.made.away ? 'home' : (shootout.made.away > shootout.made.home ? 'away' : ''); shootout.eventsAgree = mw === shootout.winner; }
+    if (shootout && shootout.officialFinal && fin.hs != null) shootout.finalAgree = (shootout.officialFinal[0] === fin.hs && shootout.officialFinal[1] === fin.as);
     const unresolved = events.reduce((n, e) => n + [e.scorer, e.player].concat(e.assists || []).filter(p => p && p.identity !== 'ok').length, 0);
-    res.json({ found: true, src, scores, periods: hkySetScores(scores), events, scoreCheck, unresolved, rawStats: (req.query.debug ? mine.stats : undefined) });
+    res.json({ found: true, src, scores, periods: hkySetScores(scores), events, scoreCheck, shootout, unresolved, rawStats: (req.query.debug ? mine.stats : undefined) });
   } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
 });
 /* v690 H02: 하키 맞대결(H2H) — 공급사 계정의 diary 조회 허용 기간 안에서만(운영 실측 12/1: 2026-11-01 이전은 'Beyond the scope of account permissions').
@@ -4301,7 +4312,7 @@ app.get('/api/hockey/h2h', async (req, res) => {
           const f = hkyFinal(m.scores || null);
           const per = {}; ['p1', 'p2', 'p3'].forEach(k => { if (m.scores && Array.isArray(m.scores[k])) per[k] = m.scores[k]; });
           if (m.scores && Array.isArray(m.scores.ot) && Array.isArray(m.scores.ft)) per.ot = [(+m.scores.ot[0] || 0) - (+m.scores.ft[0] || 0), (+m.scores.ot[1] || 0) - (+m.scores.ft[1] || 0)];
-          if (m.scores && Array.isArray(m.scores.ap) && (+m.scores.ap[0] || +m.scores.ap[1])) per.so = m.scores.ap;
+          /* v690b: score.ap 는 승부샷 '성공 수'가 아니라 공식 최종 점수(운영 20경기 검증) → 피리어드 줄에 'SO x-y'로 넣지 않음. 최종 점수·SO 표기는 hkyFinal 로. */
           meet.push({ id: 'ts' + m.id, tsid: String(m.id), date: m.match_time ? new Date(m.match_time * 1000).toISOString() : '', homeId: H, awayId: A, home: (tn[H] || {}).name || '', away: (tn[A] || {}).name || '', homeLogo: (tn[H] || {}).logo || '', awayLogo: (tn[A] || {}).logo || '', status: st, finished, noPlay: TS_HKY_NOPLAY.has(st), hs: finished ? f.hs : null, as: finished ? f.as : null, endNote: finished ? f.endNote : '', periods: finished ? per : {} });
         });
       });
@@ -8153,6 +8164,9 @@ app.get('/api/football/tsteam', async (req, res) => {
     const nm = await tsNames(ids);
     const addN = m => Object.assign({}, m, { homeName: (nm[m.home] && nm[m.home].name) || '', awayName: (nm[m.away] && nm[m.away].name) || '', homeLogo: (nm[m.home] && nm[m.home].logo) || '', awayLogo: (nm[m.away] && nm[m.away].logo) || '' });
     const seasonId = (R && R.info && R.info[9] && R.info[9][0]) || '';
+    /* v690b F01: 시즌을 결정한 경기의 대회·시즌 이름을 함께 반환(문맥 없는 프로필에서 '어느 대회·시즌 기준'인지 표시) */
+    const seasonName = (R && R.info && R.info[9] && R.info[9][1]) || ''; const seasonCompId = (R && R.info && R.info[1]) || ''; let seasonCompName = '';
+    if (seasonCompId) { try { const ci = await _fbLoadCompIdx(); const cc = ci.byId.get(seasonCompId); if (cc) seasonCompName = cc.name || ''; } catch (e) {} }
     // 팀 정보 보강: 감독·경기장·국가명(모두 TheSports 인증 경로). 창단·시장가치·선수수는 tsFootTeam 에 이미 포함.
     let info = null;
     if (tj) {
@@ -8169,7 +8183,7 @@ app.get('/api/football/tsteam', async (req, res) => {
         venueName: venue ? venue.name : '', venueCap: venue ? venue.capacity : null, venueCity: venue ? venue.city : '', venueCountry: venue ? venue.country : ''
       };
     }
-    res.json({ found: !!tj, team: tj, info, form: { w, d, l, n: recent.length }, recent: recent.map(addN), next: next.map(addN), seasonId, matchUsed: match || '', matchFrom });
+    res.json({ found: !!tj, team: tj, info, form: { w, d, l, n: recent.length }, recent: recent.map(addN), next: next.map(addN), seasonId, seasonName, seasonCompId, seasonCompName, matchUsed: match || '', matchFrom });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 // ⚽ 경기 통계(TheSports detail_live stats) — 공격·위험공격·점유율·유효슈팅·빗나간·코너·카드.
