@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v689';
+const APP_VERSION = 'v690';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -351,6 +351,7 @@ async function initDB() {
       if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
         // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
         if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s]) TRACKER_URLS[s] = c.tracker[s]; }); console.log('[DB] 트래커 URL 복원'); }
+        if (Array.isArray(c.trackerOff) && process.env.TRACKER_OFF == null) TRACKER_OFF = new Set(c.trackerOff.map(x => String(x).toLowerCase()));   // v690
       }
       // 📡 직전 접속수 복원 — 10분 이내에 저장된 값만 바닥값으로 사용(오래된 값은 무시)
       try { const pdoc = await configCol.findOne({ _id: 'presence' }); if (pdoc && pdoc.n > 0 && (Date.now() - (pdoc.at || 0) < 10 * 60 * 1000)) { _presenceFloor = pdoc.n; console.log(`[DB] 접속수 바닥값 복원: ${_presenceFloor}`); } } catch (_) {}
@@ -934,7 +935,8 @@ try { _gnGuardApply(JSON.parse(fs.readFileSync(_GN_GUARD_FILE, 'utf8'))); } catc
 async function _gnGuardLoadDb() { try { if (typeof configCol !== 'undefined' && configCol) { const doc = await configCol.findOne({ _id: 'gnews_guard' }); if (doc && doc.v) _gnGuardApply(doc.v); } } finally { _gnGuardPendingUntil = 0; } }
 function _gnRetryAt(ck) { const q = ck ? _gnQFail.get(ck) : null; const t = Math.max(_gnSearch429Until > Date.now() ? _gnSearch429Until : 0, q && q.until > Date.now() ? q.until : 0, _gnGuardPendingUntil > Date.now() ? _gnGuardPendingUntil : 0); return t || 0; }
 function _gnTag(arr, st, at, err, retryAt) { if (retryAt) Object.defineProperty(arr, '_retryAt', { value: retryAt, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_st', { value: st, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_at', { value: at || 0, enumerable: false, writable: true, configurable: true }); if (err) Object.defineProperty(arr, '_err', { value: err, enumerable: false, writable: true, configurable: true }); return arr; }
-function _gnTrip(reason) { const mins = Math.min(60, 10 * Math.pow(2, _gnLevel)); _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
+function _gnTrip(reason) { if (Date.now() < _gnSearch429Until && !_gnProbe) { if (!_gnTripReason) _gnTripReason = reason; return; }   /* v690: 이미 차단 중이면 단계 상승 안 함 — 동시 원문해석 429 여러 건이 한 번에 10→60분으로 올리던 원인(운영 12/1 07:16Z resolve-blocked-429 ×8, backoff 60분) */
+  const mins = Math.min(60, 10 * Math.pow(2, _gnLevel)); _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
 function _gnRecover() { const had = _gnSearch429Until || _gnLevel; _gnFails = []; _gnLevel = 0; _gnSearch429Until = 0; _gnTripReason = ''; if (had) _gnGuardSave(); }
 function _gnErrKind(e, phase) { if (e && e.name === 'AbortError') return phase === 'body' ? 'timeout-body' : 'timeout-headers'; const c = e && e.cause && (e.cause.code || e.cause.name); return 'net-' + String(c || (e && e.code) || (e && e.name) || 'error').slice(0, 30); }
 async function _gnDnsCheck() {   // 시간초과 원인 분리용 — 같은 시점 DNS 조회 소요(10분에 1회)
@@ -2251,7 +2253,7 @@ app.get('/api/player', async (req, res) => {
     const team = await _tsPlayerTeamName(sp, p.team_id).catch(() => '');
     return res.json({
       player: {
-        id: p.id, name: p.name || '', photo: p.logo || '', nationality: nat,
+        id: p.id, name: p.name || '', photo: p.logo || '', nationality: nat, teamId: p.team_id ? String(p.team_id) : '',   /* v690 F01: 시즌 문맥 없는 진입에서 소속팀 시즌 복원용 */
         position: p.position || '', number: p.shirt_number != null ? p.shirt_number : (p.number != null ? p.number : null),
         // v676: 원본에 단위 필드가 없음(Armstrong 190/180 실측). kg로 보기 어려운 값(>160)은 단위를 붙이지 않고 원본 숫자만 표시 — 임의 변환 금지.
         age, height: ht ? (ht + ' cm') : '', weight: wt ? (wt > 160 ? String(wt) : (wt + ' kg')) : '', weightUnitUnknown: !!(wt && wt > 160), team, season: '', stats: null,
@@ -2715,6 +2717,10 @@ let TRACKER_URLS = {
   dota2: process.env.TRACKER_DOTA2 || 'https://widgets.thesports01.com/{language}/dota2?profile=d9xh0gj4g5ncjh5&uuid={match_uuid}',
   csgo: process.env.TRACKER_CSGO || 'https://widgets.thesports01.com/{language}/csgo?profile=086hjk5xkolb6he&uuid={match_uuid}'
 };
+/* v690 H03: 공급사 위젯 상품이 종료된 종목은 경기장 그래픽 iframe 을 넣지 않고 짧은 안내만(점수·이벤트·팀 정보는 그대로).
+   운영 실측 12/1 07:39Z: liveup.fans 안 iframe 에서 하키 위젯 '평가판이 종료되었습니다!', 같은 시각 축구 위젯은 정상 재생.
+   교차 출처 iframe 내용은 앱이 읽을 수 없으므로 자동 판정하지 않고 운영자 설정(TRACKER_OFF 환경변수 또는 관리자 저장)으로만 끔/켬. 기본값: hockey. */
+let TRACKER_OFF = new Set(String(process.env.TRACKER_OFF != null ? process.env.TRACKER_OFF : 'hockey').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 // e스포츠 트래커는 종목(게임)별 템플릿 사용 — req.query.game 으로 선택
 function esTrackerKey(game) { return ES_GAMES && ES_GAMES[game] ? game : ''; }
 const TRACKER_LANGS = { en: 1, ko: 1, ja: 1, zh: 1, es: 1, ru: 1, de: 1, fr: 1, it: 1, th: 1, vi: 1 };  // 위젯 지원 추정 언어(미지원은 en)
@@ -2795,6 +2801,7 @@ app.get('/api/tracker', async (req, res) => {
   const sport = String(req.query.sport || 'football').toLowerCase();
   // 🎮 e스포츠는 종목(게임)별 트래커 템플릿 사용(lol/dota2/csgo)
   const tmplKey = (sport === 'esports') ? esTrackerKey(String(req.query.game || '').toLowerCase()) : sport;
+  if (tmplKey && TRACKER_OFF.has(tmplKey)) return res.json({ url: '', note: 'provider-unavailable', sport });
   const tmpl = tmplKey ? trackerTemplate(tmplKey) : '';
   if (!tmpl) return res.json({ url: '', note: 'not-configured' });
   let uuid = String(req.query.uuid || '');
@@ -2810,14 +2817,15 @@ app.post('/api/admin/tracker', express.json(), async (req, res) => {
   const u = (req.body && req.body.urls) || {};
   const TRK_EDIT = ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'];
   TRK_EDIT.forEach(s => { if (typeof u[s] === 'string') TRACKER_URLS[s] = u[s].trim(); });
+  if (req.body && Array.isArray(req.body.off)) TRACKER_OFF = new Set(req.body.off.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v690: 위젯 상품 종료 종목 끔/켬
   // DB 영속 저장(서버 재시작 후에도 유지). Mongo 없으면 메모리만.
-  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
-  res.json({ ok: true, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]) });
+  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerOff: [...TRACKER_OFF], trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
+  res.json({ ok: true, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), off: [...TRACKER_OFF] });
 });
 app.get('/api/admin/tracker', (req, res) => {
   // 관리자 페이지 프리필용. 현재 저장된 URL 그대로 반환(비밀 아님 — 위젯 iframe src로 공개됨).
   const auth = ADMIN_KEY && String(req.query.key || '') === ADMIN_KEY;
-  res.json({ configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), sports: ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'], urls: auth ? TRACKER_URLS : undefined });
+  res.json({ off: [...TRACKER_OFF], configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), sports: ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'], urls: auth ? TRACKER_URLS : undefined });
 });
 // 🏐 진단: TheSports 배구 커버리지 확인 (현재 플랜에 배구 스케줄/라이브가 포함되는지)
 app.get('/api/ts/volley', async (req, res) => {
@@ -4191,29 +4199,128 @@ async function tsHockeyGames(date, tz) {
   return out;
 }
 // 🏒 하키 라이브 상세 — detail_live: 득점/페널티 타임라인 + 피리어드 점수(통계 id 매핑 불명은 생략)
+/* v690 H01: 하키 선수 엔터티(ice_hockey/player/list) — 팀·농구·축구 캐시와 분리. 응답 id 가 요청 id 와 같을 때만 채택.
+   캐시: 성공 6시간 / 실패(null) 10분 후 재조회, 프로세스 메모리, 키 'hockey:player:<id>'. */
+const _hkyPlayerInfo = new Map();
+async function hkyPlayerInfo(id) {
+  id = String(id || ''); if (!/^[a-z0-9]{8,}$/i.test(id)) return null;
+  const k = 'hockey:player:' + id; const c = _hkyPlayerInfo.get(k);
+  if (c && Date.now() - c.t < (c.v ? 6 * 3600e3 : 600e3)) return c.v;
+  let v = null;
+  try {
+    const r = await tsFetch('/ice_hockey/player/list', { uuid: id }, 6 * 3600e3, 8000);
+    const q = r && Array.isArray(r.results) ? r.results[0] : null;
+    if (q && String(q.id) === id && q.name) v = { id, name: String(q.name), shortName: String(q.short_name || ''), photo: (typeof q.logo === 'string' && /^https?:\/\//.test(q.logo)) ? q.logo : '', teamId: String(q.team_id || ''), position: String(q.position || '') };
+  } catch (e) { v = null; }
+  _hkyPlayerInfo.set(k, { t: Date.now(), v }); if (_hkyPlayerInfo.size > 5000) _hkyPlayerInfo.delete(_hkyPlayerInfo.keys().next().value);
+  return v;
+}
+/* v690 H01: 사건 시각 — 공급 incident.second = 경기 시작부터 '누적 경과 초'(20분 피리어드).
+   근거: 11/29~11/30 종료 14경기(NHL·Liiga·SHL)에서 득점마다 ① 경계표지(type 1 extra 1/2/3 = 각 피리어드 종료, 100 정규 종료, 105 연장 종료, 110 승부샷 종료) 순서로 본 피리어드와
+   ② second/1200 로 본 피리어드가 전부 일치, 피리어드별 득점 수 = 공급 p1/p2/p3 점수.
+   두 판정이 다르면(피리어드 길이가 다른 리그 등) 피리어드만 표시하고 MM:SS 는 만들지 않음. 종전엔 누적초/60 을 'N분'으로 표시(OT 3:52 골이 63') */
+function hkyEventTime(markerP, second, kind) {
+  if (kind === 'shootout') return { period: 'SO', clock: null };
+  const label = p => p >= 4 ? 'OT' : ('P' + p);
+  const s = Number(second); if (!isFinite(s) || s < 0) return { period: label(markerP), clock: null };
+  const secP = s < 1200 ? 1 : s < 2400 ? 2 : s < 3600 ? 3 : 4;
+  if (secP !== markerP) return { period: label(markerP), clock: null, mismatch: true };
+  const within = secP >= 4 ? s - 3600 : s - (secP - 1) * 1200;
+  return { period: label(secP), clock: Math.floor(within / 60) + ':' + String(within % 60).padStart(2, '0'), elapsedSec: within };
+}
 app.get('/api/hockey/live', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const raw = String(req.query.id || ''); if (!/^ts/.test(raw)) return res.json({ found: false, note: 'not-thesports' });
   const id = raw.replace(/^ts/, '');
+  const homeTid = String(req.query.h || ''), awayTid = String(req.query.a || '');
   try {
     const lv = await tsFetch('/ice_hockey/match/detail_live', {}, 5000).catch(() => null);
     const arr = (lv && lv.results) || []; let mine = arr.find(x => String(x && x.id) === String(id)); let src = 'detail_live';
-    /* v684: 종료 경기는 detail_live 에서 빠짐 → 종전엔 found:false('제공되지 않음'). 허용된 live/history(종료 경기 기록)로 폴백 */
+    /* v684: 종료 경기는 detail_live 에서 빠짐 → 허용된 live/history(종료 경기 기록)로 폴백 */
     if (!mine) { const h = await tsFetch('/ice_hockey/match/live/history', { uuid: id }, 600000, 9000).catch(() => null); const R = h && h.results; const hr = Array.isArray(R) ? R[0] : R; if (hr && (hr.incidents || hr.score)) { mine = hr; src = 'live/history'; } }
     if (!mine) return res.json({ found: false });
     const scores = (mine.score && mine.score[3]) || null;
-    const events = [];
-    /* 공식 Incident Type(ice-hockey): 1 End, 2 Goal, 3 Card(페널티), 7 Start, 8 Penalty Missed, 9 Penalty Shootout, 13 Goal disallowed */
+    /* 공식 Incident Type(ice-hockey): 1 End(경계), 2 Goal, 3 Card(페널티), 7 Start, 8 Penalty Missed(승부샷 실패), 9 Penalty Shootout(승부샷 성공), 13 Goal disallowed */
     const tm = ic => ic.position === 1 ? 'home' : (ic.position === 2 ? 'away' : '');
+    const evRaw = []; let mp = 1;
     (mine.incidents || []).forEach(ic => {
-      if (ic.type === 2) events.push({ kind: 'goal', second: ic.second || 0, team: tm(ic), hs: ic.home_score, as: ic.away_score, player: ic.player_id || '', assist: ic.assists1_id || '', assist2: ic.assists2_id || '' });
-      else if (ic.type === 3) events.push({ kind: 'penalty', second: ic.second || 0, team: tm(ic), minute: ic.card_minute || 0, player: ic.player_id || '' });
-      else if (ic.type === 13) events.push({ kind: 'disallowed', second: ic.second || 0, team: tm(ic), player: ic.player_id || '' });
-      else if (ic.type === 9) events.push({ kind: 'shootout', second: ic.second || 0, team: tm(ic), player: ic.player_id || '', scored: true });
-      else if (ic.type === 8) events.push({ kind: 'shootout', second: ic.second || 0, team: tm(ic), player: ic.player_id || '', scored: false });
+      if (ic.type === 1) { const x = Number(ic.extra); if (x >= 1 && x <= 3) mp = x + 1; else if (x === 100) mp = 4; return; }
+      let kind = null;
+      if (ic.type === 2) kind = 'goal'; else if (ic.type === 3) kind = 'penalty'; else if (ic.type === 13) kind = 'disallowed'; else if (ic.type === 9 || ic.type === 8) kind = 'shootout';
+      if (kind) evRaw.push({ kind, ic, markerP: Math.min(mp, 4) });
     });
-    res.json({ found: true, src, scores, periods: hkySetScores(scores), events, rawStats: (req.query.debug ? mine.stats : undefined) });
+    // 선수 신원: 사건 선수 ID만 모아 하키 선수 엔터티 일괄 조회(동시 6개). 실패는 행 유지 + unresolved.
+    const ids = [...new Set(evRaw.flatMap(e => [e.ic.player_id, e.ic.assists1_id, e.ic.assists2_id]).filter(x => x))].slice(0, 60);
+    const info = {};
+    for (let i = 0; i < ids.length; i += 6) { const chunk = ids.slice(i, i + 6); const got = await Promise.all(chunk.map(x => hkyPlayerInfo(x).catch(() => null))); chunk.forEach((x, j) => { info[x] = got[j]; }); }
+    const sideTid = side => side === 'home' ? homeTid : (side === 'away' ? awayTid : '');
+    const who = (pid, side) => { if (!pid) return null; const p = info[pid]; if (!p) return { id: pid, name: '', photo: '', identity: 'unresolved' }; const st = sideTid(side); return { id: pid, name: p.name, photo: p.photo, identity: 'ok', teamMatch: st ? (p.teamId === st) : null }; };
+    const events = evRaw.map(e => {
+      const ic = e.ic, side = tm(ic), t = hkyEventTime(e.markerP, ic.second, e.kind);
+      const o = { kind: e.kind, second: ic.second || 0, period: t.period, clock: t.clock, team: side };
+      if (t.mismatch) o.timeNote = 'period-length-unverified';
+      if (e.kind === 'goal') { o.hs = ic.home_score; o.as = ic.away_score; o.scorer = who(ic.player_id, side); o.assists = [ic.assists1_id, ic.assists2_id].filter(x => x).map(x => who(x, side)); }
+      else if (e.kind === 'penalty') { o.minute = ic.card_minute || 0; o.player = who(ic.player_id, side); }
+      else if (e.kind === 'disallowed') { o.player = who(ic.player_id, side); }
+      else if (e.kind === 'shootout') { o.scored = ic.type === 9; o.player = who(ic.player_id, side); }
+      return o;
+    });
+    // 점수 정합(진단): 득점 사건 수(취소골·승부샷 제외) = 연장 포함 누적 점수. 승부샷은 최종 승자에만 +1(hkyFinal).
+    const fin = hkyFinal(scores); const base = scores && ((scores.ot && scores.ot[0] != null) ? scores.ot : scores.ft);
+    const gh = events.filter(e => e.kind === 'goal' && e.team === 'home').length, ga = events.filter(e => e.kind === 'goal' && e.team === 'away').length;
+    const scoreCheck = base ? { goalEvents: [gh, ga], regPlusOt: [+base[0] || 0, +base[1] || 0], ok: gh === (+base[0] || 0) && ga === (+base[1] || 0), final: [fin.hs, fin.as], endNote: fin.endNote } : null;
+    const unresolved = events.reduce((n, e) => n + [e.scorer, e.player].concat(e.assists || []).filter(p => p && p.identity !== 'ok').length, 0);
+    res.json({ found: true, src, scores, periods: hkySetScores(scores), events, scoreCheck, unresolved, rawStats: (req.query.debug ? mine.stats : undefined) });
   } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
+});
+/* v690 H02: 하키 맞대결(H2H) — 공급사 계정의 diary 조회 허용 기간 안에서만(운영 실측 12/1: 2026-11-01 이전은 'Beyond the scope of account permissions').
+   H2H 전용·순위표 경로는 계정 권한 없음(실측: /ice_hockey/match/analysis·/ice_hockey/season/recent/table/detail·/ice_hockey/table/live → 'URL is not authorized'). 타 공급사로 우회하지 않음.
+   팀 판정은 TheSports 팀 ID(이름 매칭 없음). 공식 종료코드 경기만 승패 집계(예정·연기·취소 제외). 피리어드 점수는 공급 값만(없으면 만들지 않음). */
+const _hkyH2HCache = new Map();
+app.get('/api/hockey/h2h', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const hid = String(req.query.home || ''), aid = String(req.query.away || ''), mid = String(req.query.id || '').replace(/^ts/, '');
+  if (!/^[a-z0-9]{8,}$/i.test(hid) || !/^[a-z0-9]{8,}$/i.test(aid)) return res.json({ found: false, note: 'need-team-ids' });
+  const ck = hid + '|' + aid + '|' + mid; const c = _hkyH2HCache.get(ck); if (c && Date.now() - c.t < 600e3) return res.json(c.v);
+  try {
+    const now = Date.now(); const ymd = off => new Date(now - off * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+    let earliest = null, denied = null; const meet = [], seen = new Set();
+    for (let off = 0; off <= 45; off += 5) {
+      const offs = [0, 1, 2, 3, 4].map(k => off + k);
+      const ds = await Promise.all(offs.map(o => tsFetch('/ice_hockey/match/diary', { date: ymd(o) }, 3600e3, 8000).catch(e => ({ err: String((e && e.message) || e) }))));
+      let stop = false;
+      ds.forEach((d, i) => {
+        if (!d || d.err || !Array.isArray(d.results)) { if (d && d.err && /scope|permission/i.test(String(d.err))) { stop = true; if (!denied || offs[i] < denied.off) denied = { off: offs[i], date: ymd(offs[i]), body: String(d.err).slice(0, 120) }; } return; }
+        if (!earliest || ymd(offs[i]) < earliest) earliest = ymd(offs[i]);
+        const ex = d.results_extra || {}; const tn = {}; (ex.team || []).forEach(t => { tn[t.id] = { name: t.name, logo: t.logo || '' }; });
+        d.results.forEach(m => {
+          const H = String(m.home_team_id), A = String(m.away_team_id);
+          if (!((H === hid && A === aid) || (H === aid && A === hid))) return;
+          if (seen.has(m.id) || String(m.id) === mid) return; seen.add(m.id);
+          const st = Number(m.status_id); const finished = TS_HKY_FIN.has(st);
+          const f = hkyFinal(m.scores || null);
+          const per = {}; ['p1', 'p2', 'p3'].forEach(k => { if (m.scores && Array.isArray(m.scores[k])) per[k] = m.scores[k]; });
+          if (m.scores && Array.isArray(m.scores.ot) && Array.isArray(m.scores.ft)) per.ot = [(+m.scores.ot[0] || 0) - (+m.scores.ft[0] || 0), (+m.scores.ot[1] || 0) - (+m.scores.ft[1] || 0)];
+          if (m.scores && Array.isArray(m.scores.ap) && (+m.scores.ap[0] || +m.scores.ap[1])) per.so = m.scores.ap;
+          meet.push({ id: 'ts' + m.id, tsid: String(m.id), date: m.match_time ? new Date(m.match_time * 1000).toISOString() : '', homeId: H, awayId: A, home: (tn[H] || {}).name || '', away: (tn[A] || {}).name || '', homeLogo: (tn[H] || {}).logo || '', awayLogo: (tn[A] || {}).logo || '', status: st, finished, noPlay: TS_HKY_NOPLAY.has(st), hs: finished ? f.hs : null, as: finished ? f.as : null, endNote: finished ? f.endNote : '', periods: finished ? per : {} });
+        });
+      });
+      if (stop) break;
+    }
+    if (!earliest) return res.json({ found: false, note: 'diary-unavailable', denied });   // 조회 성공한 날짜가 하나도 없으면 '맞대결 없음'이 아니라 조회 실패
+    meet.sort((x, y) => String(y.date).localeCompare(String(x.date)));
+    const fin = meet.filter(m => m.finished && m.hs != null);
+    const sum = { played: fin.length, wins: { [hid]: 0, [aid]: 0 }, homeWins: 0, awayWins: 0, ot: 0, so: 0 };
+    fin.forEach(m => { const homeWon = m.hs > m.as; const w = homeWon ? m.homeId : m.awayId; sum.wins[w] = (sum.wins[w] || 0) + 1; if (homeWon) sum.homeWins++; else sum.awayWins++; if (m.endNote === 'OT') sum.ot++; if (m.endNote === 'SO') sum.so++; });
+    const today = new Date().toISOString().slice(0, 10);
+    const [rh, ra] = await Promise.all([tsTeamDiaryGames('hockey', hid, today).catch(() => null), tsTeamDiaryGames('hockey', aid, today).catch(() => null)]);
+    if (denied) delete denied.off;
+    const v = { found: true, src: 'thesports-diary', window: { from: earliest, to: ymd(0), limitedBy: denied ? 'account-permission' : 'scan-range', denied }, games: meet, summary: sum,
+      recent: { home: ((rh && rh.events) || []).slice(0, 5), away: ((ra && ra.events) || []).slice(0, 5) },
+      standings: { available: false, reason: 'provider-unauthorized', paths: ['/ice_hockey/season/recent/table/detail', '/ice_hockey/table/live'], body: 'URL is not authorized to access, please contact our business staff.' } };
+    _hkyH2HCache.set(ck, { t: Date.now(), v }); if (_hkyH2HCache.size > 500) _hkyH2HCache.delete(_hkyH2HCache.keys().next().value);
+    res.json(v);
+  } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 // ============================================================================
 // 🎮 e스포츠 (TheSports lol / dota2 / csgo=CS2) — 리스트/라이브
@@ -7135,8 +7242,11 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
     const BATCH = 14;
     for (let s = 0; s < offsets.length; s += BATCH) {
       const chunk = offsets.slice(s, s + BATCH);
-      const ds = await Promise.all(chunk.map(o => tsFetch(path, { date: ymdOf(o) }, 3600e3, 8000).catch(() => null)));
-      ds.forEach(d => {
+      const _tsDiaryFloor = (globalThis.__tsDiaryFloor = globalThis.__tsDiaryFloor || new Map());   // v690: diary 경로별 '조회 허용 최소 날짜(YYYYMMDD)' 학습값(프로세스 메모리)
+      const floor = _tsDiaryFloor.get(path); const live = chunk.filter(o => !(floor && ymdOf(o) < floor));
+      const ds = await Promise.all(live.map(o => tsFetch(path, { date: ymdOf(o) }, 3600e3, 8000).catch(() => null)));
+      ds.forEach((d, di) => {
+        if (d && d.err && /scope|permission/i.test(String(d.err))) { const y = ymdOf(live[di]); const f0 = _tsDiaryFloor.get(path); if (!f0 || y >= f0) _tsDiaryFloor.set(path, String(+y + 1)); return; }   // v690: 계정 허용 기간 밖 날짜 — 이후 이보다 이전 날짜는 호출하지 않음
         if (!d) return;
         const ex = d.results_extra || {};
         (ex.team || []).forEach(t => { teamNames[t.id] = t.name; teamLogos[t.id] = t.logo; });

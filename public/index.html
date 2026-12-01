@@ -3465,7 +3465,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(sport==="baseball"){ var ba=[["overview",t("overview")],trkTab()]; if(avp("box"))ba.push(["box",t("boxTab")]); ba.push(["chat",t("chat")]); return ba; }
     if(sport==="basketball"){ var ka=[["overview",t("overview")],trkTab()]; if(avp("bsklineup"))ka.push(["bsklineup",t("lineup")]); if(avp("box"))ka.push(["box",t("playerRec")]); if(avp("bskteam"))ka.push(["bskteam",t("teamStat")]); if(avp("bskflow"))ka.push(["bskflow",t("flowTab")]); if(avp("bskrec"))ka.push(["bskrec",t("recordTab")]); if(avp("bskrank"))ka.push(["bskrank",t("standings")]); ka.push(["chat",t("chat")]); return ka; }
     if(sport==="volleyball"){ var va=[["overview",t("overview")],trkTab()]; if(String(g&&g.id||"").indexOf("ts")===0)va.push(["vbstats",t("statsTab")]); va.push(["vbh2h",t("h2hTab")]); va.push(["vbrank",t("standings")]); va.push(["chat",t("chat")]); return va; }   // 맞대결·순위 탭은 항상 유지(지연·빈결과로 제거 금지) — 각 로더에서 상태 표시
-    if(sport==="hockey"){ var ha=[["overview",t("overview")],trkTab()]; if(avp("hkyev"))ha.push(["hkyev",t("eventsTab")]); ha.push(["chat",t("chat")]); return ha; }
+    if(sport==="hockey"){ var ha=[["overview",t("overview")],trkTab()]; if(avp("hkyev"))ha.push(["hkyev",t("eventsTab")]); if(String(g&&g.id||"").indexOf("ts")===0)ha.push(["hkyh2h",t("h2hTab")]); ha.push(["chat",t("chat")]); return ha; }   /* v690 H02: 맞대결 탭(공급사 허용 기간·상태를 탭 안에서 표시, 지연·빈결과로 제거 안 함) */
     if(sport==="esports"){ var ea=[["overview",t("overview")],trkTab()]; if(g&&g.game==="csgo")ea.push(["esmaps",tl({en:"Maps",ko:"맵",ja:"マップ",zh:"地图",es:"Mapas",hi:"मैप",vi:"Bản đồ",th:"แมป",ru:"Карты",de:"Maps",fr:"Cartes",it:"Mappe"})]); ea.push(["chat",t("chat")]); return ea; }
     return [["overview",t("overview")],["chat",t("chat")]];
   }
@@ -3509,7 +3509,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       //    선조회는 캐시 워밍용으로만 사용(결과가 있으면 _bskRecData에 저장, 없어도 드롭하지 않음).
       if(g.homeTid&&g.awayTid) fetch("/api/basketball/teamrecent?home="+encodeURIComponent(g.homeTid)+"&away="+encodeURIComponent(g.awayTid)+"&mid="+encodeURIComponent(g.tsid||"")+"&date="+encodeURIComponent(String(g.date||"").slice(0,10)||S.date)).then(function(r){return r.json()}).then(function(j){ if(!_dt||_dt.g!==g)return; var has=j&&j.found&&((j.home&&j.home.games&&j.home.games.length)||(j.away&&j.away.games&&j.away.games.length)||(j.h2h&&j.h2h.length)); if(has){ _bskRecData=j; _bskRecG=g; } }).catch(function(){});
     } else if(sport==="hockey"){
-      fetch("/api/hockey/live?id="+encodeURIComponent(g.id)).then(function(r){return r.json()}).then(function(j){ if(!_dt||_dt.g!==g)return; var ev=(j&&j.events)||[]; if(!ev.length&&stateOf(g)!=="scheduled") dtDrop("hkyev"); }).catch(function(){});
+      fetch("/api/hockey/live?id="+encodeURIComponent(g.id)+"&h="+encodeURIComponent(g.homeTid||"")+"&a="+encodeURIComponent(g.awayTid||"")).then(function(r){return r.json()}).then(function(j){ if(!_dt||_dt.g!==g)return; var ev=(j&&j.events)||[]; if(!ev.length&&stateOf(g)!=="scheduled") dtDrop("hkyev"); }).catch(function(){});
     } else if(sport==="esports"&&g.game==="csgo"){
       /* v669: 맵 탭 선조회 드롭 제거 — 응답이 비어도 탭 유지, 탭 안에서 안내 */
     } else if(sport==="volleyball"){
@@ -3575,6 +3575,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
       var b=$("#dtTrk"); if(!b)return;
+      if(j&&j.note==="provider-unavailable"){ b.style.height="auto"; b.style.minHeight="0"; b.innerHTML='<div class="trk-na" style="padding:8px 12px;font-size:12px;color:var(--muted,#8a93a3);background:var(--soft,#f3f5f8)">🎥 '+tl({en:"The pitch graphic isn't available for this sport right now. Scores and events below are unaffected.",ko:"이 종목의 경기장 그래픽은 현재 제공되지 않습니다. 아래 점수·이벤트는 정상 제공됩니다.",ja:"この種目の試合グラフィックは現在提供されていません。",zh:"该项目的比赛动画暂不提供。"})+'</div>'; return; }   // v690 H03: 위젯 상품 종료 종목 — 빈 '평가판 종료' 화면 대신 한 줄 안내
       if(!j||!j.url){ b.remove(); return; }   // 트래커 없으면 고정영역 제거(상세 본문은 그대로)
       b.innerHTML='<iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe>';
     }).catch(function(){ var b=$("#dtTrk"); if(b)b.remove(); });
@@ -3652,29 +3653,67 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
       if(!dtFresh(tk))return;
       if(!j||!j.url){
-        var why=(j&&j.note==="not-configured")?tl({en:"The live tracker is being set up.",ko:"라이브 트래커를 설정 중입니다.",ja:"トラッカーを設定中です。",zh:"追踪器配置中。",es:"Configurando el tracker.",hi:"ट्रैकर सेट हो रहा है।",vi:"Đang thiết lập.",th:"กำลังตั้งค่า",ru:"Настройка трекера.",de:"Tracker wird eingerichtet.",fr:"Configuration du suivi.",it:"Configurazione in corso."}):t("trackerNA");
+        var why=(j&&j.note==="provider-unavailable")?tl({en:"The pitch graphic isn't available for this sport right now. Scores and events are unaffected.",ko:"이 종목의 경기장 그래픽은 현재 제공되지 않습니다. 점수·이벤트는 정상 제공됩니다."}):(j&&j.note==="not-configured")?tl({en:"The live tracker is being set up.",ko:"라이브 트래커를 설정 중입니다.",ja:"トラッカーを設定中です。",zh:"追踪器配置中。",es:"Configurando el tracker.",hi:"ट्रैकर सेट हो रहा है।",vi:"Đang thiết lập.",th:"กำลังตั้งค่า",ru:"Настройка трекера.",de:"Tracker wird eingerichtet.",fr:"Configuration du suivi.",it:"Configurazione in corso."}):t("trackerNA");
         dtBody('<div class="msg"><div class="big">🎥</div>'+why+'</div>'); return;
       }
       dtBody('<div class="trk-wrap"><iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe></div>');
     }).catch(function(){ if(dtFresh(tk))dtBody('<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'); });
   }
-  // 🏒 하키 득점/페널티 타임라인 (TheSports detail_live incidents)
+  // 🏒 하키 득점/페널티 타임라인 (TheSports detail_live·live/history incidents)
+  //  v690 H01: 피리어드+MM:SS(공급 누적초를 피리어드 시각으로 변환, 판정 불일치면 피리어드만), 득점자·1/2차 도움·페널티 선수(하키 선수 엔터티 ID로 확인된 이름만).
+  //  이름 미확인이면 '선수 정보 확인 중'(원본 ID는 화면에 노출하지 않음). 사건 행은 삭제하지 않음.
+  function hkyWho(p){ if(!p)return ""; if(p.identity==="ok"&&p.name)return esc(p.name); return '<span style="color:var(--muted,#8a93a3)">'+tl({en:"Player info pending",ko:"선수 정보 확인 중",ja:"選手情報確認中",zh:"球员信息确认中",es:"Jugador por confirmar",hi:"खिलाड़ी जानकारी लंबित",vi:"Đang xác nhận cầu thủ",th:"กำลังยืนยันผู้เล่น",ru:"Игрок уточняется",de:"Spieler wird geprüft",fr:"Joueur en vérification",it:"Giocatore in verifica"})+'</span>'; }
+  function hkyTimeLbl(e){ var p=e.period||""; if(p==="SO")return "SO"; return p+(e.clock?(" "+e.clock):""); }
   function loadHockeyEvents(g){
-    dtLoading(); var tk=_dtTok;
-    fetch("/api/hockey/live?id="+encodeURIComponent(g.id)).then(function(r){return r.json();}).then(function(j){
-      if(!dtFresh(tk))return;
+    dtLoading(); var tk=_dtTok; var reqG=g;
+    fetch("/api/hockey/live?id="+encodeURIComponent(g.id)+"&h="+encodeURIComponent(g.homeTid||"")+"&a="+encodeURIComponent(g.awayTid||"")).then(function(r){return r.json();}).then(function(j){
+      if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return;
       var ev=(j&&j.events)||[];
       if(!ev.length){ dtNoData(tk,function(){ loadHockeyEvents(g); }); return; }   // v677: 클릭 후 빈 응답에도 탭 유지 + 재시도
-      function mmss(s){ s=+s||0; var m=Math.floor(s/60); return m+"'"; }
+      var astL=tl({en:"Assists",ko:"도움",ja:"アシスト",zh:"助攻",es:"Asist.",hi:"असिस्ट",vi:"Kiến tạo",th:"แอสซิสต์",ru:"Передачи",de:"Assists",fr:"Passes",it:"Assist"});
       var rows=ev.slice().reverse().map(function(e){
         var side=e.team==="home"?"h":(e.team==="away"?"a":"");
-        if(e.kind==="disallowed"||e.kind==="shootout"){ var lb2=e.kind==="disallowed"?("🚫 "+tl({en:"Goal disallowed",ko:"득점 취소"})):((e.scored?"🥅 ":"❌ ")+tl({en:e.scored?"Shootout goal":"Shootout miss",ko:e.scored?"승부샷 성공":"승부샷 실패"})); return '<div class="fe '+side+'"><span class="fcl">'+(e.kind==="shootout"?"SO":mmss(e.second))+'</span><span class="ftx">'+esc(lb2)+'</span></div>'; }   /* v684: 공식 incident 13·9·8 구분(종전엔 모두 페널티로 표기될 수 있었음) */
-        var ic=e.kind==="goal"?"🥅":"🟨";
-        var lbl=e.kind==="goal"?(tl({en:"Goal",ko:"득점",ja:"ゴール",zh:"进球",es:"Gol",hi:"गोल",vi:"Bàn",th:"ประตู",ru:"Гол",de:"Tor",fr:"But",it:"Gol"})+(e.hs!=null?(" "+e.hs+"–"+e.as):"")):(tl({en:"Penalty",ko:"페널티",ja:"ペナルティ",zh:"犯规",es:"Penal",hi:"पेनल्टी",vi:"Phạt",th:"ลงโทษ",ru:"Штраф",de:"Strafe",fr:"Pénalité",it:"Penalità"})+(e.minute?(" "+e.minute+"'"):""));
-        return '<div class="fe '+side+'"><span class="fcl">'+mmss(e.second)+'</span><span class="ftx">'+ic+' '+esc(lbl)+'</span></div>';
+        var tlb='<span class="fcl" style="min-width:64px">'+esc(hkyTimeLbl(e))+'</span>';
+        if(e.kind==="disallowed"||e.kind==="shootout"){ var lb2=e.kind==="disallowed"?("🚫 "+tl({en:"Goal disallowed",ko:"득점 취소"})):((e.scored?"🥅 ":"❌ ")+tl({en:e.scored?"Shootout goal":"Shootout miss",ko:e.scored?"승부샷 성공":"승부샷 실패"})); var pw=hkyWho(e.player); return '<div class="fe '+side+'">'+tlb+'<span class="ftx">'+esc(lb2)+(pw?' · '+pw:'')+'</span></div>'; }   /* v684: 공식 incident 13·9·8 구분 */
+        if(e.kind==="goal"){
+          var sc=e.scorer?hkyWho(e.scorer):"", as=(e.assists||[]).map(hkyWho).filter(Boolean);
+          return '<div class="fe '+side+'">'+tlb+'<span class="ftx">🥅 '+esc(tl({en:"Goal",ko:"득점",ja:"ゴール",zh:"进球",es:"Gol",hi:"गोल",vi:"Bàn",th:"ประตู",ru:"Гол",de:"Tor",fr:"But",it:"Gol"})+(e.hs!=null?(" "+e.hs+"–"+e.as):""))+(sc?' · <b>'+sc+'</b>':'')+(as.length?'<br><span style="font-size:11.5px;color:var(--muted,#8a93a3)">'+astL+': '+as.join(", ")+'</span>':'')+'</span></div>';
+        }
+        var pen=tl({en:"Penalty",ko:"페널티",ja:"ペナルティ",zh:"犯规",es:"Penal",hi:"पेनल्टी",vi:"Phạt",th:"ลงโทษ",ru:"Штраф",de:"Strafe",fr:"Pénalité",it:"Penalità"})+(e.minute?(" "+e.minute+tl({en:" min",ko:"분",ja:"分",zh:"分钟",es:" min",hi:" मि",vi:" phút",th:" นาที",ru:" мин",de:" Min",fr:" min",it:" min"})):"");
+        var pp=e.player?hkyWho(e.player):"";
+        return '<div class="fe '+side+'">'+tlb+'<span class="ftx">🟨 '+esc(pen)+(pp?' · '+pp:'')+'</span></div>';
       }).join("");
-      dtBody('<div class="flow">'+rows+'</div>');
+      var note=(ev.some(function(e){return e.timeNote;}))?'<div class="sv-foot">'+tl({en:"Some times show the period only (period length not verified for this league).",ko:"일부 사건은 피리어드만 표시합니다(이 리그의 피리어드 길이 미확인)."})+'</div>':'';
+      dtBody('<div class="flow">'+rows+'</div>'+note);
     }).catch(function(){ if(dtFresh(tk))dtBody('<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'); });
+  }
+  // 🏒 v690 H02: 하키 맞대결 — 공급사 조회 허용 기간의 같은 두 팀(TheSports 팀 ID) 경기만. 기간·제한을 명시, 종료 경기만 승패 집계.
+  function loadHockeyH2H(g){
+    if(!(g.homeTid&&g.awayTid)){ dtNA("🔗",tl({en:"Team IDs for this match aren't available.",ko:"이 경기의 팀 ID가 없어 맞대결을 조회할 수 없습니다."})); return; }
+    dtLoading(); var tk=_dtTok, reqG=g;
+    fetch("/api/hockey/h2h?home="+encodeURIComponent(g.homeTid)+"&away="+encodeURIComponent(g.awayTid)+"&id="+encodeURIComponent(g.id)).then(function(r){return r.json();}).then(function(j){
+      if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return;
+      if(!j||!j.found){ dtBody('<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'<div style="margin-top:10px;text-align:center"><button class="refbtn" id="hkH2HRetry">↻ '+t("retry")+'</button></div></div>'); var rb=$("#hkH2HRetry"); if(rb)rb.onclick=function(){ loadHockeyH2H(g); }; return; }
+      var w=j.window||{}, fmt=function(y){ return y?(y.slice(0,4)+"-"+y.slice(4,6)+"-"+y.slice(6,8)):""; };
+      var win='<div class="sv-foot" style="margin:0 2px 8px">'+tl({en:"Period searched: "+fmt(w.from)+" ~ "+fmt(w.to)+(w.limitedBy==="account-permission"?" (earlier dates are outside our data plan)":""),ko:"조회 기간: "+fmt(w.from)+" ~ "+fmt(w.to)+(w.limitedBy==="account-permission"?" (그 이전 경기는 현재 데이터 계약 조회 범위 밖)":"")})+'</div>';
+      var gs=(j.games||[]), fin=gs.filter(function(x){return x.finished&&x.hs!=null;});
+      var hWin=(j.summary&&j.summary.wins&&j.summary.wins[g.homeTid])||0, aWin=(j.summary&&j.summary.wins&&j.summary.wins[g.awayTid])||0;
+      var h='<div class="dt-sec-t">⚔️ '+t("h2hTab")+'</div>'+win;
+      if(!fin.length&&!gs.length) h+='<div class="msg" style="padding:14px">🤝 '+tl({en:"No meetings in the searched period.",ko:"조회 기간 안에 두 팀의 맞대결이 없습니다."})+'</div>';
+      else {
+        h+='<div class="vb-h2h-sum"><b>'+esc(g.home)+'</b> '+hWin+t("winShort")+' · <b>'+esc(g.away)+'</b> '+aWin+t("winShort")+' <span style="color:#8a93a3">('+fin.length+" "+t("matchesUnit")+(j.summary&&(j.summary.ot||j.summary.so)?" · OT "+j.summary.ot+" · SO "+j.summary.so:"")+')</span></div>';
+        h+=gs.map(function(x,i){ var pr=x.periods||{}, pl=["p1","p2","p3"].filter(function(k){return pr[k];}).map(function(k){return pr[k][0]+"-"+pr[k][1];}); if(pr.ot&&(pr.ot[0]||pr.ot[1]))pl.push("OT "+pr.ot[0]+"-"+pr.ot[1]); if(pr.so)pl.push("SO "+pr.so[0]+"-"+pr.so[1]);
+          var sc=x.finished&&x.hs!=null?(x.hs+" : "+x.as+(x.endNote?" ("+x.endNote+")":"")):(x.noPlay?tl({en:"Not played",ko:"미진행"}):tl({en:"Scheduled",ko:"예정"}));
+          return '<div class="sv-row hk-h2h" data-i="'+i+'" style="cursor:pointer;display:block"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:11px;color:var(--muted)">'+esc(locDate(x.date,true))+'</span><span style="font-weight:800">'+esc(sc)+'</span></div><div style="font-size:13px">'+esc(tnTeam(x.home,"hockey")||x.home)+' vs '+esc(tnTeam(x.away,"hockey")||x.away)+'</div>'+(pl.length?'<div style="font-size:11px;color:var(--muted)">'+esc(pl.join(" · "))+'</div>':'')+'</div>'; }).join("");
+      }
+      var rec=function(arr,nm,tid){ if(!arr||!arr.length)return ''; return '<div class="dt-sec-t" style="margin-top:14px">📈 '+esc(nm)+' · '+tl({en:"recent",ko:"최근 경기"})+'</div>'+arr.map(function(m){ var home=String(m.homeId)===String(tid); var my=home?m.hs:m.as, op=home?m.as:m.hs; var res=(my>op)?"W":(my<op?"L":"D"); return '<div class="sv-row hk-rec" data-m="'+esc(m.id)+'" data-h="'+esc(m.homeId||"")+'" data-a="'+esc(m.awayId||"")+'" data-hn="'+esc(m.home||"")+'" data-an="'+esc(m.away||"")+'" data-hs="'+esc(String(m.hs))+'" data-as="'+esc(String(m.as))+'" data-d="'+esc(m.date||"")+'" style="cursor:pointer"><div class="sl"><span style="font-size:11px;color:var(--muted)">'+esc(locDate(m.date,true))+'</span> '+(home?'vs ':'@ ')+esc(tnTeam(home?m.away:m.home,"hockey")||"")+'</div><div class="sr"><b>'+my+'–'+op+'</b> <span class="wdlc '+(res==="W"?"w":res==="L"?"l":"d")+'" style="font-size:10px;padding:1px 4px">'+res+'</span></div></div>'; }).join(""); };
+      h+=rec(j.recent&&j.recent.home,g.home,g.homeTid)+rec(j.recent&&j.recent.away,g.away,g.awayTid);
+      if(j.standings&&j.standings.available===false) h+='<div class="sv-foot" style="margin-top:12px">'+tl({en:"League standings for ice hockey aren't included in our current data plan.",ko:"아이스하키 리그 순위는 현재 데이터 계약에 포함되어 있지 않습니다."})+'</div>';
+      dtBody(h);
+      var lg=g.league||"";
+      document.querySelectorAll("#dtBody .hk-h2h").forEach(function(row){ row.onclick=function(){ var x=gs[+row.dataset.i]; if(!x)return; openTsPastMatch("hockey",{tsid:x.tsid,homeTid:x.homeId,awayTid:x.awayId,home:x.home,away:x.away,homeLogo:x.homeLogo,awayLogo:x.awayLogo,hs:x.hs,as:x.as,date:x.date,state:x.finished?"finished":"scheduled"},lg); }; });
+      document.querySelectorAll("#dtBody .hk-rec").forEach(function(row){ row.onclick=function(){ var d=row.dataset; if(!d.m)return; openTsPastMatch("hockey",{tsid:d.m,homeTid:d.h,awayTid:d.a,home:d.hn,away:d.an,hs:+d.hs,as:+d.as,date:d.d,state:"finished"},lg); }; });
+    }).catch(function(){ if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return; dtBody('<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'); });
   }
   // 🎮 e스포츠 개요 — 시리즈 스코어 + Bo
   function renderEsportsOverview(g){
@@ -3707,6 +3746,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(tab==="tracker"){ return loadTracker(g,sport); }
     if(tab==="overview"){ if(sport==="volleyball") return loadVolleyOverview(g); if(sport==="esports") return renderEsportsOverview(g); return renderOverview(g,sport); }
     if(sport==="hockey"&&tab==="hkyev"){ return loadHockeyEvents(g); }
+    if(sport==="hockey"&&tab==="hkyh2h"){ return loadHockeyH2H(g); }
     if(sport==="esports"&&tab==="esmaps"){ return loadEsportsMaps(g); }
     if(sport==="volleyball"){
       if(tab==="vbstats") return loadVolleyStats(g);
@@ -6637,11 +6677,20 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function loadPlayerSeason(sport,pid,info,box){
     info=info||{}; if(!box)return;
     function again(){ loadPlayerSeason(sport,pid,info,box); }
-    var g=(typeof _dt!=="undefined"&&_dt&&_dt.g&&(_dt.sport===sport))?_dt.g:null;
+    function _fbSeasonByTeam(ni){ ni.seasonId=""; ni.mid=""; ni._ctxTried=0; ni._noCtx=1; return loadPlayerSeason(sport,pid,ni,box); }
+    var g=(!info._noCtx&&typeof _dt!=="undefined"&&_dt&&_dt.g&&(_dt.sport===sport))?_dt.g:null;
     var url="";
     if(sport==="football"){
       var q=info.seasonId?("season="+encodeURIComponent(info.seasonId)):((info.mid||(g&&(g.tsid||g.id)))?("id="+encodeURIComponent(String(info.mid||g.tsid||g.id).replace(/^ts/,""))):"");
-      if(!q){ box.innerHTML=''; return; } url="/api/football/seasonstats?"+q;
+      /* v690 F01: 시즌·경기 문맥 없이 열린 경우 종전엔 영역을 조용히 지움(빈 기록처럼 보임) → 선수 엔터티의 소속팀(TheSports 팀 ID)으로 그 팀의 현재 시즌을 찾아 조회. */
+      if(!q){ if(info._ctxTried){ seaMsg(box,"📊",tl({en:"Couldn't determine this player's competition season.",ko:"이 선수의 대회·시즌 정보를 확인하지 못했습니다."})); return; }
+        box.innerHTML='<div class="sv-sec"><div class="sv-sh">📊 '+tl(SEA_L.season)+'</div><div class="msg" style="padding:12px"><div class="big">⏳</div></div></div>';
+        var _tid0=info.teamId||"";
+        var _step=function(tid){ if(!tid){ info._ctxTried=1; return loadPlayerSeason(sport,pid,info,box); }
+          fetch("/api/football/tsteam?id="+encodeURIComponent(tid)).then(function(r){return r.json();}).then(function(tj){ if(!box.isConnected)return; var ni=Object.assign({},info,{_ctxTried:1,teamId:tid}); if(tj&&tj.seasonId)ni.seasonId=tj.seasonId; loadPlayerSeason(sport,pid,ni,box); }).catch(function(){ if(box.isConnected)seaErr(box,again); }); };
+        if(_tid0) _step(_tid0); else fetch("/api/player?sport=football&id="+encodeURIComponent(pid)).then(function(r){return r.json();}).then(function(pj){ if(!box.isConnected)return; _step(pj&&pj.player&&pj.player.teamId||""); }).catch(function(){ if(box.isConnected)seaErr(box,again); });
+        return; }
+      url="/api/football/seasonstats?"+q;
     } else if(sport==="basketball"){
       var sid=info.seasonId||(g&&g.seasonId)||bskSeasonIdFor(info.teamId,info.league||(g&&g.league));
       var _tTid=String(info.teamId||"");
@@ -6653,6 +6702,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch(url).then(function(r){return r.json();}).then(function(j){
       if(!box.isConnected)return;
       var P=j&&j.found&&(j.players||[]).filter(function(x){return String(x.id)===String(pid);})[0];
+      if(!P&&sport==="football"&&!info.seasonId&&!info._ctxTried){ var ni2=Object.assign({},info,{mid:"",_noMid:1}); return _fbSeasonByTeam(ni2); }   // v690 F01: 경기 문맥의 대회에 이 선수가 없으면(다른 대회 경기 문맥) 소속팀 시즌으로 1회 재조회
       if(!P){ seaMsg(box,"📊",tl(SEA_L.noplayer)); return; }
       var L=function(k){return tl(SEA_LBL[k]);}, h='<div class="sv-sec">'+seaHead("",lg,j.seasonName||"")+'<div class="sv-card">';
       if(sport==="football"){
@@ -6907,7 +6957,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       hd.innerHTML='<div class="av">'+avatarHTML(photo,nm,num,50)+'</div><div class="fbps-nm"><b>'+esc(tnPlayer(rp.id,nm)||nm)+'</b><span>'+(pos?esc(pos):"")+(num!=null&&num!==""?((pos?" · ":"")+"#"+esc(String(num))):"")+(rp.team?" · "+esc(tnTeam(rp.team,"football")||rp.team):"")+'</span></div>'+
         (rt?'<div class="fbps-rt" style="background:'+rc(rt)+'">'+esc(String(rt))+'</div>':'')+
         '<button class="fbps-more" id="fbpsMore">'+tl({en:"More",ko:"더 보기",ja:"もっと見る",zh:"更多",es:"Más",hi:"और",vi:"Thêm",th:"ดูเพิ่ม",ru:"Ещё",de:"Mehr",fr:"Plus",it:"Altro"})+' ›</button><button class="fbps-x" id="fbpsX">✕</button>';
-      var mb=$("#fbpsMore"); if(mb)mb.onclick=function(){ close(); openPlayer("football",rp.id,nm,{photo:photo,number:num,pos:pos,team:rp.team,profile:true}); };
+      var mb=$("#fbpsMore"); if(mb)mb.onclick=function(){ var _sg=(typeof _dt!=="undefined"&&_dt&&_dt.g)?_dt.g:null; close(); openPlayer("football",rp.id,nm,{photo:photo,number:num,pos:pos,team:rp.team,teamId:rp.teamId||"",mid:(_sg&&_sg.id)||"",seasonId:(_sg&&_sg.seasonId)||"",league:(_sg&&(_sg.leagueOrig||_sg.league))||"",profile:true}); };   // v690 F01: 경기·시즌 문맥을 전역 상태가 아닌 인자로 명시 전달
       var xb=$("#fbpsX"); if(xb)xb.onclick=close;
     }
     function renderBody(mp,rp){
