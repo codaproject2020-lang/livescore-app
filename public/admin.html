@@ -183,6 +183,7 @@
         <label style="font-size:12px;font-weight:700">🏀 농구 <input id="trkBasketball" placeholder="https://widgets.thesports01.com/{language}/{version}/basketball?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin:2px 0 6px"><input type="checkbox" id="trkOddsOkBasketball"> 농구 위젯: 대시보드 profile 에서 배당(머니라인·오버언더·스프레드) 모듈 해제를 직접 확인함 — 체크 전에는 위젯을 표시하지 않습니다(v693)</label>
         <div style="margin:10px 0 6px;padding:10px;border:1px dashed #cbd3df;border-radius:10px"><b style="font-size:13px">🏀 농구 고급데이터 권한 확인</b> <button type="button" id="advProbeBtn" style="margin-left:8px;padding:4px 10px;border-radius:8px;border:1px solid #1f2a44;background:#1f2a44;color:#fff;font-weight:700;cursor:pointer">확인</button><div id="advProbeOut" style="font-size:12px;margin-top:6px;line-height:1.6"></div></div>
+        <div style="margin:10px 0 6px;padding:10px;border:1px dashed #cbd3df;border-radius:10px"><b style="font-size:13px">🗄️ DB 용량 정리</b> <button type="button" id="dbUsageBtn" style="margin-left:8px;padding:4px 10px;border-radius:8px;border:1px solid #1f2a44;background:#1f2a44;color:#fff;font-weight:700;cursor:pointer">용량 확인</button><div id="dbUsageOut" style="font-size:12px;margin-top:6px;line-height:1.7"></div></div>
         <label style="font-size:12px;font-weight:700">🏐 배구 <input id="trkVolleyball" placeholder="https://widgets.thesports01.com/{language}/{version}/volleyball?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;font-weight:700">⚾ 야구 <input id="trkBaseball" placeholder="https://widgets.thesports01.com/{language}/baseball?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;font-weight:700">🏒 하키 <input id="trkHockey" placeholder="https://widgets.thesports01.com/{language}/{version}/ice-hockey?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
@@ -300,6 +301,7 @@
 
   // v695: DB 상태 배지 — 메모리 모드면 이유(연결 오류 메시지·재시도 횟수·다음 재시도)를 그대로 표시
   function persistBadge(st){ const pe=$('#persist'); if(!pe)return; const d=st.db||{};
+    if(st.persist&&d.quotaFull){ pe.className='persist off'; pe.textContent='⚠️ DB 용량 가득(512MB) — 읽기만 됨, 새 기록 저장 안 됨 · 아래 "DB 용량 정리"에서 캐시를 지우세요'; return; }
     if(st.persist){ pe.className='persist on'; pe.textContent='🟢 DB 연결됨 (영구 저장)'; pe.title=''; return; }
     pe.className='persist off';
     let why = !d.uriSet ? 'MONGODB_URI 환경변수 없음' : (d.lastErr ? ('연결 실패: '+d.lastErr) : 'DB 연결 중…');
@@ -544,6 +546,16 @@
   if(KEY){ api('/api/admin/stats').then(j=>{ if(j&&j.ok) showDash(); else logout(); }).catch(()=>logout()); }
   // 30초마다 자동 새로고침
   setInterval(()=>{ if($('#wrap').style.display==='block'){ load(); loadAnalytics(); loadOps(); loadMetrics(); } }, 30000);
+  // v699: DB 용량 확인·정리(캐시·로그만, 확인창 후 운영자가 직접 실행)
+  async function dbUsage(){ const out=$('#dbUsageOut'); out.textContent='확인 중…';
+    try{ const j=await api('/api/admin/db/usage'); if(!j.ok){ out.textContent='확인 실패: '+(j.error||j.reason||''); return; }
+      out.innerHTML='<b>합계 약 '+j.totalMB+'MB / '+j.limitMB+'MB</b><br>'+j.collections.map(c=>'· '+c.name+' — '+(c.storageMB!=null?c.storageMB+'MB':'?')+(c.count!=null?' ('+c.count.toLocaleString()+'건)':'')+(c.cleanable?' <button type="button" class="dbClean" data-c="'+c.name+'" data-m="'+c.cleanable.mode+'" style="margin-left:6px;padding:1px 8px;border-radius:6px;border:1px solid #d23b3b;background:#fff;color:#d23b3b;font-weight:700;cursor:pointer">'+(c.cleanable.mode==='olderThan'?'30일 지난 기록 삭제':'비우기')+'</button> <span class="muted">'+c.cleanable.label+'</span>':'')).join('<br>'); }
+    catch(err){ out.textContent='확인 실패: '+err.message; } }
+  document.addEventListener('click',async e=>{ const t=e.target; if(!t)return;
+    if(t.id==='dbUsageBtn'){ dbUsage(); return; }
+    if(t.classList&&t.classList.contains('dbClean')){ const c=t.dataset.c, older=t.dataset.m==='olderThan';
+      if(!confirm('['+c+'] '+(older?'30일 지난 기록':'전체')+'을(를) 영구 삭제합니다. 되돌릴 수 없습니다. 진행할까요?'))return;
+      t.disabled=true; try{ const r=await apiPost('/api/admin/db/cleanup',{coll:c,confirm:c,days:30}); alert(r.ok?('삭제 완료: '+r.deleted+'건'):('실패: '+(r.error||''))); }catch(err){ alert('실패: '+err.message); } dbUsage(); } });
   // v698: 농구 고급데이터 권한 확인 버튼(주소 직접 입력 불필요)
   document.addEventListener('click',async e=>{ if(!e.target||e.target.id!=='advProbeBtn')return; const out=$('#advProbeOut'); out.textContent='확인 중…';
     try{ const j=await api('/api/admin/ts-probe/basketball'); const NM={bracket:'플레이오프 대진',playerAbility:'선수 능력치',coachHistory:'감독 경력',playerTransfer:'선수 이적',fibaMen:'FIBA 남자 랭킹',fibaWomen:'FIBA 여자 랭킹',teamInjury:'팀 부상',teamSquad:'팀 선수단'};
@@ -552,7 +564,7 @@
   // v695: 관리자 화면도 '현재 접속'에 포함(관리자 키 확인 시 '관리자'로 표시) + 접속 수만 10초마다 실시간 갱신
   let ADM_VID=''; try{ ADM_VID=localStorage.getItem('lu_adm_vid')||''; if(!ADM_VID){ ADM_VID='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); localStorage.setItem('lu_adm_vid',ADM_VID); } }catch(e){}
   function admPing(t){ try{ fetch('/api/track',{method:'POST',keepalive:t==='bye',headers:{'content-type':'application/json','x-admin-key':KEY},body:JSON.stringify({t:t||'ping',adm:1,vid:ADM_VID,p:'admin'})}).catch(()=>{}); }catch(e){} }
-  async function liveTick(){ if($('#wrap').style.display!=='block')return; admPing('ping'); try{ const st=await api('/api/admin/stats'); $('#cOnline').innerHTML=(st.online||0).toLocaleString()+'<small>명'+(st.onlineAdmin?' (관리자 '+st.onlineAdmin+')':'')+'</small>'; const an=$('#anOnline'); if(an) an.innerHTML=(st.online||0).toLocaleString()+'<small>명</small>'; persistBadge(st); }catch(e){} }
+  async function liveTick(){ if($('#wrap').style.display!=='block')return; admPing('ping'); try{ loadAnalytics(); }catch(e){}   /* v699: 접속자 목록도 같은 주기로 갱신(카드 숫자와 목록 일치) */ try{ const st=await api('/api/admin/stats'); $('#cOnline').innerHTML=(st.online||0).toLocaleString()+'<small>명'+(st.onlineAdmin?' (관리자 '+st.onlineAdmin+')':'')+'</small>'; const an=$('#anOnline'); if(an) an.innerHTML=(st.online||0).toLocaleString()+'<small>명</small>'; persistBadge(st); }catch(e){} }
   setInterval(()=>{ if(document.visibilityState==='visible') liveTick(); }, 10000);
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') liveTick(); else admPing('bye'); });
   window.addEventListener('pagehide',()=>admPing('bye'));

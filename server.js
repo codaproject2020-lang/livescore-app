@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v698';
+const APP_VERSION = 'v699';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -290,7 +290,7 @@ async function aggregateDaily(ev) {
 function pushEvent(ev) {
   EVENTS.push(ev);
   if (EVENTS.length > EVENTS_MAX) EVENTS.splice(0, EVENTS.length - EVENTS_MAX);
-  if (eventsCol) { ev._db = 1; eventsCol.insertOne(ev).catch(() => {}); }
+  if (eventsCol) { ev._db = 1; eventsCol.insertOne(ev).catch(_idxErr); }
   aggregateDaily(ev);   // 요약은 영구 보관(용량 최소)
 }
 
@@ -312,10 +312,15 @@ function userFromReq(req) { const tk = req.get('x-user-token') || (req.body && r
 // ============================================================
 const MONGODB_URI = (process.env.MONGODB_URI || process.env.DATABASE_URL || '').trim();
 let usersCol = null;   // 연결되면 회원 컬렉션, 아니면 null(메모리 모드)
+/* v699: Atlas 무료(M0) 512MB 용량 초과 시 '쓰기 차단'(읽기는 가능). 종전: 시작 시 인덱스 생성(쓰기)이 실패해 DB 전체를 못 쓰고 메모리 모드로 떨어짐
+   → 인덱스 실패는 무시하고 읽기는 계속(회원·방문자·푸시 구독 로드), 용량 초과 상태를 관리자에 표시하고 정리 도구 제공. */
+let _dbQuotaFull = 0, _dbRef = null;
+function _isQuotaErr(e) { return /space quota|over your space|Writes are blocked/i.test(String((e && (e.errmsg || e.message)) || e || '')); }
+function _idxErr(e) { if (_isQuotaErr(e)) _dbQuotaFull = Date.now(); }
 let _dbTries = 0, _dbLastErr = '', _dbLastErrAt = 0, _dbNextAt = 0, _dbConnectedAt = 0;
 /* v695: 관리자에 DB 상태를 그대로 보여줌(왜 메모리 모드인지). 접속 문자열·계정 정보는 지움. */
 function _dbSanitize(m) { return String(m || '').replace(/mongodb(\+srv)?:\/\/[^\s]+/ig, 'mongodb://***').replace(/(user|pass(word)?|auth)[=:][^\s&]+/ig, '$1=***').slice(0, 300); }
-function dbStatus() { return { connected: !!usersCol, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
+function dbStatus() { return { connected: !!usersCol, quotaFull: !!_dbQuotaFull, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
 async function initDB() {
   if (!MONGODB_URI) { console.log('[DB] MONGODB_URI 미설정 — 메모리 모드(재시작 시 회원 초기화)'); return; }
   if (usersCol) return;   // 이미 연결됨
@@ -323,14 +328,15 @@ async function initDB() {
     const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
     await client.connect();
     const db = client.db(process.env.MONGODB_DB || 'liveup');
+    _dbRef = db;   // v699: 관리자 용량 확인·정리용
     usersCol = db.collection('users');
-    await usersCol.createIndex({ id: 1 }, { unique: true });
+    await usersCol.createIndex({ id: 1 }, { unique: true }).catch(_idxErr);
     // 📊 접속 추적 — 원본은 최근 90일만(TTL 자동정리), 일별 요약은 영구 보관
     eventsCol = db.collection('events');
     statsCol = db.collection('stats_daily');
     try {
-      await eventsCol.createIndex({ ts: 1 });
-      await eventsCol.createIndex({ at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });   // 원본 90일 후 자동삭제
+      await eventsCol.createIndex({ ts: 1 }).catch(_idxErr);
+      await eventsCol.createIndex({ at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 }).catch(_idxErr);   // 원본 90일 후 자동삭제
       const _memEv = EVENTS.filter(e => !e._db);   // v695: 메모리 모드 중 쌓인 이벤트 — DB에 저장 후 합침
       if (_memEv.length) { _memEv.forEach(e => { e._db = 1; }); await eventsCol.insertMany(_memEv.map(e => Object.assign({}, e)), { ordered: false }).catch(() => {}); }
       const recent = await eventsCol.find({}).sort({ ts: -1 }).limit(EVENTS_MAX).toArray();
@@ -340,8 +346,8 @@ async function initDB() {
     // 👥 재방문자 컬렉션
     visitorsCol = db.collection('visitors');
     try {
-      await visitorsCol.createIndex({ key: 1 }, { unique: true });
-      await visitorsCol.createIndex({ last: -1 });
+      await visitorsCol.createIndex({ key: 1 }, { unique: true }).catch(_idxErr);
+      await visitorsCol.createIndex({ last: -1 }).catch(_idxErr);
       const vs = await visitorsCol.find({}).sort({ last: -1 }).limit(8000).toArray();
       vs.forEach(v => { const m = VISITORS.get(v.key); VISITORS.set(v.key, { key: v.key, name: (m && m.name) || v.name || '', count: (v.count || 0) + ((m && m.pend) || 0), first: Math.min(v.first || Infinity, (m && m.first) || Infinity) || 0, last: Math.max(v.last || 0, (m && m.last) || 0), ip: (m && m.ip) || v.ip || '', cc: (m && m.cc) || v.cc || '', bye: m && m.bye, admin: m && m.admin, pend: (m && m.pend) || 0 }); });
       // v695: 메모리 모드 중 방문 기록(pend) DB에 합산 저장 — 재시작해도 방문 수가 사라지지 않게
@@ -351,14 +357,14 @@ async function initDB() {
     // 🔔 웹푸시 구독 — 재시작·재배포 후에도 알림이 계속 오도록 DB에 영구 저장
     subsCol = db.collection('push_subs');
     try {
-      await subsCol.createIndex({ endpoint: 1 }, { unique: true });
+      await subsCol.createIndex({ endpoint: 1 }, { unique: true }).catch(_idxErr);
       const allSubs = await subsCol.find({}).toArray();
       for (const s of allSubs) { if (s.endpoint && s.sub) subs.set(s.endpoint, { sub: s.sub, fav: s.fav || [], prefs: s.prefs || {}, lang: s.lang || 'en' }); }
       console.log(`[DB] 푸시 구독 ${allSubs.length}건 로드`);
     } catch (e) { console.error('[DB] push_subs 초기화 실패:', e.message); }
     // 🛠️ 운영: 에러로그·기능토글·관리자알림 컬렉션
     try {
-      errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {});
+      errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {}).catch(_idxErr);
       configCol = db.collection('config'); _gnGuardLoadDb().catch(() => {});   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
       const c = await configCol.findOne({ _id: 'main' });
       if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
@@ -374,12 +380,12 @@ async function initDB() {
       for (const s of asList) { if (s.endpoint && s.sub) adminSubs.set(s.endpoint, s.sub); }
       console.log(`[DB] 운영 config/에러/관리자알림 로드 (관리자구독 ${asList.length})`);
       // 🎬 하이라이트 로드
-      try { highlightsCol = db.collection('highlights'); await highlightsCol.createIndex({ key: 1 }, { unique: true }).catch(() => {}); const hls = await highlightsCol.find({}).toArray(); for (const h of hls) { if (h.key) HIGHLIGHTS.set(h.key, h); } console.log(`[DB] 하이라이트 ${hls.length}건 로드`); } catch (e) { console.error('[DB] highlights 로드 실패:', e.message); }
+      try { highlightsCol = db.collection('highlights'); await highlightsCol.createIndex({ key: 1 }, { unique: true }).catch(() => {}).catch(_idxErr); const hls = await highlightsCol.find({}).toArray(); for (const h of hls) { if (h.key) HIGHLIGHTS.set(h.key, h); } console.log(`[DB] 하이라이트 ${hls.length}건 로드`); } catch (e) { console.error('[DB] highlights 로드 실패:', e.message); }
       // 🎬 하이라이트 자동탐색: 검수 대기 큐 + 제외(오연결 재등록 방지) 로드
-      try { hlQueueCol = db.collection('hl_queue'); await hlQueueCol.createIndex({ key: 1 }, { unique: true }).catch(() => {}); const qs = await hlQueueCol.find({}).toArray(); for (const q of qs) { if (q.key) HL_QUEUE.set(q.key, q); } hlExcludeCol = db.collection('hl_exclude'); const ex = await hlExcludeCol.find({}).toArray(); for (const e of ex) { if (e._id) HL_EXCLUDE.add(e._id); } console.log(`[DB] 하이라이트 큐 ${qs.length}건 · 제외 ${ex.length}건 로드`); } catch (e) { console.error('[DB] hl 큐/제외 로드 실패:', e.message); }
+      try { hlQueueCol = db.collection('hl_queue'); await hlQueueCol.createIndex({ key: 1 }, { unique: true }).catch(() => {}).catch(_idxErr); const qs = await hlQueueCol.find({}).toArray(); for (const q of qs) { if (q.key) HL_QUEUE.set(q.key, q); } hlExcludeCol = db.collection('hl_exclude'); const ex = await hlExcludeCol.find({}).toArray(); for (const e of ex) { if (e._id) HL_EXCLUDE.add(e._id); } console.log(`[DB] 하이라이트 큐 ${qs.length}건 · 제외 ${ex.length}건 로드`); } catch (e) { console.error('[DB] hl 큐/제외 로드 실패:', e.message); }
       // 🗄️ 농구 종료경기 박스/흐름 스냅샷 영속 저장(서버 재시작 후에도 유지). 48h TTL 자동정리.
-      try { bskSnapCol = db.collection('bsk_snap'); await bskSnapCol.createIndex({ at: 1 }, { expireAfterSeconds: 172800 }).catch(() => {}); const cnt = await bskSnapCol.estimatedDocumentCount().catch(() => 0); console.log(`[DB] 농구 스냅샷 컬렉션 준비(보존 ${cnt}건)`); } catch (e) { console.error('[DB] bsk_snap 초기화 실패:', e.message); }
-      try { fbPStatsCol = db.collection('fb_pstats'); await fbPStatsCol.createIndex({ at: 1 }, { expireAfterSeconds: 259200 }).catch(() => {}); const docs = await fbPStatsCol.find({}).limit(5000).toArray().catch(() => []); for (const d of docs) { if (d._id && d.ps) _fbPStats.set(d._id, { ps: d.ps, t: d.at ? +new Date(d.at) : Date.now() }); } console.log(`[DB] 축구 선수스탯 캐시 로드 ${docs.length}건`); } catch (e) { console.error('[DB] fb_pstats 초기화 실패:', e.message); }
+      try { bskSnapCol = db.collection('bsk_snap'); await bskSnapCol.createIndex({ at: 1 }, { expireAfterSeconds: 172800 }).catch(() => {}).catch(_idxErr); const cnt = await bskSnapCol.estimatedDocumentCount().catch(() => 0); console.log(`[DB] 농구 스냅샷 컬렉션 준비(보존 ${cnt}건)`); } catch (e) { console.error('[DB] bsk_snap 초기화 실패:', e.message); }
+      try { fbPStatsCol = db.collection('fb_pstats'); await fbPStatsCol.createIndex({ at: 1 }, { expireAfterSeconds: 259200 }).catch(() => {}).catch(_idxErr); const docs = await fbPStatsCol.find({}).limit(5000).toArray().catch(() => []); for (const d of docs) { if (d._id && d.ps) _fbPStats.set(d._id, { ps: d.ps, t: d.at ? +new Date(d.at) : Date.now() }); } console.log(`[DB] 축구 선수스탯 캐시 로드 ${docs.length}건`); } catch (e) { console.error('[DB] fb_pstats 초기화 실패:', e.message); }
       // 🌐 TheSports 한국어 번역(팀/리그) 영속 캐시 — 재시작 후에도 유지, 24h마다 갱신
       try { langCol = db.collection('ts_lang'); for (const sp of Object.keys(TS_LANG_SPORTS)) { const d = await langCol.findOne({ _id: sp }).catch(() => null); if (d && d.team) { TS_LANG[sp] = { team: d.team, comp: d.comp || {}, at: d.at || 0, loading: false }; } } console.log('[DB] TheSports 한국어 번역 캐시 로드'); } catch (e) { console.error('[DB] ts_lang 초기화 실패:', e.message); }
     } catch (e) { console.error('[DB] 운영 컬렉션 초기화 실패:', e.message); }
@@ -404,7 +410,7 @@ initDB();
 // 회원 1명 저장(업서트) — DB 있으면 영구 저장, 없으면 메모리만
 function persistUser(rec) {
   if (!usersCol || !rec || !rec.id) return;
-  usersCol.updateOne({ id: rec.id }, { $set: rec }, { upsert: true }).catch(e => console.error('[DB] upsert 실패:', e.message));
+  usersCol.updateOne({ id: rec.id }, { $set: rec }, { upsert: true }).catch(e => { _idxErr(e); console.error('[DB] upsert 실패:', e.message); });
 }
 // ✉️ 회원가입 안내 메일 발송 (Google Workspace SMTP · @liveup.fans)
 //   Render 환경변수: SMTP_USER=noreply@liveup.fans, SMTP_PASS=<Workspace 앱 비밀번호>
@@ -494,6 +500,48 @@ app.post('/api/admin/login', (req, res) => {
   res.json({ ok: !!(req.body && String(req.body.key) === ADMIN_KEY) });
 });
 // 회원 통계
+/* v699: DB 용량 확인·정리(관리자 전용). 정리는 '다시 만들어지는 캐시·로그'만 허용(회원·방문자·푸시구독·설정·하이라이트는 대상 아님).
+   삭제는 관리자 화면에서 운영자가 확인창으로 직접 실행 — 서버가 자동으로 지우지 않음. */
+const DB_CLEANABLE = {
+  bsk_snap: { label: '농구 경기 흐름·박스 스냅샷(캐시, 경기 중 다시 쌓임)', mode: 'all' },
+  fb_pstats: { label: '축구 선수 경기기록 캐시(다시 쌓임)', mode: 'all' },
+  ts_lang: { label: 'TheSports 한국어 번역 캐시(24시간 내 다시 받음)', mode: 'all' },
+  errors: { label: '서버 오류 로그', mode: 'all' },
+  hl_exclude: { label: '하이라이트 자동탐색 제외 목록', mode: 'none' },
+  events: { label: '접속·클릭 원본 로그(일별 요약은 stats_daily에 보존)', mode: 'olderThan' }
+};
+app.get('/api/admin/db/usage', async (req, res) => {
+  if (!adminOK(req)) return res.status(401).json({ ok: false, error: 'unauthorized' });
+  res.set('Cache-Control', 'no-store');
+  if (!_dbRef) return res.json({ ok: false, db: dbStatus(), reason: 'not-connected' });
+  const out = []; let total = 0;
+  try {
+    const cols = await _dbRef.listCollections({}, { nameOnly: true }).toArray();
+    for (const c of cols) {
+      const row = { name: c.name, count: null, sizeMB: null, storageMB: null, cleanable: DB_CLEANABLE[c.name] && DB_CLEANABLE[c.name].mode !== 'none' ? DB_CLEANABLE[c.name] : null };
+      try { row.count = await _dbRef.collection(c.name).estimatedDocumentCount(); } catch (e) {}
+      try { const st = await _dbRef.collection(c.name).aggregate([{ $collStats: { storageStats: {} } }]).toArray(); const ss = st[0] && st[0].storageStats; if (ss) { row.sizeMB = +((ss.size || 0) / 1048576).toFixed(1); row.storageMB = +(((ss.storageSize || 0) + (ss.totalIndexSize || 0)) / 1048576).toFixed(1); total += row.storageMB; } } catch (e) {}
+      out.push(row);
+    }
+  } catch (e) { return res.json({ ok: false, error: String((e && e.message) || e).slice(0, 200), db: dbStatus() }); }
+  out.sort((a, b) => (b.storageMB || 0) - (a.storageMB || 0));
+  res.json({ ok: true, db: dbStatus(), totalMB: +total.toFixed(1), limitMB: 512, collections: out });
+});
+app.post('/api/admin/db/cleanup', express.json(), async (req, res) => {
+  if (!adminOK(req)) return res.status(401).json({ ok: false, error: 'unauthorized' });
+  const name = String((req.body && req.body.coll) || ''); const cfg = DB_CLEANABLE[name];
+  if (!cfg || cfg.mode === 'none') return res.status(400).json({ ok: false, error: 'not-cleanable' });
+  if (!_dbRef) return res.json({ ok: false, error: 'not-connected' });
+  if (!(req.body && req.body.confirm === name)) return res.status(400).json({ ok: false, error: 'confirm-required' });   // 운영자 확인(컬렉션 이름 일치)
+  try {
+    let r;
+    if (cfg.mode === 'olderThan') { const days = Math.max(7, Math.min(365, +(req.body.days || 30))); r = await _dbRef.collection(name).deleteMany({ ts: { $lt: Date.now() - days * 864e5 } }); }
+    else r = await _dbRef.collection(name).deleteMany({});
+    console.log(`[DB] 관리자 정리: ${name} ${r.deletedCount}건 삭제`);
+    if (_dbQuotaFull) _dbQuotaFull = 0;   // 다음 쓰기 실패 시 다시 표시
+    res.json({ ok: true, coll: name, deleted: r.deletedCount });
+  } catch (e) { res.json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
+});
 app.get('/api/admin/stats', (req, res) => {
   if (!adminOK(req)) return res.status(401).json({ ok: false, error: 'unauthorized' });
   const now = Date.now();
