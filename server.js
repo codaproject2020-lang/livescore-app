@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v696';
+const APP_VERSION = 'v697';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -2783,7 +2783,8 @@ let TRACKER_OFF = new Set(String(process.env.TRACKER_OFF != null ? process.env.T
 // v693 (5차): 공급사 위젯 안 배당 슬라이드 노출 방지. 운영 관찰(2026-12-01): 농구 위젯(UBA·NBA) 2번째 슬라이드에 머니라인·오버언더·스프레드 표시.
 //   위젯 URL 옵션으로 배당을 끄는 공식 방법은 확인되지 않음 → 기본 정책: 배당이 관찰된 종목은 위젯을 표시하지 않음(점수·사건·통계는 자체 화면으로 계속 제공).
 //   대시보드 profile 에서 배당 모듈을 끈 뒤 운영자가 '배당 없음 확인' 처리한 종목만 다시 표시(관리자 POST /api/admin/tracker {oddsOk:[...]}).
-let TRACKER_ODDS_BLOCK = new Set(String(process.env.TRACKER_ODDS_BLOCK == null ? 'basketball' : process.env.TRACKER_ODDS_BLOCK).split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+/* v697: 운영자(CEO) 직접 지시 — 농구 위젯도 종료 경기 포함 항상 표시. 기본 차단 종목 없음(필요 시 env TRACKER_OFF/관리자 설정으로만 끔) */
+let TRACKER_ODDS_BLOCK = new Set(String(process.env.TRACKER_ODDS_BLOCK == null ? '' : process.env.TRACKER_ODDS_BLOCK).split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 let TRACKER_ODDS_OK = new Set();   // 운영자가 대시보드에서 배당 모듈 해제를 확인한 종목
 // e스포츠 트래커는 종목(게임)별 템플릿 사용 — req.query.game 으로 선택
 function esTrackerKey(game) { return ES_GAMES && ES_GAMES[game] ? game : ''; }
@@ -2860,6 +2861,34 @@ app.get('/api/basketball/fixmap', async (req, res) => {
     if (r) res.json({ found: true, matchId: r.matchId, homeTid: r.homeTid, awayTid: r.awayTid, leagueId: r.leagueId });
     else res.json({ found: false });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
+/* v697: 농구 고급 데이터(TheSports ADVANCED DATA) 권한·응답 확인용(관리자 전용). 공식 문서 경로 그대로 1회씩 조회, 값은 요약만(키·토큰 미포함).
+   이미 적용: 팀 부상(team/injury/list)·팀 선수단(team/squad/list)·시즌 선수/팀 통계(season/recent/*, season/*_stats/list).
+   미적용 확인 대상: 대진표(bracket/season)·선수 능력치(player/ability/list)·감독 경력(coach/history/list)·이적(player/transfer/list)·FIBA 랭킹(ranking/fiba/men|women). */
+app.get('/api/admin/ts-probe/basketball', async (req, res) => {
+  if (!adminOK(req)) return res.status(401).json({ ok: false, error: 'unauthorized' });
+  res.set('Cache-Control', 'no-store');
+  const season = String(req.query.season || '');
+  const list = [
+    ['bracket', '/basketball/bracket/season', season ? { uuid: season } : null],
+    ['playerAbility', '/basketball/player/ability/list', { page: 1 }],
+    ['coachHistory', '/basketball/coach/history/list', { page: 1 }],
+    ['playerTransfer', '/basketball/player/transfer/list', { page: 1 }],
+    ['fibaMen', '/basketball/ranking/fiba/men', {}],
+    ['fibaWomen', '/basketball/ranking/fiba/women', {}],
+    ['teamInjury', '/basketball/team/injury/list', { page: 1 }],
+    ['teamSquad', '/basketball/team/squad/list', { page: 1 }]
+  ];
+  const out = {};
+  for (const [k, path, q] of list) {
+    if (!q) { out[k] = { skipped: 'need ?season=<시즌ID>' }; continue; }
+    try {
+      const r = await tsFetch(path, q, 60000, 12000);
+      const res0 = r && r.results; const arr = Array.isArray(res0) ? res0 : (res0 && typeof res0 === 'object' ? [res0] : []);
+      out[k] = { code: r && r.code, msg: r && r.msg ? String(r.msg).slice(0, 120) : undefined, total: r && r.query ? r.query.total : arr.length, keys: arr[0] && typeof arr[0] === 'object' ? Object.keys(arr[0]).slice(0, 15) : [] };
+    } catch (e) { out[k] = { error: String((e && e.message) || e).slice(0, 160) }; }
+  }
+  res.json({ ok: true, at: new Date().toISOString(), probe: out });
 });
 app.get('/api/tracker', async (req, res) => {
   const sport = String(req.query.sport || 'football').toLowerCase();
