@@ -5178,8 +5178,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       var PEND=tl({en:"Checking player info",ko:"선수 정보 확인 중",ja:"選手情報確認中",zh:"球员信息确认中"});
       function side(arr,nm){ if(!arr||!arr.length)return '';
         return '<div class="inj-team">'+esc(tnTeam(nm,"basketball")||nm)+'</div>'+arr.map(function(p){
-          var ok=p.identity!=="unresolved"&&p.name;
-          var photo=(p.photo&&/\/basketball\/player\//.test(p.photo))?p.photo:"";
+          var ok=p.identity==="ok"&&p.name;   /* v687: 서버가 선수 엔터티로 확인한 행만 이름·사진 표시(검증 표시 없는 응답은 확인 중) */
+          var photo=(ok&&p.photo)?p.photo:"";   /* v687: 서버가 선수 엔터티 응답에서만 채운 photo 사용(URL 형식으로 판정 안 함), 신원 미확인 행은 기본 아바타 */
           var nmTxt=ok?(tnPlayer(p.id,p.name)||p.name):PEND;
           return '<div class="inj-row" data-pid="'+esc(p.id||"")+'"><span class="inj-av">'+avatarHTML(photo,ok?p.name:"",null,34)+'</span><div class="inj-i"><div class="inj-nm'+(ok?'':' inj-pend')+'">'+esc(nmTxt)+'</div><div style="font-size:11.5px;color:var(--muted)">'+esc(injType(p.type))+(p.reason?(' · '+esc(p.reason)):'')+'</div></div></div>';
         }).join("");

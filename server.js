@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v686';
+const APP_VERSION = 'v687';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6580,7 +6580,7 @@ function _fbMergeStatContainer(c, pushStat, seen) {
 /* Phase1(v686) 원인: 부상 원문 필드는 player_id(선수 ID)인데 종전엔 팀 이름 해석(bskResolveNames → /basketball/team/list?uuid=<선수ID>)으로 조회.
    팀·선수 ID는 별개 테이블이라 같은 문자열이 다른 팀으로 존재 → 'Zimbabwe Women·Toyota Antelopes Women·Jordan U16' + 팀 로고, 없으면 빈 이름.
    수정: 농구 '선수' 테이블(/basketball/player/list)로만 신원 조회, 캐시 키 = basketball:player:<id>(팀 캐시와 분리), 응답 id·이미지 경로 검증. */
-const _bskPlayerInfo = new Map();   // key 'basketball:player:<id>' -> { v:{name,photo,teamId}|null, t }
+const _bskPlayerInfo = new Map();   // key 'basketball:player:<id>' -> { v:{name,photo,teamId}|null, t }  캐시 정책: 성공 6시간, 실패(null) 10분 후 재조회, 프로세스 메모리(재시작 시 비움), 팀 캐시(_bskTeamName)와 키·저장소 분리
 const _bskInjDiag = [];             // 신원 해석 실패 기록(최근 50건)
 async function bskPlayerInfo(id) {
   if (!id) return null;
@@ -6591,7 +6591,7 @@ async function bskPlayerInfo(id) {
     const r = await tsFetch('/basketball/player/list', { uuid: id }, 6 * 3600e3, 8000);
     const q = r && Array.isArray(r.results) ? r.results[0] : null;
     if (q && String(q.id) === String(id) && q.name) {   // 엔터티 검증: 요청한 선수 ID와 응답 ID가 같아야 채택
-      const photo = (typeof q.logo === 'string' && /\/basketball\/player\//.test(q.logo)) ? q.logo : '';   // 팀 로고·국기 경로는 선수 사진으로 쓰지 않음
+      const photo = (typeof q.logo === 'string' && /^https?:\/\//.test(q.logo)) ? q.logo : '';   /* v687: 출처 기준 — 이 값은 /basketball/player/list(선수 엔터티, id 일치) 응답에서만 옴. URL 경로·CDN 형식으로 선수 여부를 판정하지 않음 */
       v = { name: q.name, photo, teamId: q.team_id ? String(q.team_id) : '' };
     }
   } catch (e) { v = null; }
