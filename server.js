@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v697';
+const APP_VERSION = 'v698';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -4650,6 +4650,106 @@ function bskAnalysisRow(row) {
 }
 // 공급사 권한 밖 응답(code 405 'Beyond the scope of account permissions') 판별 — 실패(null)·빈 결과와 구분.
 function tsDenied(d) { return !!(d && (d.code === 405 || /permission|not authorized/i.test(String(d.msg || d.err || '')))); }
+/* ===== v698: 농구 고급 데이터(ADVANCED DATA) — 운영 권한 확인(12/1 관리자 조회: 모두 code 0) =====
+   선수 능력치 /basketball/player/ability/list · 선수 이적 /basketball/player/transfer/list · 감독 /basketball/coach/list(team_id) + 경력 /basketball/coach/history/list
+   FIBA 랭킹 /basketball/ranking/fiba/men|women · 플레이오프 대진 /basketball/bracket/season(시즌 ID). 공급사 값만 표시(추정·0 채우기 없음). */
+const _bskAdv = new Map();
+async function _bskAdvGet(key, ttl, fn) {
+  const h = _bskAdv.get(key); if (h && Date.now() - h.t < ttl) return h.v;
+  const v = await fn(); if (v && v.st !== 'failed') { _bskAdv.set(key, { t: Date.now(), v }); if (_bskAdv.size > 4000) _bskAdv.delete(_bskAdv.keys().next().value); }
+  return v;
+}
+function _advSt(r) { return !r ? 'failed' : (tsDenied(r) ? 'denied' : (r.code && r.code !== 0 ? 'failed' : 'ok')); }
+function _abilityParse(x) {
+  if (!x) return null;
+  const ab = (x.ability || []).filter(a => Array.isArray(a)).map(a => ({ type: +a[0], val: a[1] != null ? +a[1] : null })).filter(a => a.type && a.val != null);
+  const det = (x.ability_detail || []).filter(a => Array.isArray(a)).map(a => ({ type: +a[0], items: a.slice(1).filter(b => Array.isArray(b)).map(b => ({ sub: +b[0], val: b[1] != null ? +b[1] : null })).filter(b => b.sub && b.val != null) }));
+  if (!ab.length && x.comprehensive == null) return null;
+  return { comprehensive: x.comprehensive != null ? +x.comprehensive : null, ability: ab, detail: det, updatedAt: x.updated_at || null };
+}
+app.get('/api/basketball/player/adv', async (req, res) => {
+  const id = String(req.query.id || '').replace(/^ts/, '');
+  if (!/^[a-z0-9]{6,}$/i.test(id)) return res.json({ found: false, error: 'bad id' });
+  res.set('Cache-Control', 'public, max-age=600');
+  const [ab, tr] = await Promise.all([
+    _bskAdvGet('ab|' + id, 12 * 3600e3, async () => { const r = await tsFetch('/basketball/player/ability/list', { uuid: id }, 12 * 3600e3, 9000).catch(() => null); const st = _advSt(r); const x = st === 'ok' ? ((r.results || []).find(y => String(y.id) === id) || null) : null; return { st: st === 'ok' && !x ? 'empty' : st, v: _abilityParse(x) }; }),
+    _bskAdvGet('tr|' + id, 12 * 3600e3, async () => { const r = await tsFetch('/basketball/player/transfer/list', { uuid: id }, 12 * 3600e3, 9000).catch(() => null); const st = _advSt(r); const x = st === 'ok' ? ((r.results || []).find(y => String(y.id) === id) || null) : null;
+      const list = ((x && x.transfer) || []).map(t => ({ fromId: t.from_team_id || '', from: t.from_team_name || '', toId: t.to_team_id || '', to: t.to_team_name || '', type: +t.transfer_type || 0, time: t.transfer_time || null, fee: t.transfer_fee || null })).sort((a, b) => (b.time || 0) - (a.time || 0));
+      return { st: st === 'ok' && !list.length ? 'empty' : st, v: list }; })
+  ]);
+  // 이적 팀 로고(이름은 공급사 원문 사용)
+  try { const ids = []; (tr.v || []).forEach(t => { if (t.fromId) ids.push(t.fromId); if (t.toId) ids.push(t.toId); }); const nm = ids.length ? await bskResolveNames(ids.slice(0, 24)).catch(() => ({})) : {}; (tr.v || []).forEach(t => { t.fromLogo = (nm[t.fromId] && nm[t.fromId].logo) || ''; t.toLogo = (nm[t.toId] && nm[t.toId].logo) || ''; if (!t.from && nm[t.fromId]) t.from = nm[t.fromId].name; if (!t.to && nm[t.toId]) t.to = nm[t.toId].name; }); } catch (e) {}
+  res.json({ found: !!(ab.v || (tr.v && tr.v.length)), ability: ab.v, transfers: tr.v || [], status: { ability: ab.st, transfer: tr.st } });
+});
+// 감독 색인: coach/list 전체(페이지, 24h) → team_id → 감독(1=감독 우선)
+let _bskCoachIdx = { t: 0, map: null, loading: null };
+async function bskCoachIndex() {
+  if (_bskCoachIdx.map && Date.now() - _bskCoachIdx.t < 24 * 3600e3) return _bskCoachIdx.map;
+  if (_bskCoachIdx.loading) return _bskCoachIdx.loading;
+  _bskCoachIdx.loading = (async () => {
+    const map = new Map(); let ok = false;
+    for (let page = 1; page <= 15; page++) {
+      const r = await tsFetch('/basketball/coach/list', { page }, 24 * 3600e3, 15000).catch(() => null);
+      if (!r || tsDenied(r)) break; ok = true;
+      const arr = r.results || []; if (!arr.length) break;
+      arr.forEach(c => { if (!c || !c.team_id) return; const cur = map.get(c.team_id); const rank = c.type === 1 ? 0 : (c.type === 3 ? 2 : 1); if (!cur || rank < cur._r) map.set(c.team_id, { id: c.id, name: c.name || '', logo: c.logo || '', type: c.type || 0, countryId: c.country_id || '', birthday: c.birthday || null, _r: rank }); });
+    }
+    if (ok) { _bskCoachIdx = { t: Date.now(), map, loading: null }; return map; }
+    _bskCoachIdx.loading = null; return null;
+  })();
+  return _bskCoachIdx.loading;
+}
+const _fibaRank = {};
+async function bskFiba(g) {
+  return _bskAdvGet('fiba|' + g, 24 * 3600e3, async () => { const r = await tsFetch('/basketball/ranking/fiba/' + g, {}, 24 * 3600e3, 12000).catch(() => null); const st = _advSt(r); const items = (st === 'ok' && r.results && r.results.items) || []; return { st, v: { pubTime: (r && r.results && r.results.pub_time) || null, items } }; });
+}
+app.get('/api/basketball/team/adv', async (req, res) => {
+  const id = String(req.query.id || '').replace(/^ts/, '');
+  if (!/^[a-z0-9]{6,}$/i.test(id)) return res.json({ found: false, error: 'bad id' });
+  res.set('Cache-Control', 'public, max-age=600');
+  let coach = null, coachSt = 'empty';
+  try {
+    const idx = await bskCoachIndex(); if (!idx) coachSt = 'failed';
+    const c = idx && idx.get(id);
+    if (c) {
+      coach = { id: c.id, name: c.name, logo: c.logo, type: c.type, birthday: c.birthday, history: [] }; coachSt = 'ok';
+      const h = await _bskAdvGet('ch|' + c.id, 12 * 3600e3, async () => { const r = await tsFetch('/basketball/coach/history/list', { uuid: c.id }, 12 * 3600e3, 9000).catch(() => null); const st = _advSt(r); const x = st === 'ok' ? ((r.results || []).find(y => String(y.id) === String(c.id)) || null) : null; return { st, v: (x && x.history) || [] }; });
+      const hist = (h.v || []).map(e => ({ teamId: e.team_id || '', position: e.position || 0, joined: e.joined || null, until: e.contract_until || null, matches: e.matches != null ? +e.matches : null, win: e.win != null ? +e.win : null, lose: e.lose != null ? +e.lose : null })).sort((a, b) => (b.joined || 0) - (a.joined || 0));
+      const nm = hist.length ? await bskResolveNames(hist.map(e => e.teamId).slice(0, 20)).catch(() => ({})) : {};
+      hist.forEach(e => { e.team = (nm[e.teamId] && nm[e.teamId].name) || ''; e.logo = (nm[e.teamId] && nm[e.teamId].logo) || ''; });
+      coach.history = hist;
+    }
+  } catch (e) { coachSt = 'failed'; }
+  let fiba = null;
+  try { for (const g of ['men', 'women']) { const f = await bskFiba(g); const it = ((f.v && f.v.items) || []).find(x => String(x.team_id) === id); if (it) { fiba = { gender: g, ranking: it.ranking, regionId: it.region_id, regionRanking: it.region_ranking, points: it.points, change: it.position_changed, pubTime: f.v.pubTime }; break; } } } catch (e) {}
+  res.json({ found: !!(coach || fiba), coach, fiba, status: { coach: coachSt } });
+});
+app.get('/api/basketball/fiba', async (req, res) => {
+  const g = String(req.query.g || 'men') === 'women' ? 'women' : 'men';
+  res.set('Cache-Control', 'public, max-age=3600');
+  const f = await bskFiba(g); const items = ((f.v && f.v.items) || []).slice().sort((a, b) => (a.ranking || 999) - (b.ranking || 999)).slice(0, 100);
+  const nm = await bskResolveNames(items.slice(0, 48).map(x => x.team_id)).catch(() => ({}));
+  res.json({ found: items.length > 0, status: f.st, gender: g, pubTime: f.v && f.v.pubTime, rows: items.map(x => ({ teamId: x.team_id, team: (nm[x.team_id] && nm[x.team_id].name) || '', logo: (nm[x.team_id] && nm[x.team_id].logo) || '', ranking: x.ranking, regionId: x.region_id, regionRanking: x.region_ranking, points: x.points, change: x.position_changed })) });
+});
+// 플레이오프 대진: 대회 → 현재 시즌(season/list 또는 일정표 season_id) → bracket/season
+app.get('/api/basketball/bracket', async (req, res) => {
+  const comp = String(req.query.comp || ''); let season = String(req.query.season || '');
+  if (!comp && !season) return res.json({ found: false, error: 'need comp' });
+  res.set('Cache-Control', 'public, max-age=900');
+  try {
+    if (!season) { const sl = await tsFetch('/basketball/season/list', { uuid: comp }, 6 * 3600e3, 9000).catch(() => null); const ss = (sl && sl.results) || []; const cur = ss.find(x => x && x.is_current == 1) || ss.slice().sort((a, b) => (+b.start_time || 0) - (+a.start_time || 0))[0]; season = (cur && cur.id) || (await _bskSeasonFromDiary(comp).catch(() => '')) || ''; }
+    if (!season) return res.json({ found: false, reason: 'no-season' });
+    const b = await _bskAdvGet('br|' + season, 30 * 60e3, async () => { const r = await tsFetch('/basketball/bracket/season', { uuid: season }, 30 * 60e3, 12000).catch(() => null); const st = _advSt(r); return { st, v: (st === 'ok' && r.results) || null }; });
+    const R = b.v || {}; const mus = R.match_ups || [];
+    if (!mus.length) return res.json({ found: false, season, status: b.st, reason: b.st === 'ok' ? 'empty' : b.st });
+    const ids = []; mus.forEach(m => { if (m.home_team_id) ids.push(m.home_team_id); if (m.away_team_id) ids.push(m.away_team_id); });
+    const nm = await bskResolveNames(ids).catch(() => ({}));
+    const T = id => ({ id: id || '', name: (nm[id] && nm[id].name) || '', logo: (nm[id] && nm[id].logo) || '' });
+    const rounds = (R.rounds || []).slice().sort((a, b) => (a.number || 0) - (b.number || 0)).map(rd => ({ id: rd.id, name: rd.name || '', abbr: rd.abbr || '', number: rd.number || 0, bracketId: rd.bracket_id || '',
+      matchups: mus.filter(m => m.round_id === rd.id).sort((a, b) => (a.number || 0) - (b.number || 0)).map(m => ({ id: m.id, number: m.number || 0, bestOf: ({ 1: 1, 8: 3, 9: 5, 10: 7 })[m.type_id] || null, state: m.state_id || 0, home: T(m.home_team_id), away: T(m.away_team_id), hs: m.home_score != null ? +m.home_score : null, as: m.away_score != null ? +m.away_score : null, winner: m.winner_team_id || '', matchIds: m.match_ids || [], note: m.note || '' })) })).filter(rd => rd.matchups.length);
+    res.json({ found: rounds.length > 0, season, brackets: (R.brackets || []).map(x => ({ id: x.id, name: x.name || '' })), rounds });
+  } catch (e) { res.json({ found: false, error: String((e && e.message) || e).slice(0, 120) }); }
+});
 app.get('/api/basketball/teamrecent', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const homeId = String(req.query.home || ''), awayId = String(req.query.away || ''), mid = String(req.query.mid || '').replace(/^ts/, '');

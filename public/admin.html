@@ -182,6 +182,7 @@
         <label style="font-size:12px;font-weight:700">⚽ 축구 <input id="trkFootball" placeholder="https://widgets.thesports01.com/{language}/{version}/football?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;font-weight:700">🏀 농구 <input id="trkBasketball" placeholder="https://widgets.thesports01.com/{language}/{version}/basketball?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin:2px 0 6px"><input type="checkbox" id="trkOddsOkBasketball"> 농구 위젯: 대시보드 profile 에서 배당(머니라인·오버언더·스프레드) 모듈 해제를 직접 확인함 — 체크 전에는 위젯을 표시하지 않습니다(v693)</label>
+        <div style="margin:10px 0 6px;padding:10px;border:1px dashed #cbd3df;border-radius:10px"><b style="font-size:13px">🏀 농구 고급데이터 권한 확인</b> <button type="button" id="advProbeBtn" style="margin-left:8px;padding:4px 10px;border-radius:8px;border:1px solid #1f2a44;background:#1f2a44;color:#fff;font-weight:700;cursor:pointer">확인</button><div id="advProbeOut" style="font-size:12px;margin-top:6px;line-height:1.6"></div></div>
         <label style="font-size:12px;font-weight:700">🏐 배구 <input id="trkVolleyball" placeholder="https://widgets.thesports01.com/{language}/{version}/volleyball?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;font-weight:700">⚾ 야구 <input id="trkBaseball" placeholder="https://widgets.thesports01.com/{language}/baseball?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
         <label style="font-size:12px;font-weight:700">🏒 하키 <input id="trkHockey" placeholder="https://widgets.thesports01.com/{language}/{version}/ice-hockey?profile=...&uuid={match_uuid}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12px"></label>
@@ -543,6 +544,11 @@
   if(KEY){ api('/api/admin/stats').then(j=>{ if(j&&j.ok) showDash(); else logout(); }).catch(()=>logout()); }
   // 30초마다 자동 새로고침
   setInterval(()=>{ if($('#wrap').style.display==='block'){ load(); loadAnalytics(); loadOps(); loadMetrics(); } }, 30000);
+  // v698: 농구 고급데이터 권한 확인 버튼(주소 직접 입력 불필요)
+  document.addEventListener('click',async e=>{ if(!e.target||e.target.id!=='advProbeBtn')return; const out=$('#advProbeOut'); out.textContent='확인 중…';
+    try{ const j=await api('/api/admin/ts-probe/basketball'); const NM={bracket:'플레이오프 대진',playerAbility:'선수 능력치',coachHistory:'감독 경력',playerTransfer:'선수 이적',fibaMen:'FIBA 남자 랭킹',fibaWomen:'FIBA 여자 랭킹',teamInjury:'팀 부상',teamSquad:'팀 선수단'};
+      out.innerHTML=Object.keys(j.probe||{}).map(k=>{ const v=j.probe[k]; const ok=v&&v.code===0; return (ok?'✅ ':(v&&v.skipped?'➖ ':'❌ '))+(NM[k]||k)+' — '+(ok?('정상 (건수 '+(v.total!=null?v.total:'-')+')'):(v.skipped?'시즌ID 필요(경기 순위표 화면에서 자동 사용)':((v&&(v.msg||v.error))||'응답 없음'))); }).join('<br>'); }
+    catch(err){ out.textContent='확인 실패: '+err.message; } });
   // v695: 관리자 화면도 '현재 접속'에 포함(관리자 키 확인 시 '관리자'로 표시) + 접속 수만 10초마다 실시간 갱신
   let ADM_VID=''; try{ ADM_VID=localStorage.getItem('lu_adm_vid')||''; if(!ADM_VID){ ADM_VID='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); localStorage.setItem('lu_adm_vid',ADM_VID); } }catch(e){}
   function admPing(t){ try{ fetch('/api/track',{method:'POST',keepalive:t==='bye',headers:{'content-type':'application/json','x-admin-key':KEY},body:JSON.stringify({t:t||'ping',adm:1,vid:ADM_VID,p:'admin'})}).catch(()=>{}); }catch(e){} }
