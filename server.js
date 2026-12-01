@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v699';
+const APP_VERSION = 'v700';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -315,12 +315,28 @@ let usersCol = null;   // 연결되면 회원 컬렉션, 아니면 null(메모�
 /* v699: Atlas 무료(M0) 512MB 용량 초과 시 '쓰기 차단'(읽기는 가능). 종전: 시작 시 인덱스 생성(쓰기)이 실패해 DB 전체를 못 쓰고 메모리 모드로 떨어짐
    → 인덱스 실패는 무시하고 읽기는 계속(회원·방문자·푸시 구독 로드), 용량 초과 상태를 관리자에 표시하고 정리 도구 제공. */
 let _dbQuotaFull = 0, _dbRef = null;
+/* v700: 관리자 설정 보존 — 저장소에서 기존 설정을 실제로 읽은 뒤에만 저장 허용(읽기 실패·미연결 상태의 기본값이 DB 설정을 덮어쓰지 않게).
+   저장은 기다렸다가 다시 읽어 값이 일치하는지 확인하고 결과(saved)를 그대로 응답. */
+let _cfgLoaded = false, _cfgLoadErr = '', _cfgLoadedAt = 0;
+function cfgGuard(res) {
+  if (configCol && _cfgLoaded) return true;
+  res.status(503).json({ ok: false, error: 'config-not-loaded', msg: !configCol ? '저장소(DB)에 연결되지 않아 기존 설정을 읽지 못했습니다. 기존 설정 보호를 위해 저장을 막았습니다.' : ('기존 설정을 읽지 못해 저장을 막았습니다: ' + _cfgLoadErr), db: dbStatus() });
+  return false;
+}
+async function cfgSave(set) {
+  try {
+    await configCol.updateOne({ _id: 'main' }, { $set: set }, { upsert: true });
+    const d = await configCol.findOne({ _id: 'main' });
+    const bad = Object.keys(set).filter(k => JSON.stringify(d && d[k]) !== JSON.stringify(set[k]));
+    return { saved: !bad.length, mismatch: bad.length ? bad : undefined };
+  } catch (e) { _idxErr(e); return { saved: false, error: _dbSanitize(e && e.message) }; }
+}
 function _isQuotaErr(e) { return /space quota|over your space|Writes are blocked/i.test(String((e && (e.errmsg || e.message)) || e || '')); }
 function _idxErr(e) { if (_isQuotaErr(e)) _dbQuotaFull = Date.now(); }
 let _dbTries = 0, _dbLastErr = '', _dbLastErrAt = 0, _dbNextAt = 0, _dbConnectedAt = 0;
 /* v695: 관리자에 DB 상태를 그대로 보여줌(왜 메모리 모드인지). 접속 문자열·계정 정보는 지움. */
 function _dbSanitize(m) { return String(m || '').replace(/mongodb(\+srv)?:\/\/[^\s]+/ig, 'mongodb://***').replace(/(user|pass(word)?|auth)[=:][^\s&]+/ig, '$1=***').slice(0, 300); }
-function dbStatus() { return { connected: !!usersCol, quotaFull: !!_dbQuotaFull, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
+function dbStatus() { return { connected: !!usersCol, quotaFull: !!_dbQuotaFull, cfgLoaded: _cfgLoaded, cfgLoadErr: _cfgLoadErr || undefined, cfgLoadedAt: _cfgLoadedAt || null, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
 async function initDB() {
   if (!MONGODB_URI) { console.log('[DB] MONGODB_URI 미설정 — 메모리 모드(재시작 시 회원 초기화)'); return; }
   if (usersCol) return;   // 이미 연결됨
@@ -366,7 +382,7 @@ async function initDB() {
     try {
       errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {}).catch(_idxErr);
       configCol = db.collection('config'); _gnGuardLoadDb().catch(() => {});   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
-      const c = await configCol.findOne({ _id: 'main' });
+      let c = null; try { c = await configCol.findOne({ _id: 'main' }); _cfgLoaded = true; _cfgLoadedAt = Date.now(); _cfgLoadErr = ''; } catch (e) { _cfgLoaded = false; _cfgLoadErr = _dbSanitize(e && e.message); console.error('[DB] 설정 읽기 실패(저장 차단):', _cfgLoadErr); }   // v700
       if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
         // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
         if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s] && !TRACKER_RETIRED_PROFILES.some(p => c.tracker[s].indexOf(p) >= 0)) TRACKER_URLS[s] = c.tracker[s]; });   /* v695: 종료된 이전 profile 이 DB에 저장돼 있으면 복원하지 않음 */ console.log('[DB] 트래커 URL 복원'); }
@@ -697,11 +713,12 @@ app.post('/api/clienterror', (req, res) => {
 app.get('/api/admin/errors', (req, res) => { if (!adminOK(req)) return res.status(401).json({ ok: false }); res.json({ ok: true, count: ERRLOG.length, errors: ERRLOG.slice(-150).reverse() }); });
 app.post('/api/admin/errors/clear', (req, res) => { if (!adminOK(req)) return res.status(401).json({ ok: false }); ERRLOG.length = 0; res.json({ ok: true }); });
 // 관리자: 기능 토글 / 메인터넌스 / 농구소스 저장 (전체 유저 즉시 반영)
-app.get('/api/admin/config', (req, res) => { if (!adminOK(req)) return res.status(401).json({ ok: false }); res.json({ ok: true, flags: CFG.flags, maint: CFG.maint, bskSrc: CFG.bskSrc, ftbSrc: CFG.ftbSrc, volSrc: CFG.volSrc, alertsOff: CFG.alertsOff, alertsNight: CFG.alertsNight, bigPin: CFG.bigPin || '', updatedAt: CFG.updatedAt }); });
-app.post('/api/admin/config', (req, res) => {
+app.get('/api/admin/config', (req, res) => { if (!adminOK(req)) return res.status(401).json({ ok: false }); res.json({ ok: true, cfgLoaded: _cfgLoaded, db: dbStatus(), flags: CFG.flags, maint: CFG.maint, bskSrc: CFG.bskSrc, ftbSrc: CFG.ftbSrc, volSrc: CFG.volSrc, alertsOff: CFG.alertsOff, alertsNight: CFG.alertsNight, bigPin: CFG.bigPin || '', updatedAt: CFG.updatedAt }); });
+app.post('/api/admin/config', async (req, res) => {
   if (!adminOK(req)) return res.status(401).json({ ok: false });
+  if (!cfgGuard(res)) return;   // v700: 기존 설정을 읽지 못했으면 저장 금지(기본값 덮어쓰기 방지)
   const b = req.body || {};
-  if (b.flags && typeof b.flags === 'object') CFG.flags = b.flags;
+  if (b.flags && typeof b.flags === 'object' && !Array.isArray(b.flags)) CFG.flags = Object.assign({}, CFG.flags || {}, b.flags);   // v700: 보낸 항목만 변경, 나머지 기존 값 보존
   if (typeof b.maint === 'string') CFG.maint = b.maint.slice(0, 300);
   if (typeof b.bskSrc === 'string') CFG.bskSrc = b.bskSrc;
   if (typeof b.ftbSrc === 'string') CFG.ftbSrc = b.ftbSrc;
@@ -712,8 +729,8 @@ app.post('/api/admin/config', (req, res) => {
   if (typeof b.bigPin === 'string') CFG.bigPin = b.bigPin.trim().slice(0, 80);
   if (typeof b.starTeamIds === 'string') CFG.starTeamIds = b.starTeamIds.trim().slice(0, 200);
   CFG.updatedAt = Date.now();
-  if (configCol) configCol.updateOne({ _id: 'main' }, { $set: { flags: CFG.flags, maint: CFG.maint, bskSrc: CFG.bskSrc, ftbSrc: CFG.ftbSrc, volSrc: CFG.volSrc, alertsOff: CFG.alertsOff, alertsNight: CFG.alertsNight, bigPin: CFG.bigPin || '', starTeamIds: CFG.starTeamIds || '', ytChannels: CFG.ytChannels || [], updatedAt: CFG.updatedAt } }, { upsert: true }).catch(() => {});
-  res.json({ ok: true, flags: CFG.flags, maint: CFG.maint, bskSrc: CFG.bskSrc, ftbSrc: CFG.ftbSrc, volSrc: CFG.volSrc, alertsOff: CFG.alertsOff, alertsNight: CFG.alertsNight, bigPin: CFG.bigPin || '' });
+  const _sv = await cfgSave({ flags: CFG.flags, maint: CFG.maint, bskSrc: CFG.bskSrc, ftbSrc: CFG.ftbSrc, volSrc: CFG.volSrc, alertsOff: CFG.alertsOff, alertsNight: CFG.alertsNight, bigPin: CFG.bigPin || '', starTeamIds: CFG.starTeamIds || '', ytChannels: CFG.ytChannels || [], updatedAt: CFG.updatedAt });
+  res.json({ ok: true, saved: _sv.saved, saveError: _sv.error, mismatch: _sv.mismatch, flags: CFG.flags, maint: CFG.maint, bskSrc: CFG.bskSrc, ftbSrc: CFG.ftbSrc, volSrc: CFG.volSrc, alertsOff: CFG.alertsOff, alertsNight: CFG.alertsNight, bigPin: CFG.bigPin || '' });
 });
 // 관리자: 폰 알림 구독 / 테스트
 app.post('/api/admin/push/subscribe', (req, res) => {
@@ -2956,14 +2973,17 @@ app.get('/api/tracker', async (req, res) => {
 // 관리자: 트래커 URL 설정(비밀번호). 72시간마다 갱신한 URL을 붙여넣으면 즉시 적용·DB 영속(재배포 불필요).
 app.post('/api/admin/tracker', express.json(), async (req, res) => {
   if (!adminOK(req)) return res.status(403).json({ error: 'auth' });
+  if (!cfgGuard(res)) return;   // v700: 기존 설정 미로딩 시 저장 금지
   const u = (req.body && req.body.urls) || {};
   const TRK_EDIT = ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'];
-  TRK_EDIT.forEach(s => { if (typeof u[s] === 'string') TRACKER_URLS[s] = u[s].trim(); });
+  const _clear = new Set(Array.isArray(req.body && req.body.clear) ? req.body.clear.map(x => String(x).toLowerCase()) : []);
+  // v700: 빈 칸은 '변경 없음'(기존 URL 보존). 지우기는 clear:[종목] 으로 명시한 경우에만.
+  TRK_EDIT.forEach(s => { if (typeof u[s] === 'string' && u[s].trim()) TRACKER_URLS[s] = u[s].trim(); else if (_clear.has(s)) TRACKER_URLS[s] = ''; });
   if (req.body && Array.isArray(req.body.oddsOk)) TRACKER_ODDS_OK = new Set(req.body.oddsOk.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v693: 대시보드 배당 해제 확인 종목
   if (req.body && Array.isArray(req.body.off)) TRACKER_OFF = new Set(req.body.off.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v690: 위젯 상품 종료 종목 끔/켬
   // DB 영속 저장(서버 재시작 후에도 유지). Mongo 없으면 메모리만.
-  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerOff: [...TRACKER_OFF], trackerOffV695: true, trackerOddsOk: [...TRACKER_ODDS_OK], trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
-  res.json({ ok: true, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), off: [...TRACKER_OFF], oddsBlock: [...TRACKER_ODDS_BLOCK], oddsOk: [...TRACKER_ODDS_OK] });
+  const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); const _sv = await cfgSave({ tracker: trk, trackerOff: [...TRACKER_OFF], trackerOffV695: true, trackerOddsOk: [...TRACKER_ODDS_OK], trackerUpdatedAt: Date.now() });
+  res.json({ ok: true, saved: _sv.saved, saveError: _sv.error, mismatch: _sv.mismatch, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), off: [...TRACKER_OFF], oddsBlock: [...TRACKER_ODDS_BLOCK], oddsOk: [...TRACKER_ODDS_OK] });
 });
 app.get('/api/admin/tracker', (req, res) => {
   // 관리자 페이지 프리필용. 현재 저장된 URL 그대로 반환(비밀 아님 — 위젯 iframe src로 공개됨).
@@ -9555,22 +9575,24 @@ app.get('/api/admin/ytchannels', (req, res) => {
   if (!adminOK(req)) return res.status(401).json({ ok: false });
   res.json({ ok: true, seed: OFFICIAL_CHANNELS, custom: CFG.ytChannels || [] });
 });
-app.post('/api/admin/ytchannels', (req, res) => {
+app.post('/api/admin/ytchannels', async (req, res) => {
   if (!adminOK(req)) return res.status(401).json({ ok: false });
+  if (!cfgGuard(res)) return;
   const b = req.body || {}; const channelId = String(b.channelId || '').trim(), name = String(b.name || '').trim(), league = String(b.league || '').trim(), handle = String(b.handle || '').trim();
   if (!/^UC[0-9A-Za-z_-]{22}$/.test(channelId)) return res.json({ ok: false, error: '유효한 YouTube 채널 ID(UC…)가 아닙니다.' });
   CFG.ytChannels = (CFG.ytChannels || []).filter(c => c.channelId !== channelId);
   CFG.ytChannels.push({ league, name: name || league || channelId, channelId, handle, addedAt: Date.now() });
   CFG.updatedAt = Date.now();
-  if (configCol) configCol.updateOne({ _id: 'main' }, { $set: { ytChannels: CFG.ytChannels, updatedAt: CFG.updatedAt } }, { upsert: true }).catch(() => {});
-  res.json({ ok: true, custom: CFG.ytChannels });
+  const _sv = await cfgSave({ ytChannels: CFG.ytChannels, updatedAt: CFG.updatedAt });
+  res.json({ ok: true, saved: _sv.saved, saveError: _sv.error, custom: CFG.ytChannels });
 });
-app.delete('/api/admin/ytchannels', (req, res) => {
+app.delete('/api/admin/ytchannels', async (req, res) => {
   if (!adminOK(req)) return res.status(401).json({ ok: false });
+  if (!cfgGuard(res)) return;
   const channelId = String((req.query && req.query.channelId) || (req.body && req.body.channelId) || '').trim();
   CFG.ytChannels = (CFG.ytChannels || []).filter(c => c.channelId !== channelId); CFG.updatedAt = Date.now();
-  if (configCol) configCol.updateOne({ _id: 'main' }, { $set: { ytChannels: CFG.ytChannels, updatedAt: CFG.updatedAt } }, { upsert: true }).catch(() => {});
-  res.json({ ok: true, custom: CFG.ytChannels });
+  const _sv = await cfgSave({ ytChannels: CFG.ytChannels, updatedAt: CFG.updatedAt });
+  res.json({ ok: true, saved: _sv.saved, saveError: _sv.error, custom: CFG.ytChannels });
 });
 
 // ============================================================

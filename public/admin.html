@@ -296,7 +296,11 @@
   async function apiPost(path, body){
     const r = await fetch(path, { method:'POST', headers: { 'x-admin-key': KEY, 'Content-Type':'application/json' }, body: JSON.stringify(body||{}) });
     if(r.status===401){ throw new Error('unauthorized'); }
-    return r.json();
+    const j=await r.json().catch(()=>({}));
+    // v700: 설정 보호 — 기존 설정을 못 읽은 상태면 서버가 저장을 막음(503). 저장 후 다시 읽어 불일치·실패면 알림(성공처럼 보이지 않게).
+    if(r.status===503&&j&&j.error==='config-not-loaded'){ alert('⚠️ 저장하지 않았습니다.\n'+(j.msg||'기존 설정을 읽지 못했습니다.')); }
+    else if(j&&j.saved===false){ alert('⚠️ 화면에는 적용됐지만 DB 저장에 실패했습니다(재시작하면 이전 값으로 돌아갑니다).\n'+(j.saveError||('불일치 항목: '+(j.mismatch||[]).join(', ')))); }
+    return j;
   }
 
   // v695: DB 상태 배지 — 메모리 모드면 이유(연결 오류 메시지·재시도 횟수·다음 재시도)를 그대로 표시
