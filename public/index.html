@@ -9095,7 +9095,15 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }catch(e){} }
   updateBellBadge();
   // 방문 기록(기존 추적과 동일 엔드포인트)
-  try{ fetch("/api/track",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({t:"visit",p:"v2",l:"ko"})}).catch(function(){}); }catch(e){}
+  /* v695: 접속 기록 — 기기 ID(vid)로 방문 1회 + 화면을 보는 동안 30초마다 ping + 닫힐 때 bye(관리자 '현재 접속' 실시간 반영) */
+  (function(){
+    var vid=""; try{ vid=localStorage.getItem("lu_vid")||""; if(!vid){ vid=Date.now().toString(36)+Math.random().toString(36).slice(2,10); localStorage.setItem("lu_vid",vid); } }catch(e){ vid=""; }
+    function send(t,beacon){ var body=JSON.stringify({t:t,p:"v2",l:LANG||"",vid:vid}); try{ if(beacon&&navigator.sendBeacon){ navigator.sendBeacon("/api/track",new Blob([body],{type:"application/json"})); return; } fetch("/api/track",{method:"POST",headers:{"content-type":"application/json"},body:body,keepalive:!!beacon}).catch(function(){}); }catch(e){} }
+    send("visit");
+    setInterval(function(){ if(document.visibilityState==="visible")send("ping"); },30000);
+    document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible")send("ping"); else send("bye",true); });
+    window.addEventListener("pagehide",function(){ send("bye",true); });
+  })();
 })();
 </script>
 </body>

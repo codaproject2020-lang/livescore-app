@@ -99,7 +99,7 @@
       <div class="card"><div class="k">오늘 순 방문자(IP)</div><div class="v" id="anUniq">–</div></div>
       <div class="card"><div class="k">총 클릭</div><div class="v" id="anClicks">–</div></div>
     </div>
-    <div class="sub2">👥 재방문자 기록 <span class="muted" style="font-weight:600;font-size:11px">· 최근 5분 활동 기준(상단 "현재 접속"은 실시간 소켓 연결 수라 숫자가 다를 수 있음)</span></div>
+    <div class="sub2">👥 재방문자 기록 <span class="muted" style="font-weight:600;font-size:11px">· "현재 접속" = 지금 화면을 열고 있는 기기(관리자 포함, 10초마다 갱신) / "활동 접속자" = 최근 5분 안에 활동</span></div>
     <div class="cards" style="margin:6px 0 12px">
       <div class="card hl"><div class="k">활동 접속자(5분내)</div><div class="v" id="anVOnline">–</div></div>
       <div class="card hl"><div class="k">그중 재방문자</div><div class="v" id="anVReturn">–</div></div>
@@ -297,16 +297,22 @@
     return r.json();
   }
 
+  // v695: DB 상태 배지 — 메모리 모드면 이유(연결 오류 메시지·재시도 횟수·다음 재시도)를 그대로 표시
+  function persistBadge(st){ const pe=$('#persist'); if(!pe)return; const d=st.db||{};
+    if(st.persist){ pe.className='persist on'; pe.textContent='🟢 DB 연결됨 (영구 저장)'; pe.title=''; return; }
+    pe.className='persist off';
+    let why = !d.uriSet ? 'MONGODB_URI 환경변수 없음' : (d.lastErr ? ('연결 실패: '+d.lastErr) : 'DB 연결 중…');
+    const nx = d.nextRetryAt ? (' · '+Math.max(0,Math.round((d.nextRetryAt-Date.now())/1000))+'초 후 재시도') : '';
+    pe.textContent='⚠️ 메모리 모드 — '+why.slice(0,80)+(d.tries?(' (시도 '+d.tries+'회)'):'')+nx; pe.title=why; }
   async function load(){
+    try{ admPing('ping'); }catch(e){}
     try{
       const [st, us] = await Promise.all([ api('/api/admin/stats'), api('/api/admin/users') ]);
       $('#cTotal').textContent = (st.total||0).toLocaleString();
       $('#cToday').innerHTML = (st.todayNew||0).toLocaleString() + '<small>명</small>';
       $('#cWeek').innerHTML = (st.weekNew||0).toLocaleString() + '<small>명</small>';
       $('#cOnline').innerHTML = (st.online||0).toLocaleString() + '<small>명</small>';
-      const pe = $('#persist');
-      if(st.persist){ pe.className='persist on'; pe.textContent='🟢 DB 연결됨 (영구 저장)'; }
-      else { pe.className='persist off'; pe.textContent='⚠️ 메모리 모드 (재시작 시 초기화)'; }
+      persistBadge(st);
 
       const users = us.users||[];
       $('#uCnt').textContent = users.length + '명';
@@ -350,7 +356,7 @@
       const vb=$('#anVisitors'); vb.innerHTML='';
       (a.visitors||[]).forEach(v=>{
         const tr=document.createElement('tr');
-        const stat = (v.online?'<span style="color:#10b981;font-weight:800">🟢 접속중</span>':'<span class="muted">오프라인</span>') + (v.returning?' <span style="color:#e2231a;font-weight:800">· 재방문</span>':' <span class="muted">· 신규</span>');
+        const stat = (v.online?'<span style="color:#10b981;font-weight:800">🟢 접속중</span>':(v.active?'<span style="color:#d4a017;font-weight:700">🟡 5분 내 활동</span>':'<span class="muted">오프라인</span>')) + (v.admin?' <span style="color:#2b6cf0;font-weight:800">· 관리자</span>':(v.returning?' <span style="color:#e2231a;font-weight:800">· 재방문</span>':' <span class="muted">· 신규</span>'));
         tr.innerHTML=`<td>${esc(v.who||'')}</td><td><b>${(v.count||0).toLocaleString()}</b>회</td><td>${stat}</td><td>${ccLabel(v.cc)}</td><td class="hide-m muted">${tfmt(v.last)}</td>`;
         vb.appendChild(tr);
       });
@@ -537,6 +543,13 @@
   if(KEY){ api('/api/admin/stats').then(j=>{ if(j&&j.ok) showDash(); else logout(); }).catch(()=>logout()); }
   // 30초마다 자동 새로고침
   setInterval(()=>{ if($('#wrap').style.display==='block'){ load(); loadAnalytics(); loadOps(); loadMetrics(); } }, 30000);
+  // v695: 관리자 화면도 '현재 접속'에 포함(관리자 키 확인 시 '관리자'로 표시) + 접속 수만 10초마다 실시간 갱신
+  let ADM_VID=''; try{ ADM_VID=localStorage.getItem('lu_adm_vid')||''; if(!ADM_VID){ ADM_VID='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); localStorage.setItem('lu_adm_vid',ADM_VID); } }catch(e){}
+  function admPing(t){ try{ fetch('/api/track',{method:'POST',keepalive:t==='bye',headers:{'content-type':'application/json','x-admin-key':KEY},body:JSON.stringify({t:t||'ping',adm:1,vid:ADM_VID,p:'admin'})}).catch(()=>{}); }catch(e){} }
+  async function liveTick(){ if($('#wrap').style.display!=='block')return; admPing('ping'); try{ const st=await api('/api/admin/stats'); $('#cOnline').innerHTML=(st.online||0).toLocaleString()+'<small>명'+(st.onlineAdmin?' (관리자 '+st.onlineAdmin+')':'')+'</small>'; const an=$('#anOnline'); if(an) an.innerHTML=(st.online||0).toLocaleString()+'<small>명</small>'; persistBadge(st); }catch(e){} }
+  setInterval(()=>{ if(document.visibilityState==='visible') liveTick(); }, 10000);
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') liveTick(); else admPing('bye'); });
+  window.addEventListener('pagehide',()=>admPing('bye'));
 </script>
 </body>
 </html>

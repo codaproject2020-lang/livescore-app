@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v694';
+const APP_VERSION = 'v696';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -107,7 +107,12 @@ let statsCol = null;            // 일별 요약(영구 보관)
 let subsCol = null;             // 웹푸시 구독(재시작·재배포 시 유지)
 // 👥 재방문자 추적: 방문자키 → {key,name,count(방문횟수),first,last,ip,cc}
 const VISITORS = new Map();
-const ONLINE_WIN = 5 * 60 * 1000;   // 최근 5분 이내 활동 = "접속중"
+const ONLINE_WIN = 5 * 60 * 1000;   // 최근 5분 이내 활동(활동 접속자 카드)
+/* v695: '현재 접속' = 화면을 열고 있는 기기 수(실시간). 앱·관리자 화면이 30초(관리자 15초)마다 ping → 70초 안에 ping 이 있고 닫힘(bye) 신호가 없으면 접속중.
+   종전: WebSocket(채팅방) 연결 수만 세어 상세 채팅을 열지 않은 접속자가 0으로 보였음. */
+const LIVE_WIN = 70 * 1000;
+function isLiveVisitor(v, now) { return !!v && (now - (v.last || 0)) <= LIVE_WIN && !(v.bye && v.bye >= (v.last || 0)); }
+function liveVisitorCount(now) { now = now || Date.now(); let n = 0, adm = 0; for (const v of VISITORS.values()) { if (isLiveVisitor(v, now)) { n++; if (v.admin) adm++; } } return { n, adm }; }
 // 📡 재배포(재시작) 직후 접속자 숫자가 0으로 꺼졌다 다시 차오르는 현상 방지용 '바닥값'.
 // 직전 접속수를 DB에 저장해두고, 부팅 후 잠깐 동안 그 값을 바닥으로 깔아 끊김 없이 실제 수치로 넘겨준다.
 let _presenceFloor = 0;
@@ -245,6 +250,7 @@ function recordVisitor(key, name, ip, cc, type, now) {
   v.last = now; if (name) v.name = name; if (ip) v.ip = ip; if (cc) v.cc = cc;
   if (type === 'visit') {
     v.count = (v.count || 0) + 1;
+    if (!visitorsCol) v.pend = (v.pend || 0) + 1;   // v695: DB 미연결 중 방문 — 연결되면 DB에 합산
     if (visitorsCol) visitorsCol.updateOne({ key }, { $inc: { count: 1 }, $set: { name: v.name, ip, cc, last: now }, $setOnInsert: { first: now } }, { upsert: true }).catch(() => {});
   } else if (visitorsCol) {
     visitorsCol.updateOne({ key }, { $set: { last: now } }).catch(() => {});
@@ -284,7 +290,7 @@ async function aggregateDaily(ev) {
 function pushEvent(ev) {
   EVENTS.push(ev);
   if (EVENTS.length > EVENTS_MAX) EVENTS.splice(0, EVENTS.length - EVENTS_MAX);
-  if (eventsCol) eventsCol.insertOne(ev).catch(() => {});
+  if (eventsCol) { ev._db = 1; eventsCol.insertOne(ev).catch(() => {}); }
   aggregateDaily(ev);   // 요약은 영구 보관(용량 최소)
 }
 
@@ -306,7 +312,10 @@ function userFromReq(req) { const tk = req.get('x-user-token') || (req.body && r
 // ============================================================
 const MONGODB_URI = (process.env.MONGODB_URI || process.env.DATABASE_URL || '').trim();
 let usersCol = null;   // 연결되면 회원 컬렉션, 아니면 null(메모리 모드)
-let _dbTries = 0;
+let _dbTries = 0, _dbLastErr = '', _dbLastErrAt = 0, _dbNextAt = 0, _dbConnectedAt = 0;
+/* v695: 관리자에 DB 상태를 그대로 보여줌(왜 메모리 모드인지). 접속 문자열·계정 정보는 지움. */
+function _dbSanitize(m) { return String(m || '').replace(/mongodb(\+srv)?:\/\/[^\s]+/ig, 'mongodb://***').replace(/(user|pass(word)?|auth)[=:][^\s&]+/ig, '$1=***').slice(0, 300); }
+function dbStatus() { return { connected: !!usersCol, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
 async function initDB() {
   if (!MONGODB_URI) { console.log('[DB] MONGODB_URI 미설정 — 메모리 모드(재시작 시 회원 초기화)'); return; }
   if (usersCol) return;   // 이미 연결됨
@@ -322,8 +331,10 @@ async function initDB() {
     try {
       await eventsCol.createIndex({ ts: 1 });
       await eventsCol.createIndex({ at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });   // 원본 90일 후 자동삭제
+      const _memEv = EVENTS.filter(e => !e._db);   // v695: 메모리 모드 중 쌓인 이벤트 — DB에 저장 후 합침
+      if (_memEv.length) { _memEv.forEach(e => { e._db = 1; }); await eventsCol.insertMany(_memEv.map(e => Object.assign({}, e)), { ordered: false }).catch(() => {}); }
       const recent = await eventsCol.find({}).sort({ ts: -1 }).limit(EVENTS_MAX).toArray();
-      recent.reverse().forEach(e => EVENTS.push(e));
+      EVENTS.length = 0; recent.reverse().forEach(e => { e._db = 1; EVENTS.push(e); });
       console.log(`[DB] 접속 원본 ${recent.length}건 로드 · 일별요약 영구보관`);
     } catch (e) { console.error('[DB] events 초기화 실패:', e.message); }
     // 👥 재방문자 컬렉션
@@ -332,7 +343,9 @@ async function initDB() {
       await visitorsCol.createIndex({ key: 1 }, { unique: true });
       await visitorsCol.createIndex({ last: -1 });
       const vs = await visitorsCol.find({}).sort({ last: -1 }).limit(8000).toArray();
-      vs.forEach(v => VISITORS.set(v.key, { key: v.key, name: v.name || '', count: v.count || 0, first: v.first || 0, last: v.last || 0, ip: v.ip || '', cc: v.cc || '' }));
+      vs.forEach(v => { const m = VISITORS.get(v.key); VISITORS.set(v.key, { key: v.key, name: (m && m.name) || v.name || '', count: (v.count || 0) + ((m && m.pend) || 0), first: Math.min(v.first || Infinity, (m && m.first) || Infinity) || 0, last: Math.max(v.last || 0, (m && m.last) || 0), ip: (m && m.ip) || v.ip || '', cc: (m && m.cc) || v.cc || '', bye: m && m.bye, admin: m && m.admin, pend: (m && m.pend) || 0 }); });
+      // v695: 메모리 모드 중 방문 기록(pend) DB에 합산 저장 — 재시작해도 방문 수가 사라지지 않게
+      for (const m of VISITORS.values()) { if (m.pend) { const n = m.pend; m.pend = 0; visitorsCol.updateOne({ key: m.key }, { $inc: { count: n }, $set: { name: m.name || '', ip: m.ip || '', cc: m.cc || '', last: m.last || Date.now() }, $setOnInsert: { first: m.first || Date.now() } }, { upsert: true }).catch(() => {}); } }
       console.log(`[DB] 방문자 ${vs.length}명 로드`);
     } catch (e) { console.error('[DB] visitors 초기화 실패:', e.message); }
     // 🔔 웹푸시 구독 — 재시작·재배포 후에도 알림이 계속 오도록 DB에 영구 저장
@@ -350,9 +363,9 @@ async function initDB() {
       const c = await configCol.findOne({ _id: 'main' });
       if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
         // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
-        if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s]) TRACKER_URLS[s] = c.tracker[s]; }); console.log('[DB] 트래커 URL 복원'); }
+        if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s] && !TRACKER_RETIRED_PROFILES.some(p => c.tracker[s].indexOf(p) >= 0)) TRACKER_URLS[s] = c.tracker[s]; });   /* v695: 종료된 이전 profile 이 DB에 저장돼 있으면 복원하지 않음 */ console.log('[DB] 트래커 URL 복원'); }
         if (Array.isArray(c.trackerOddsOk)) TRACKER_ODDS_OK = new Set(c.trackerOddsOk.map(x => String(x).toLowerCase()));   // v693
-        if (Array.isArray(c.trackerOff) && process.env.TRACKER_OFF == null) TRACKER_OFF = new Set(c.trackerOff.map(x => String(x).toLowerCase()));   // v690
+        if (Array.isArray(c.trackerOff) && process.env.TRACKER_OFF == null) TRACKER_OFF = new Set(c.trackerOff.map(x => String(x).toLowerCase()).filter(x => !(c.tracker && typeof c.tracker[x] === 'string' && TRACKER_RETIRED_PROFILES.some(p => c.tracker[x].indexOf(p) >= 0)) && !(x === 'hockey' && !c.trackerOffV695)));   // v690 / v695: 이전 profile 때문에 꺼둔 종목은 복원하지 않음
       }
       // 📡 직전 접속수 복원 — 10분 이내에 저장된 값만 바닥값으로 사용(오래된 값은 무시)
       try { const pdoc = await configCol.findOne({ _id: 'presence' }); if (pdoc && pdoc.n > 0 && (Date.now() - (pdoc.at || 0) < 10 * 60 * 1000)) { _presenceFloor = pdoc.n; console.log(`[DB] 접속수 바닥값 복원: ${_presenceFloor}`); } } catch (_) {}
@@ -370,16 +383,21 @@ async function initDB() {
       // 🌐 TheSports 한국어 번역(팀/리그) 영속 캐시 — 재시작 후에도 유지, 24h마다 갱신
       try { langCol = db.collection('ts_lang'); for (const sp of Object.keys(TS_LANG_SPORTS)) { const d = await langCol.findOne({ _id: sp }).catch(() => null); if (d && d.team) { TS_LANG[sp] = { team: d.team, comp: d.comp || {}, at: d.at || 0, loading: false }; } } console.log('[DB] TheSports 한국어 번역 캐시 로드'); } catch (e) { console.error('[DB] ts_lang 초기화 실패:', e.message); }
     } catch (e) { console.error('[DB] 운영 컬렉션 초기화 실패:', e.message); }
+    const _memUsers = [...USERS.values()];   // v695: DB 연결 전(메모리 모드) 가입 회원 — 연결 후 DB에 저장
     const all = await usersCol.find({}).toArray();   // 기존 회원 메모리에 로드
+    { const ids = new Set(all.map(u => u.id)); _memUsers.forEach(u => { if (u && u.id && !ids.has(u.id)) persistUser(u); }); }
     for (const u of all) {
       USERS.set(u.id, { id: u.id, email: u.email, name: u.name, picture: u.picture, verified: u.verified, first: u.first, last: u.last, token: u.token });
       if (u.token) TOKENS.set(u.token, u.id);   // 로그인 토큰 복원
     }
     console.log(`[DB] MongoDB 연결됨 · 회원 ${all.length}명 로드`);
+    _dbConnectedAt = Date.now(); _dbLastErr = ''; _dbNextAt = 0;
   } catch (e) {
-    usersCol = null; _dbTries++;
-    console.error(`[DB] 연결 실패(#${_dbTries}) → 60초 후 자동 재시도:`, e.message);
-    setTimeout(initDB, 60000);   // IP 화이트리스트 추가 등으로 나중에 열리면 자동 연결
+    usersCol = null; _dbTries++; _dbLastErr = _dbSanitize(e && e.message); _dbLastErrAt = Date.now();
+    const wait = _dbTries <= 6 ? 15000 : 60000;   // v695: 처음엔 15초 간격으로 빨리 재시도
+    _dbNextAt = Date.now() + wait;
+    console.error(`[DB] 연결 실패(#${_dbTries}) → ${wait / 1000}초 후 자동 재시도:`, _dbLastErr);
+    setTimeout(initDB, wait);   // IP 화이트리스트 추가 등으로 나중에 열리면 자동 연결
   }
 }
 initDB();
@@ -487,8 +505,8 @@ app.get('/api/admin/stats', (req, res) => {
     total: arr.length,
     todayNew: arr.filter(u => (u.first || 0) >= todayStart).length,
     weekNew: arr.filter(u => (u.first || 0) >= weekAgo).length,
-    online: (typeof livePresence === 'function') ? livePresence() : 0,
-    persist: !!usersCol
+    online: liveVisitorCount().n, onlineAdmin: liveVisitorCount().adm, onlineSocket: totalOnline(),   // v695: 실제 화면 접속 기기 수(관리자 포함)
+    persist: !!usersCol, db: dbStatus()
   });
 });
 // 회원 목록(최신 가입순)
@@ -514,8 +532,11 @@ app.post('/api/track', async (req, res) => {
     const cc = await geoCountry(ip);                            // 국가코드(오프라인)
     // 👥 재방문자 기록: 회원=uid, 비회원=기기 vid, 없으면 IP 기준
     const vid = String(b.vid || '').slice(0, 40);
-    const vkey = (u && u.id) ? ('u:' + u.id) : (vid ? ('d:' + vid) : ('ip:' + ip));
-    recordVisitor(vkey, u ? u.name : '', ip, cc, type, now);
+    const isAdm = !!b.adm && adminOK(req);   // v695: 관리자 화면 접속(관리자 키 확인된 경우만 표시)
+    const vkey = isAdm ? ('adm:' + (vid || ip)) : ((u && u.id) ? ('u:' + u.id) : (vid ? ('d:' + vid) : ('ip:' + ip)));
+    if (type === 'bye') { const bv = VISITORS.get(vkey); if (bv) bv.bye = now; return res.json({ ok: true }); }   // v695: 화면 닫힘 → 즉시 접속 해제
+    recordVisitor(vkey, isAdm ? '관리자' : (u ? u.name : ''), ip, cc, type, now);
+    if (isAdm) { const av = VISITORS.get(vkey); if (av) av.admin = true; }
     if (type === 'ping') { return res.json({ ok: true }); }   // 하트비트는 이벤트버퍼에 안 쌓음
     pushEvent({
       ts: now, at: new Date(now), t: type, n: name, p: page, l: lang,
@@ -588,11 +609,12 @@ app.get('/api/admin/analytics', async (req, res) => {
   let onlineVisitors = 0, returningOnline = 0, returningTotal = 0;
   const vlist = [];
   for (const v of VISITORS.values()) {
-    const on = (nowT - (v.last || 0)) <= ONLINE_WIN;
+    const act = (nowT - (v.last || 0)) <= ONLINE_WIN && !(v.bye && v.bye >= (v.last || 0));   // 최근 5분 활동
+    const on = isLiveVisitor(v, nowT);                                                      // v695: 지금 화면을 열고 있음(70초 ping)
     const ret = (v.count || 0) >= 2;
     if (ret) returningTotal++;
-    if (on) { onlineVisitors++; if (ret) returningOnline++; }
-    vlist.push({ who: v.name || maskKey(v.key), count: v.count || 0, online: on, returning: ret, last: v.last || 0, cc: v.cc || '' });
+    if (act) { onlineVisitors++; if (ret) returningOnline++; }
+    vlist.push({ who: v.name || maskKey(v.key), count: v.count || 0, online: on, active: act, admin: !!v.admin, returning: ret, last: v.last || 0, cc: v.cc || '' });
   }
   vlist.sort((a, b) => (b.online - a.online) || (b.count - a.count) || (b.last - a.last));
   const visitors = vlist.slice(0, 80);
@@ -600,7 +622,7 @@ app.get('/api/admin/analytics', async (req, res) => {
     ok: true,
     persist: !!statsCol,
     stored: EVENTS.length,
-    online: (typeof livePresence === 'function') ? livePresence() : 0,
+    online: liveVisitorCount().n, onlineAdmin: liveVisitorCount().adm, onlineSocket: totalOnline(), db: dbStatus(),   // v695: 화면 접속 기기 수(실시간)
     todayVisits, uniqIPToday,
     visits24h: visits.filter(e => e.ts >= dayAgo).length,
     totalVisits, totalClicks,
@@ -1460,7 +1482,7 @@ app.post('/api/admin/highlight/delete', (req, res) => {
 app.get('/healthz', (req, res) => {
   const mem = process.memoryUsage();
   res.json({ ok: true, version: APP_VERSION, uptimeSec: Math.round((Date.now() - METRICS.startAt) / 1000),
-    db: usersCol ? 'connected' : 'memory', rssMB: Math.round(mem.rss / 1048576), elLagMs: METRICS.elLagMs });
+    db: usersCol ? 'connected' : 'memory', dbErr: usersCol ? undefined : (_dbLastErr || (MONGODB_URI ? 'connecting' : 'MONGODB_URI not set')), rssMB: Math.round(mem.rss / 1048576), elLagMs: METRICS.elLagMs });
 });
 // 📏 성능 지표(관리자 전용) — 개인정보·토큰·비밀키 미포함, 경로/숫자만
 app.get('/api/admin/metrics', (req, res) => {
@@ -2740,13 +2762,16 @@ async function tsFetch(path, params, ttl = 6000, reqTimeout) {
 // 대시보드에서 생성한 Online URL(profile 포함)을 종목별로 보관. 비어있으면 '설정 전'으로 정직 처리.
 // 환경변수 TRACKER_FOOTBALL/BASKETBALL/VOLLEYBALL/BASEBALL 로도 주입 가능.
 // 대시보드 생성 Online URL(종목별 profile). {language}·{버전/version}·{match_uuid} 치환. 야구는 버전 세그먼트 없음.
+// v695: 대시보드에서 교체되어 더 이상 쓰지 않는 profile(이 값이 남아 있으면 위젯이 '평가판 종료' 표시)
+const TRACKER_RETIRED_PROFILES = ['3nhwvkzvj0adhkkoly8x', 'jztx9nz9w6tphkkldw3d', 'kdhek83k67a6hnn0jej8', 'odbv1y21d7uwh77wx327'];   // 축구·농구·배구·하키 이전 profile
 let TRACKER_URLS = {
-  football: process.env.TRACKER_FOOTBALL || 'https://widgets.thesports01.com/{language}/{version}/football?profile=3nhwvkzvj0adhkkoly8x&uuid={match_uuid}',
-  basketball: process.env.TRACKER_BASKETBALL || 'https://widgets.thesports01.com/{language}/{version}/basketball?profile=jztx9nz9w6tphkkldw3d&uuid={match_uuid}',
-  volleyball: process.env.TRACKER_VOLLEYBALL || 'https://widgets.thesports01.com/{language}/{version}/volleyball?profile=kdhek83k67a6hnn0jej8&uuid={match_uuid}',
+  // v695: 대시보드 현재 축구 profile(운영자 화면 2026-12-01). 종전 3nhwvkzvj0adhkkoly8x(이전 profile)가 '평가판 종료' 화면을 띄우던 원인
+  football: process.env.TRACKER_FOOTBALL || 'https://widgets.thesports01.com/{language}/{version}/football?profile=rn4h46yd6k8a9u0&uuid={match_uuid}',
+  basketball: process.env.TRACKER_BASKETBALL || 'https://widgets.thesports01.com/{language}/{version}/basketball?profile=rgyte4kv49oalux&uuid={match_uuid}',   // v695: 대시보드 현재 profile
+  volleyball: process.env.TRACKER_VOLLEYBALL || 'https://widgets.thesports01.com/{language}/{version}/volleyball?profile=rwjhyn4jnvwcxu7&uuid={match_uuid}',   // v695: 대시보드 현재 profile
   baseball: process.env.TRACKER_BASEBALL || 'https://widgets.thesports01.com/{language}/baseball?profile=j7sx9nz9w6tphkkldg24&uuid={match_uuid}',
   // 🆕 체험 활성화 종목 — 대시보드 발급 Online URL(profile 포함). env 로 재정의 가능.
-  hockey: process.env.TRACKER_HOCKEY || 'https://widgets.thesports01.com/{language}/{version}/ice-hockey?profile=odbv1y21d7uwh77wx327&uuid={match_uuid}',
+  hockey: process.env.TRACKER_HOCKEY || 'https://widgets.thesports01.com/{language}/{version}/ice-hockey?profile=q3vbwvkzvj0a1u8&uuid={match_uuid}',   // v695: 대시보드 현재 profile
   lol: process.env.TRACKER_LOL || 'https://widgets.thesports01.com/{language}/lol?profile=g5efe4kv49oa4hx&uuid={match_uuid}',
   dota2: process.env.TRACKER_DOTA2 || 'https://widgets.thesports01.com/{language}/dota2?profile=d9xh0gj4g5ncjh5&uuid={match_uuid}',
   csgo: process.env.TRACKER_CSGO || 'https://widgets.thesports01.com/{language}/csgo?profile=086hjk5xkolb6he&uuid={match_uuid}'
@@ -2754,7 +2779,7 @@ let TRACKER_URLS = {
 /* v690 H03: 공급사 위젯 상품이 종료된 종목은 경기장 그래픽 iframe 을 넣지 않고 짧은 안내만(점수·이벤트·팀 정보는 그대로).
    운영 실측 12/1 07:39Z: liveup.fans 안 iframe 에서 하키 위젯 '평가판이 종료되었습니다!', 같은 시각 축구 위젯은 정상 재생.
    교차 출처 iframe 내용은 앱이 읽을 수 없으므로 자동 판정하지 않고 운영자 설정(TRACKER_OFF 환경변수 또는 관리자 저장)으로만 끔/켬. 기본값: hockey. */
-let TRACKER_OFF = new Set(String(process.env.TRACKER_OFF != null ? process.env.TRACKER_OFF : 'hockey').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+let TRACKER_OFF = new Set(String(process.env.TRACKER_OFF != null ? process.env.TRACKER_OFF : '')   /* v695: 하키 '평가판 종료'는 상품 종료가 아니라 이전 profile 사용이 원인 → 기본 끔 해제 */.split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
 // v693 (5차): 공급사 위젯 안 배당 슬라이드 노출 방지. 운영 관찰(2026-12-01): 농구 위젯(UBA·NBA) 2번째 슬라이드에 머니라인·오버언더·스프레드 표시.
 //   위젯 URL 옵션으로 배당을 끄는 공식 방법은 확인되지 않음 → 기본 정책: 배당이 관찰된 종목은 위젯을 표시하지 않음(점수·사건·통계는 자체 화면으로 계속 제공).
 //   대시보드 profile 에서 배당 모듈을 끈 뒤 운영자가 '배당 없음 확인' 처리한 종목만 다시 표시(관리자 POST /api/admin/tracker {oddsOk:[...]}).
@@ -2860,7 +2885,7 @@ app.post('/api/admin/tracker', express.json(), async (req, res) => {
   if (req.body && Array.isArray(req.body.oddsOk)) TRACKER_ODDS_OK = new Set(req.body.oddsOk.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v693: 대시보드 배당 해제 확인 종목
   if (req.body && Array.isArray(req.body.off)) TRACKER_OFF = new Set(req.body.off.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v690: 위젯 상품 종료 종목 끔/켬
   // DB 영속 저장(서버 재시작 후에도 유지). Mongo 없으면 메모리만.
-  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerOff: [...TRACKER_OFF], trackerOddsOk: [...TRACKER_ODDS_OK], trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
+  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerOff: [...TRACKER_OFF], trackerOffV695: true, trackerOddsOk: [...TRACKER_ODDS_OK], trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
   res.json({ ok: true, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), off: [...TRACKER_OFF], oddsBlock: [...TRACKER_ODDS_BLOCK], oddsOk: [...TRACKER_ODDS_OK] });
 });
 app.get('/api/admin/tracker', (req, res) => {
