@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v691';
+const APP_VERSION = 'v692';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1377,7 +1377,8 @@ app.get('/api/highlight', async (req, res) => {
     try {
       const r = await hlLookupOnce({ sport, matchId: id, home: String(req.query.home), away: String(req.query.away), league: String(req.query.league || ''), date: String(req.query.date || '') });
       if (r && r.highlight) return res.json({ ok: true, highlight: r.highlight });
-      if (r && r.candidate) return res.json({ ok: true, highlight: hlPublic(r.candidate), candidate: true });
+      // v692 (4차): 미승인 후보는 '공식 채널' 일 때만 공개(운영 실측: UTA–MTL 에 비공식 3시간 해설 방송이 '공식 하이라이트'로 노출).
+      if (r && r.candidate) { const pc = hlPublic(r.candidate); if (pc && pc.official) return res.json({ ok: true, highlight: pc, candidate: true }); return res.json({ ok: true, highlight: null, candidateHidden: 'unofficial-channel' }); }
     } catch (e) {}
   }
   res.json({ ok: true, highlight: hlPublic(hl) });
@@ -4191,7 +4192,8 @@ async function tsHockeyGames(date, tz) {
         homeTid: m.home_team_id, awayTid: m.away_team_id,
         hs, as, status: deadNoPlay ? (TS_HKY_STLBL[_stN] || 'PST') : periodLabel, statusLong: String(m.status_id), noPlay: deadNoPlay || undefined, period, periodLabel,
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
-        timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd,
+        // v692 (4차 D-2): timerSec 는 이미 '서버 계산 시각' 기준 남은 초 → 클라이언트 보간 기준시각도 같은 시각이어야 함(원 timer[2] 기준이면 경과가 두 번 빠짐).
+        timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd: (timerSec != null && timerUpd) ? Math.floor(Date.now() / 1000) : timerUpd, timerSrcUpd: timerUpd,
         setScores, endNote: state === 'finished' ? _fin.endNote : '', date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
       });
     }
@@ -4301,7 +4303,9 @@ app.get('/api/hockey/h2h', async (req, res) => {
       const ds = await Promise.all(offs.map(o => tsFetch('/ice_hockey/match/diary', { date: ymd(o) }, 3600e3, 8000).catch(e => ({ err: String((e && e.message) || e) }))));
       let stop = false;
       ds.forEach((d, i) => {
-        if (!d || d.err || !Array.isArray(d.results)) { if (d && d.err && /scope|permission/i.test(String(d.err))) { stop = true; if (!denied || offs[i] < denied.off) denied = { off: offs[i], date: ymd(offs[i]), body: String(d.err).slice(0, 120) }; } return; }
+        // v692 (4차 A): 권한 밖 응답은 {code:405,msg:'Beyond the scope…'} 형태(운영 원문) — v691 은 d.err 만 봐서 '권한 경계'를 놓치고 45일을 계속 조회, 기간 사유를 'scan-range'로 잘못 표기.
+        const _denMsg = d ? String(d.msg || d.err || '') : '';
+        if (!d || d.err || !Array.isArray(d.results)) { if (d && (Number(d.code) === 405 || /scope|permission|not authorized/i.test(_denMsg))) { stop = true; if (!denied || offs[i] < denied.off) denied = { off: offs[i], date: ymd(offs[i]), body: _denMsg.slice(0, 120) }; } return; }
         if (!earliest || ymd(offs[i]) < earliest) earliest = ymd(offs[i]);
         const ex = d.results_extra || {}; const tn = {}; (ex.team || []).forEach(t => { tn[t.id] = { name: t.name, logo: t.logo || '' }; });
         d.results.forEach(m => {
@@ -4326,7 +4330,7 @@ app.get('/api/hockey/h2h', async (req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     const [rh, ra] = await Promise.all([tsTeamDiaryGames('hockey', hid, today).catch(() => null), tsTeamDiaryGames('hockey', aid, today).catch(() => null)]);
     if (denied) delete denied.off;
-    const v = { found: true, src: 'thesports-diary', window: { from: earliest, to: ymd(0), limitedBy: denied ? 'account-permission' : 'scan-range', denied }, games: meet, summary: sum,
+    const v = { found: true, src: 'thesports-diary', window: { from: earliest, to: ymd(0), tz: 'UTC', inclusive: true, limitedBy: denied ? 'account-permission' : 'scan-range', denied }, games: meet, summary: sum,
       recent: { home: ((rh && rh.events) || []).slice(0, 5), away: ((ra && ra.events) || []).slice(0, 5) },
       standings: { available: false, reason: 'provider-unauthorized', paths: ['/ice_hockey/season/recent/table/detail', '/ice_hockey/table/live'], body: 'URL is not authorized to access, please contact our business staff.' } };
     _hkyH2HCache.set(ck, { t: Date.now(), v }); if (_hkyH2HCache.size > 500) _hkyH2HCache.delete(_hkyH2HCache.keys().next().value);
@@ -4538,12 +4542,23 @@ async function bskResolveComps(ids) {
 //   ⚠️ recent/list 는 '팀 필터' 미지원(전역 목록 반환) → 엉뚱한 리그가 섞임.
 //   따라서 diary(날짜별)를 거슬러 순회하며 '해당 두 팀이 실제로 뛴 경기'만 수집(이름·리그도 diary에서 확보).
 const _bskRecentCache = new Map();
+// v692 (4차 C): 농구 match/analysis 행(튜플) → diary 형식 객체. 운영 원문 확인(UBA pxwrx5tx653dqyk):
+//   [matchId, ?, competitionId, statusId, matchTime, ?, [homeTeamId, rank, q1..q4, ot], [awayTeamId, rank, q1..q4, ot], odds, ...]
+//   점수 = 쿼터+OT 합(검증: 2025-12-05 93:81, 2025-10-07 71:73 — AiScore 맞대결 2건과 일치).
+function bskAnalysisRow(row) {
+  if (!Array.isArray(row) || !row[0] || !Array.isArray(row[6]) || !Array.isArray(row[7])) return null;
+  const sc = a => a.slice(2).map(v => +v || 0);
+  return { id: String(row[0]), competition_id: row[2] || '', status_id: +row[3], match_time: +row[4] || 0,
+    home_team_id: row[6][0] || '', away_team_id: row[7][0] || '', home_scores: sc(row[6]), away_scores: sc(row[7]), _src: 'analysis' };
+}
+// 공급사 권한 밖 응답(code 405 'Beyond the scope of account permissions') 판별 — 실패(null)·빈 결과와 구분.
+function tsDenied(d) { return !!(d && (d.code === 405 || /permission|not authorized/i.test(String(d.msg || d.err || '')))); }
 app.get('/api/basketball/teamrecent', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const homeId = String(req.query.home || ''), awayId = String(req.query.away || ''), mid = String(req.query.mid || '');
+  const homeId = String(req.query.home || ''), awayId = String(req.query.away || ''), mid = String(req.query.mid || '').replace(/^ts/, '');
   if (!homeId || !awayId) return res.json({ found: false, error: 'missing team ids' });
   const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : new Date().toISOString().slice(0, 10);
-  const _ck = homeId + '|' + awayId + '|' + baseDate;
+  const _ck = homeId + '|' + awayId + '|' + baseDate + '|' + mid;
   const _hit = _bskRecentCache.get(_ck);
   if (_hit && Date.now() - _hit.t < 1800000) return res.json(_hit.v);   // 30분 캐시(깊은 diary 순회 비용 상각)
   const now = Date.now();
@@ -4552,56 +4567,93 @@ app.get('/api/basketball/teamrecent', async (req, res) => {
   const teamMap = {}, compMap = {};
   const bucket = { [homeId]: [], [awayId]: [] }; const h2h = [];
   const seen = { [homeId]: new Set(), [awayId]: new Set() }; const h2hSeen = new Set();
-  // 두 팀 최근 충분 + 맞대결 5경기까지 확보되면 종료(맞대결 적은 쌍은 MAX_DAYS까지 더 거슬러 올라감)
   const enough = () => bucket[homeId].length >= WANT && bucket[awayId].length >= WANT && h2h.length >= 5;
   const ymdOf = i => new Date(Date.parse(baseDate + 'T12:00:00Z') - i * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+  function ingestRow(x) {
+    if (!x || x.id === mid) return;
+    const t = x.match_time ? x.match_time * 1000 : 0;
+    const played = x._src === 'analysis' ? (x.status_id === 10) : ((x.status_id === 10 || x.status_id === 12 || x.status_id === 100) || (t && t < now - 3 * 3600e3));
+    const hs = sumSc(x.home_scores), as = sumSc(x.away_scores);
+    if (!played || (hs + as) === 0) return;
+    [homeId, awayId].forEach(tid => {
+      if (x.home_team_id !== tid && x.away_team_id !== tid) return;
+      if (seen[tid].has(x.id)) return;   // v692: 수집 단계는 상한 없이 → 날짜순 정렬 후 WANT개(오래된 analysis 행이 최신 diary 행을 밀어내지 않게)
+      seen[tid].add(x.id);
+      const isHome = x.home_team_id === tid;
+      bucket[tid].push({ id: x.id, date: t, compId: x.competition_id || '', homeId: x.home_team_id, awayId: x.away_team_id, hs, as, win: isHome ? hs > as : as > hs, isHome });
+    });
+    const ids = [x.home_team_id, x.away_team_id];
+    if (ids.includes(homeId) && ids.includes(awayId) && !h2hSeen.has(x.id)) {
+      h2hSeen.add(x.id);
+      h2h.push({ id: x.id, date: t, compId: x.competition_id || '', homeId: x.home_team_id, awayId: x.away_team_id, hs, as, win: hs > as, isHome: x.home_team_id === homeId });
+    }
+  }
   function ingest(d) {
     if (!d) return;
     ((d.results_extra || {}).team || []).forEach(t => { if (t && t.id) teamMap[t.id] = { name: t.name || '', logo: t.logo || '' }; });
     ((d.results_extra || {}).competition || []).forEach(c => { if (c && c.id) compMap[c.id] = { name: c.name || '', logo: c.logo || '' }; });
-    (d.results || []).forEach(x => {
-      if (!x || x.id === mid) return;
-      const t = x.match_time ? x.match_time * 1000 : 0;
-      const played = (x.status_id === 10 || x.status_id === 12 || x.status_id === 100) || (t && t < now - 3 * 3600e3);
-      const hs = sumSc(x.home_scores), as = sumSc(x.away_scores);
-      if (!played || (hs + as) === 0) return;
-      [homeId, awayId].forEach(tid => {
-        if (x.home_team_id !== tid && x.away_team_id !== tid) return;
-        if (seen[tid].has(x.id) || bucket[tid].length >= WANT) return;
-        seen[tid].add(x.id);
-        const isHome = x.home_team_id === tid;
-        bucket[tid].push({ id: x.id, date: t, compId: x.competition_id || '', homeId: x.home_team_id, awayId: x.away_team_id, hs, as, win: isHome ? hs > as : as > hs, isHome });
-      });
-      const ids = [x.home_team_id, x.away_team_id];
-      if (ids.includes(homeId) && ids.includes(awayId) && !h2hSeen.has(x.id)) {
-        h2hSeen.add(x.id);
-        h2h.push({ id: x.id, date: t, compId: x.competition_id || '', homeId: x.home_team_id, awayId: x.away_team_id, hs, as, win: hs > as, isHome: x.home_team_id === homeId });
-      }
-    });
+    (d.results || []).forEach(ingestRow);
   }
+  // 조회 근거(진단): analysis 성공 여부, diary 성공/권한밖/실패 일수, 확인된 diary 최조일
+  const src = { analysis: 'none', diaryOk: 0, diaryDenied: 0, diaryFail: 0, diaryFrom: '', diaryTo: '' };
   try {
-    for (let start = 0; start < MAX_DAYS && !enough(); start += BATCH) {
+    // ① 경기 분석(match/analysis): 양 팀 최근 경기 + 맞대결(diary 권한 기간 밖 과거 경기 포함). 이 경기 팀과 일치할 때만 사용.
+    if (mid) {
+      const a = await tsFetch('/basketball/match/analysis', { uuid: mid }, 600000, 9000).catch(() => null);
+      const r = a && a.results;
+      if (tsDenied(a)) src.analysis = 'denied';
+      else if (!a) src.analysis = 'failed';
+      else if (r && r.history && typeof r.history === 'object') {
+        const inf = Array.isArray(r.info) ? r.info : [];
+        const ih = Array.isArray(inf[6]) ? inf[6][0] : '', ia = Array.isArray(inf[7]) ? inf[7][0] : '';
+        const same = (ih === homeId && ia === awayId) || (ih === awayId && ia === homeId);
+        if (!same) src.analysis = 'team-mismatch';
+        else {
+          src.analysis = 'ok';
+          ['vs', 'home', 'away'].forEach(k => (Array.isArray(r.history[k]) ? r.history[k] : []).forEach(row => ingestRow(bskAnalysisRow(row))));
+        }
+      } else src.analysis = 'empty';
+    }
+    // ② diary: 최근(권한 기간 안) 경기·팀명. 최소 1배치는 항상(팀명 확보). 한 배치 전체가 권한 밖이면 더 과거는 조회 중단(헛호출 방지).
+    for (let start = 0; start < MAX_DAYS && (start === 0 || !enough()); start += BATCH) {
       const days = [];
       for (let i = start; i < Math.min(start + BATCH, MAX_DAYS); i++) days.push(ymdOf(i));
       const ds = await Promise.all(days.map(ymd => tsFetch('/basketball/match/diary', { date: ymd }, 3600000, 8000).catch(() => null)));
-      ds.forEach(ingest);
+      let deniedHere = 0, failHere = 0;
+      ds.forEach((d, k) => {
+        if (!d) { src.diaryFail++; failHere++; return; }
+        if (tsDenied(d)) { src.diaryDenied++; deniedHere++; return; }
+        src.diaryOk++; if (!src.diaryTo || days[k] > src.diaryTo) src.diaryTo = days[k]; if (!src.diaryFrom || days[k] < src.diaryFrom) src.diaryFrom = days[k];
+        ingest(d);
+      });
+      if (deniedHere === days.length) break;
+      if (failHere === days.length) break;   // 한 배치 전부 실패(공급사·중계 장애) → 더 과거 반복 호출 중단(재시도는 사용자 재시도로)
     }
+    // 이름 미해결(analysis 전용 행) 팀·대회 보완
+    const allG = bucket[homeId].concat(bucket[awayId], h2h);
+    const needT = []; const needC = [];
+    allG.forEach(m => { [m.homeId, m.awayId].forEach(id => { if (id && !teamMap[id]) needT.push(id); }); if (m.compId && !compMap[m.compId]) needC.push(m.compId); });
+    if (needT.length) { const nm = await bskResolveNames(needT).catch(() => ({})); Object.keys(nm).forEach(id => { teamMap[id] = nm[id]; }); }
+    if (needC.length) { const cm = await bskResolveComps(needC).catch(() => ({})); Object.keys(cm).forEach(id => { compMap[id] = cm[id]; }); }
     const nm = id => (teamMap[id] && teamMap[id].name) || '';
     const lg = id => (teamMap[id] && teamMap[id].logo) || '';
     const cn = id => (compMap[id] && compMap[id].name) || '';
     const cl = id => (compMap[id] && compMap[id].logo) || '';
     const sortD = arr => arr.sort((a, b) => b.date - a.date);
-    const summ = (list, tid) => { const g = list.slice(0, 10); let w = 0, l = 0, pf = 0, pa = 0; g.forEach(m => { const isHome = m.homeId === tid; const my = isHome ? m.hs : m.as, op = isHome ? m.as : m.hs; if (my > op) w++; else l++; pf += my; pa += op; }); const n = g.length || 1; return { w, l, n: g.length, pf: +(pf / n).toFixed(1), pa: +(pa / n).toFixed(1) }; };
+    const summ = (list, tid) => { const g = list.slice(0, 10); let w = 0, l = 0, pf = 0, pa = 0; g.forEach(m => { const isHome = m.homeId === tid; const my = isHome ? m.hs : m.as, op = isHome ? m.as : m.hs; if (my > op) w++; else l++; pf += my; pa += op; }); const n = g.length; return { w, l, n, pf: n ? +(pf / n).toFixed(1) : 0, pa: n ? +(pa / n).toFixed(1) : 0 }; };
     const KL = TS_LANG['basketball'] || { team: {}, comp: {} };
     const mapGame = m => ({ id: m.id, date: m.date, league: cn(m.compId), leagueLogo: cl(m.compId),
       homeId: m.homeId, awayId: m.awayId, hName: nm(m.homeId), aName: nm(m.awayId),
       hKo: (KL.team && KL.team[m.homeId]) || '', aKo: (KL.team && KL.team[m.awayId]) || '', leagueKo: (KL.comp && KL.comp[m.compId]) || '',
       hLogo: lg(m.homeId), aLogo: lg(m.awayId), hs: m.hs, as: m.as, win: m.win, isHome: m.isHome });
-    const out = { found: true,
-      home: { summary: summ(sortD(bucket[homeId]), homeId), games: sortD(bucket[homeId]).map(mapGame) },
-      away: { summary: summ(sortD(bucket[awayId]), awayId), games: sortD(bucket[awayId]).map(mapGame) },
+    const hG = sortD(bucket[homeId]).slice(0, WANT), aG = sortD(bucket[awayId]).slice(0, WANT);
+    // confirmed: 공급사가 '정상 응답'으로 비었음을 확인(analysis 성공, 또는 실패·권한밖 없는 diary 전체 성공). 실패/권한밖만 있으면 false(=숨김 금지).
+    const confirmed = src.analysis === 'ok' || (src.diaryFail === 0 && src.diaryDenied === 0 && src.diaryOk > 0);
+    const out = { found: true, confirmed, source: src,
+      home: { summary: summ(hG, homeId), games: hG.map(mapGame) },
+      away: { summary: summ(aG, awayId), games: aG.map(mapGame) },
       h2h: sortD(h2h).map(mapGame) };
-    _bskRecentCache.set(_ck, { t: Date.now(), v: out });
+    if (src.analysis === 'ok' || src.diaryOk > 0) _bskRecentCache.set(_ck, { t: Date.now(), v: out });   // 전부 실패한 결과는 캐시하지 않음
     if (_bskRecentCache.size > 200) { for (const [k, val] of _bskRecentCache) { if (Date.now() - val.t > 1800000) _bskRecentCache.delete(k); } }
     res.json(out);
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
@@ -4748,12 +4800,13 @@ const _bskCompSeasonCache = new Map();
 async function _bskSeasonFromDiary(comp) {
   if (!comp) return '';
   const c = _bskCompSeasonCache.get(comp); if (c && Date.now() - c.t < 3 * 3600e3) return c.v;
-  let v = '', best = 0;
+  let v = '', best = 0, okDays = 0;
   for (let i = 0; i < 28 && !v; i += 7) {
     const days = []; for (let k = i; k < i + 7; k++) days.push(new Date(Date.now() - k * 864e5).toISOString().slice(0, 10).replace(/-/g, ''));
     const ds = await Promise.all(days.map(ymd => tsFetch('/basketball/match/diary', { date: ymd }, 3600000, 8000).catch(() => null)));
-    ds.forEach(d => ((d && d.results) || []).forEach(x => { if (x && x.competition_id === comp && x.season_id && (x.match_time || 0) > best) { best = x.match_time || 0; v = String(x.season_id); } }));
+    ds.forEach(d => { if (d && Array.isArray(d.results)) okDays++; ((d && d.results) || []).forEach(x => { if (x && x.competition_id === comp && x.season_id && (x.match_time || 0) > best) { best = x.match_time || 0; v = String(x.season_id); } }); });
   }
+  if (!v && !okDays) return null;   // v692: 일정표 조회 자체가 전부 실패 → '시즌 없음'으로 단정하지 않음(캐시도 안 함)
   _bskCompSeasonCache.set(comp, { t: Date.now(), v });
   return v;
 }
@@ -4767,17 +4820,19 @@ const _bskStandingHandler = async (req, res) => {
   if (hitc && hitc.good && hitc.v && Date.now() - hitc.t < 1800000
       && (!reqSeason || _bskSeasonMatch(reqSeason, hitc.v.season))) return res.json(hitc.v);
   const nv = v => (v == null || v === '') ? null : (isNaN(+v) ? null : +v);
+  let _slState = 'none', _noSeason = false;   // v692: 시즌 목록 응답 상태(공급사 '시즌 없음' 확인 vs 실패 구분)
   // ✅ 우선2: 공식 공급사 순위만 '정상 순위'로 사용(일부 diary 집계는 순위로 쓰지 않음).
   //   원문 스키마(docs.thesports.com 확인): 대회의 현재 시즌(season/list: is_current·has_table) →
   //   /basketball/season/recent/table/detail → results=[{scope,rows:[{team_id,position,won,lost,won_rate,points_avg,points_against_avg}]}]
   try {
     const sl = await tsFetch('/basketball/season/list', { uuid: comp }, 6 * 3600e3, 9000).catch(() => null);
     const seasons = (sl && sl.results) || [];
+    _slState = !sl ? 'failed' : (tsDenied(sl) ? 'denied' : (Array.isArray(sl.results) ? (sl.results.length ? 'ok' : 'empty') : 'bad'));
     const withTable = seasons.filter(s => s && (s.has_table == 1));
     let season = withTable.find(s => s.is_current == 1)
       || withTable.slice().sort((a, b) => (+b.start_time || 0) - (+a.start_time || 0))[0]
       || seasons.find(s => s.is_current == 1) || seasons[0];
-    if (!season || !season.id) { const dsid = await _bskSeasonFromDiary(comp).catch(() => ''); if (dsid) season = { id: dsid, year: '' }; }
+    if (!season || !season.id) { const dsid = await _bskSeasonFromDiary(comp).catch(() => null); if (dsid) season = { id: dsid, year: '' }; else if (dsid === '') _noSeason = true; }
     if (season && season.id) {
       const sd = await tsFetch('/basketball/season/recent/table/detail', { uuid: season.id }, 1800e3, 9000).catch(() => null);
       const tbls = (sd && sd.results) || [];
@@ -4856,8 +4911,11 @@ const _bskStandingHandler = async (req, res) => {
   const cg = _bskStandCache.get(comp);
   if (cg && cg.good && cg.v && cg.v.table && cg.v.table.length
       && (!reqSeason || _bskSeasonMatch(reqSeason, cg.v.season))) return res.json(Object.assign({}, cg.v, { cached: true }));
+  // v692 (4차): 공급사가 이 대회의 시즌을 '정상 응답으로' 0건 반환(season/list=[])하고 일정표에도 시즌 ID가 없으면 = 순위 미제공 확인(숨김 대상).
+  //   (운영 원문: UBA p3glrwytoexqdyj → season/list results=[] · 경기 season_id 없음.) 실패·권한밖은 아래 재시도 유지.
+  if (_slState === 'empty' && _noSeason) return res.json({ found: false, unavailable: true, reason: 'provider-no-season', evidence: { seasonList: 'empty', diarySeason: 'none' } });
   // 캐시도 없으면 '공식 순위 조회 실패' + 재시도. diary 집계를 정상 순위로 표시하지 않음.
-  return res.json({ found: false, error: 'official-standing-failed', retry: true });
+  return res.json({ found: false, error: 'official-standing-failed', retry: true, evidence: { seasonList: _slState } });
 };
 app.get('/api/basketball/standing', _bskStandingHandler);
 // v676: 내부 호출용(순위 메뉴) — API-Sports 폴백 없이 TheSports 공식표만.
@@ -5600,6 +5658,37 @@ app.get('/api/football/dstanding', async (req, res) => {
     res.json(v);
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
+// v692 (4차): 농구 박스 빈 응답 근거 — 운영 원문(UBA pxwrx5tx653dqyk): lineup_live results=[] · live/history players=[] · tlive=[] · stats=[[1,7,8],[2,26,32],[3,18,15],...]
+//   score=[id, 10(종료), 0, [25,23,19,24,0], [20,20,32,31,0]] → 홈 3×7+2×26+18=91=25+23+19+24, 원정 3×8+2×32+15=103=20+20+32+31(검산 일치).
+function bskStatsFromHistory(item) {
+  if (!item || !Array.isArray(item.stats) || !Array.isArray(item.score)) return null;
+  const st = {}; item.stats.forEach(r => { if (Array.isArray(r) && r.length >= 3) st[+r[0]] = [r[1], r[2]]; });
+  if (!st[1] || !st[2] || !st[3]) return null;
+  const sum = a => (Array.isArray(a) ? a.reduce((x, y) => x + (+y || 0), 0) : null);
+  const hq = sum(item.score[3]), aq = sum(item.score[4]);
+  const side = k => ({ tpm: +st[1][k], twopm: +st[2][k], ftm: +st[3][k], ftPct: (st[6] && st[6][k] != null && st[6][k] !== '') ? +st[6][k] : null });
+  const H = side(0), A = side(1);
+  const ph = 3 * H.tpm + 2 * H.twopm + H.ftm, pa = 3 * A.tpm + 2 * A.twopm + A.ftm;
+  if (hq == null || aq == null || ph !== hq || pa !== aq) return null;   // 검산 불일치 → 의미 미확정 → 미제공
+  H.pts = ph; A.pts = pa;
+  return { home: H, away: A, src: 'history-stats', pointsCheck: true };
+}
+async function bskBoxEvidence(id) {
+  const [lr, hr] = await Promise.all([
+    tsFetch('/basketball/match/lineup_live', { uuid: id }, 8000).catch(() => null),
+    tsFetch('/basketball/match/live/history', { uuid: id }, 1800000).catch(() => null)]);
+  const lineupOk = !!(lr && !tsDenied(lr) && Array.isArray(lr.results));
+  const item = hr && !tsDenied(hr) && hr.results && typeof hr.results === 'object' && !Array.isArray(hr.results) ? hr.results : null;
+  const status = item && Array.isArray(item.score) ? +item.score[1] : null;
+  const ended = status === 10;
+  const plEmpty = !!(item && Array.isArray(item.players) && item.players.every(a => !Array.isArray(a) || !a.length));
+  const tlEmpty = !!(item && Array.isArray(item.tlive) && item.tlive.every(a => !Array.isArray(a) || !a.length));
+  const fs = await _snapGet('flow|' + id).catch(() => null);
+  const snapFlow = !!(fs && fs.v && Array.isArray(fs.v.events) && fs.v.events.length);
+  return { status, ended, confirmedEmpty: !!(ended && lineupOk && plEmpty), flowConfirmedEmpty: !!(ended && tlEmpty && !snapFlow),
+    teamStats: item ? bskStatsFromHistory(item) : null,
+    evidence: { lineupLive: lr ? (tsDenied(lr) ? 'denied' : (lineupOk ? 'ok' : 'bad')) : 'failed', history: hr ? (tsDenied(hr) ? 'denied' : (item ? 'ok' : 'bad')) : 'failed', players: item ? (plEmpty ? 0 : 'some') : null, tlive: item ? (tlEmpty ? 0 : 'some') : null, flowSnapshot: snapFlow } };
+}
 app.get('/api/basketball/lineup', async (req, res) => {
   const raw = String(req.query.id || '');
   if (!raw) return res.status(400).json({ error: 'need id' });
@@ -5618,7 +5707,10 @@ app.get('/api/basketball/lineup', async (req, res) => {
     }
     const s = await _snapGet('box|' + id);
     if (s) return res.json(Object.assign({}, s.v, { fromSnapshot: true, snapAgeSec: Math.round((Date.now() - s.t) / 1000) }));
-    res.json(lu || { home: [], away: [], note: 'no-lineup' });
+    // v692 (4차): '공급사 확인 빈 응답'과 '조회 실패'를 구분 — 종료 경기에서 lineup_live·live/history 모두 정상 응답인데 선수 0명이면 confirmedEmpty.
+    //   history.stats 의 득점 구성(1=3점 성공, 2=2점 성공, 3=자유투 성공)은 3×t1+2×t2+t3 = 쿼터 합계일 때만 팀 기록으로 제공(검산 실패 시 미표시).
+    const ev = await bskBoxEvidence(id).catch(() => null);
+    res.json(Object.assign({ home: [], away: [], note: 'no-lineup' }, ev || { confirmedEmpty: false, flowConfirmedEmpty: false }));
   } catch (e) { const s = await _snapGet('box|' + id); if (s) return res.json(Object.assign({}, s.v, { fromSnapshot: true })); res.json({ home: [], away: [], error: String(e.message || e) }); }
 });
 // 🏀 농구 경기 흐름(플레이바이플레이) + 현재기간 팀파울 — detail_live 1회(전 경기 공용 캐시)에서 해당 경기만 추출
@@ -5643,6 +5735,11 @@ app.get('/api/basketball/live', async (req, res) => {
       if (s) return res.json(Object.assign({}, s.v, { found: true, fromSnapshot: true, snapAgeSec: Math.round((Date.now() - s.t) / 1000) }));
       return res.json({ found: false, events: [] });
     }
+    // v692 (4차 D): 상세 헤더 시계 — 목록 피드(최대 8~30초 캐시 + 12초 폴링)와 별도로 detail_live(4초 캐시) 공식 timer 원값만 전달.
+    //   timer=[run, period, updatedAt(unix), remainingSec@updatedAt]. 벽시계 보간은 하지 않음(run 플래그가 타임아웃에도 1로 남는 문제, QA 12·13).
+    const _tm = Array.isArray(item.timer) ? item.timer : null;
+    const clock = _tm ? { sec: (_tm[3] != null ? +_tm[3] : null), upd: +_tm[2] || 0, run: +_tm[0] || 0, statusId: (item.score && item.score[1] != null) ? +item.score[1] : null } : null;
+    if (String(req.query.clock || '') === '1') return res.json({ found: true, clock });
     const info = tsBskLiveInfo(item);
     const sc = item.score || [];
     const statePer = TS_BSK_PER[sc[1]] || null;
@@ -5661,7 +5758,7 @@ app.get('/api/basketball/live', async (req, res) => {
       }
     } catch (e) {}
     const payload = {
-      found: true,
+      found: true, clock,
       period: (statePer && !info.isHalves) ? statePer : (info ? info.curP : null), isHalves: info ? info.isHalves : false,
       homeFouls: foulsOk ? info.hf : null, awayFouls: foulsOk ? info.af : null,
       quarters: { home: sc[3] || [], away: sc[4] || [] },
