@@ -29,7 +29,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v685';
+const APP_VERSION = 'v686';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6577,26 +6577,66 @@ function _fbMergeStatContainer(c, pushStat, seen) {
   });
 }
 // 🏀 농구 결장/부상 — TheSports 팀 부상 엔드포인트(/basketball/team/injury/list, uuid=팀). type: 1-부상,2-출전정지,3-불확실.
+/* Phase1(v686) 원인: 부상 원문 필드는 player_id(선수 ID)인데 종전엔 팀 이름 해석(bskResolveNames → /basketball/team/list?uuid=<선수ID>)으로 조회.
+   팀·선수 ID는 별개 테이블이라 같은 문자열이 다른 팀으로 존재 → 'Zimbabwe Women·Toyota Antelopes Women·Jordan U16' + 팀 로고, 없으면 빈 이름.
+   수정: 농구 '선수' 테이블(/basketball/player/list)로만 신원 조회, 캐시 키 = basketball:player:<id>(팀 캐시와 분리), 응답 id·이미지 경로 검증. */
+const _bskPlayerInfo = new Map();   // key 'basketball:player:<id>' -> { v:{name,photo,teamId}|null, t }
+const _bskInjDiag = [];             // 신원 해석 실패 기록(최근 50건)
+async function bskPlayerInfo(id) {
+  if (!id) return null;
+  const key = 'basketball:player:' + id; const hit = _bskPlayerInfo.get(key);
+  if (hit && Date.now() - hit.t < (hit.v ? 6 * 3600e3 : 10 * 60e3)) return hit.v;   // 실패는 10분만 기억(재시도)
+  let v = null;
+  try {
+    const r = await tsFetch('/basketball/player/list', { uuid: id }, 6 * 3600e3, 8000);
+    const q = r && Array.isArray(r.results) ? r.results[0] : null;
+    if (q && String(q.id) === String(id) && q.name) {   // 엔터티 검증: 요청한 선수 ID와 응답 ID가 같아야 채택
+      const photo = (typeof q.logo === 'string' && /\/basketball\/player\//.test(q.logo)) ? q.logo : '';   // 팀 로고·국기 경로는 선수 사진으로 쓰지 않음
+      v = { name: q.name, photo, teamId: q.team_id ? String(q.team_id) : '' };
+    }
+  } catch (e) { v = null; }
+  _bskPlayerInfo.set(key, { v, t: Date.now() });
+  return v;
+}
+async function bskResolvePlayers(ids) {
+  const uniq = [...new Set(ids.filter(Boolean).map(String))];
+  const out = {}; await Promise.all(uniq.slice(0, 48).map(async id => { const v = await bskPlayerInfo(id); if (v) out[id] = v; }));
+  return out;
+}
 async function tsBskTeamInjury(teamId) {
-  if (!teamId) return [];
-  const r = await tsFetch('/basketball/team/injury/list', { uuid: teamId }, 30 * 60e3, 9000).catch(() => null);
-  const row = (r && r.results && r.results[0]) || null;
+  if (!teamId) return { list: [] };
+  let r;
+  try { r = await tsFetch('/basketball/team/injury/list', { uuid: teamId }, 30 * 60e3, 9000); }
+  catch (e) { return { list: [], error: 'provider: ' + String((e && e.message) || e).slice(0, 80) }; }   // 공급사 오류를 '부상자 0명'으로 오판하지 않음
+  if (!r || r.err) return { list: [], error: 'provider: ' + String((r && r.err) || 'no response').slice(0, 80) };
+  const row = (r.results && r.results[0]) || null;
   const arr = (row && row.injury) || [];
   const TYPE = { 1: 'Injured', 2: 'Suspended', 3: 'Questionable' };
-  const names = await bskResolveNames(arr.map(x => x.player_id)).catch(() => ({}));
-  return arr.map(x => ({ id: x.player_id, name: (names[x.player_id] && names[x.player_id].name) || '', logo: (names[x.player_id] && names[x.player_id].logo) || '',
-    type: TYPE[x.type] || '', reason: x.reason || '', missed: x.missed_matches != null ? x.missed_matches : null }))
-    .filter(x => x.name || x.reason);
+  const info = await bskResolvePlayers(arr.map(x => x.player_id)).catch(() => ({}));
+  const unresolved = [];
+  const list = arr.map(x => {
+    const pid = String(x.player_id || ''); const pi = info[pid];
+    if (!pi) { unresolved.push(pid); _bskInjDiag.push({ at: new Date().toISOString(), teamId, playerId: pid }); if (_bskInjDiag.length > 50) _bskInjDiag.shift(); }
+    return { id: pid, name: pi ? pi.name : '', photo: pi ? pi.photo : '', identity: pi ? 'ok' : 'unresolved',
+      teamMatch: pi ? (pi.teamId ? pi.teamId === String(teamId) : null) : null,   // 현재 소속 불일치여도 삭제하지 않음(명단 시점 보존) — 표시만
+      type: TYPE[x.type] || '', typeCode: x.type != null ? x.type : null, status: x.status != null ? x.status : null,
+      reason: x.reason || '', start_time: x.start_time || null, end_time: x.end_time || null,
+      missed: x.missed_matches != null ? x.missed_matches : null };
+  }).filter(x => x.id || x.reason);
+  return { list, unresolved };
 }
 app.get('/api/basketball/injuries', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const home = String(req.query.home || ''), away = String(req.query.away || '');
   if (!home && !away) return res.json({ found: false, home: [], away: [] });
   try {
-    const [h, a] = await Promise.all([tsBskTeamInjury(home).catch(() => []), tsBskTeamInjury(away).catch(() => [])]);
-    res.json({ found: !!(h.length || a.length), home: h, away: a });
+    const [h, a] = await Promise.all([tsBskTeamInjury(home), tsBskTeamInjury(away)]);
+    const error = (home && h.error) || (away && a.error) ? { home: h.error || null, away: a.error || null } : undefined;
+    res.json({ found: !!(h.list.length || a.list.length), home: h.list, away: a.list, homeTid: home, awayTid: away,
+      unresolved: [].concat(h.unresolved || [], a.unresolved || []), error, fetchedAt: new Date().toISOString(), src: 'thesports:team/injury/list+player/list' });
   } catch (e) { res.json({ found: false, home: [], away: [], error: String(e.message || e) }); }
 });
+app.get('/api/basketball/injuries/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, unresolved: _bskInjDiag.slice(-50), playerCacheSize: _bskPlayerInfo.size }); });
 app.get('/api/football/matchplayer', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const tsid = String(req.query.mid || '').replace(/^ts/, '');
