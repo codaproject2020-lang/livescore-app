@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v692';
+const APP_VERSION = 'v693';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -351,6 +351,7 @@ async function initDB() {
       if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
         // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
         if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s]) TRACKER_URLS[s] = c.tracker[s]; }); console.log('[DB] 트래커 URL 복원'); }
+        if (Array.isArray(c.trackerOddsOk)) TRACKER_ODDS_OK = new Set(c.trackerOddsOk.map(x => String(x).toLowerCase()));   // v693
         if (Array.isArray(c.trackerOff) && process.env.TRACKER_OFF == null) TRACKER_OFF = new Set(c.trackerOff.map(x => String(x).toLowerCase()));   // v690
       }
       // 📡 직전 접속수 복원 — 10분 이내에 저장된 값만 바닥값으로 사용(오래된 값은 무시)
@@ -1378,7 +1379,8 @@ app.get('/api/highlight', async (req, res) => {
       const r = await hlLookupOnce({ sport, matchId: id, home: String(req.query.home), away: String(req.query.away), league: String(req.query.league || ''), date: String(req.query.date || '') });
       if (r && r.highlight) return res.json({ ok: true, highlight: r.highlight });
       // v692 (4차): 미승인 후보는 '공식 채널' 일 때만 공개(운영 실측: UTA–MTL 에 비공식 3시간 해설 방송이 '공식 하이라이트'로 노출).
-      if (r && r.candidate) { const pc = hlPublic(r.candidate); if (pc && pc.official) return res.json({ ok: true, highlight: pc, candidate: true }); return res.json({ ok: true, highlight: null, candidateHidden: 'unofficial-channel' }); }
+      if (r && r.candidate) { const pc = hlPublic(r.candidate); const offc = pc ? officialMatch2(pc.channelId, pc.authorUrl) : null; if (pc && offc) { pc.official = true; pc.officialName = pc.officialName || offc.name || ''; }   // v693: 후보 객체에 official 필드가 없어 공식 채널 후보까지 숨겨지던 문제 → 제공 시점에 등록 채널로 판정
+        if (pc && pc.official) return res.json({ ok: true, highlight: pc, candidate: true }); return res.json({ ok: true, highlight: null, candidateHidden: 'unofficial-channel' }); }
     } catch (e) {}
   }
   res.json({ ok: true, highlight: hlPublic(hl) });
@@ -2722,6 +2724,11 @@ let TRACKER_URLS = {
    운영 실측 12/1 07:39Z: liveup.fans 안 iframe 에서 하키 위젯 '평가판이 종료되었습니다!', 같은 시각 축구 위젯은 정상 재생.
    교차 출처 iframe 내용은 앱이 읽을 수 없으므로 자동 판정하지 않고 운영자 설정(TRACKER_OFF 환경변수 또는 관리자 저장)으로만 끔/켬. 기본값: hockey. */
 let TRACKER_OFF = new Set(String(process.env.TRACKER_OFF != null ? process.env.TRACKER_OFF : 'hockey').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+// v693 (5차): 공급사 위젯 안 배당 슬라이드 노출 방지. 운영 관찰(2026-12-01): 농구 위젯(UBA·NBA) 2번째 슬라이드에 머니라인·오버언더·스프레드 표시.
+//   위젯 URL 옵션으로 배당을 끄는 공식 방법은 확인되지 않음 → 기본 정책: 배당이 관찰된 종목은 위젯을 표시하지 않음(점수·사건·통계는 자체 화면으로 계속 제공).
+//   대시보드 profile 에서 배당 모듈을 끈 뒤 운영자가 '배당 없음 확인' 처리한 종목만 다시 표시(관리자 POST /api/admin/tracker {oddsOk:[...]}).
+let TRACKER_ODDS_BLOCK = new Set(String(process.env.TRACKER_ODDS_BLOCK == null ? 'basketball' : process.env.TRACKER_ODDS_BLOCK).split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+let TRACKER_ODDS_OK = new Set();   // 운영자가 대시보드에서 배당 모듈 해제를 확인한 종목
 // e스포츠 트래커는 종목(게임)별 템플릿 사용 — req.query.game 으로 선택
 function esTrackerKey(game) { return ES_GAMES && ES_GAMES[game] ? game : ''; }
 const TRACKER_LANGS = { en: 1, ko: 1, ja: 1, zh: 1, es: 1, ru: 1, de: 1, fr: 1, it: 1, th: 1, vi: 1 };  // 위젯 지원 추정 언어(미지원은 en)
@@ -2803,6 +2810,7 @@ app.get('/api/tracker', async (req, res) => {
   // 🎮 e스포츠는 종목(게임)별 트래커 템플릿 사용(lol/dota2/csgo)
   const tmplKey = (sport === 'esports') ? esTrackerKey(String(req.query.game || '').toLowerCase()) : sport;
   if (tmplKey && TRACKER_OFF.has(tmplKey)) return res.json({ url: '', note: 'provider-unavailable', sport });
+  if (tmplKey && TRACKER_ODDS_BLOCK.has(tmplKey) && !TRACKER_ODDS_OK.has(tmplKey)) return res.json({ url: '', note: 'policy-hidden', reason: 'widget-odds', sport });   // v693: 배당 포함 위젯 비노출
   const tmpl = tmplKey ? trackerTemplate(tmplKey) : '';
   if (!tmpl) return res.json({ url: '', note: 'not-configured' });
   let uuid = String(req.query.uuid || '');
@@ -2818,15 +2826,16 @@ app.post('/api/admin/tracker', express.json(), async (req, res) => {
   const u = (req.body && req.body.urls) || {};
   const TRK_EDIT = ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'];
   TRK_EDIT.forEach(s => { if (typeof u[s] === 'string') TRACKER_URLS[s] = u[s].trim(); });
+  if (req.body && Array.isArray(req.body.oddsOk)) TRACKER_ODDS_OK = new Set(req.body.oddsOk.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v693: 대시보드 배당 해제 확인 종목
   if (req.body && Array.isArray(req.body.off)) TRACKER_OFF = new Set(req.body.off.map(x => String(x).trim().toLowerCase()).filter(x => TRK_EDIT.includes(x)));   // v690: 위젯 상품 종료 종목 끔/켬
   // DB 영속 저장(서버 재시작 후에도 유지). Mongo 없으면 메모리만.
-  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerOff: [...TRACKER_OFF], trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
-  res.json({ ok: true, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), off: [...TRACKER_OFF] });
+  try { if (configCol) { const trk = {}; TRK_EDIT.forEach(s => trk[s] = TRACKER_URLS[s]); await configCol.updateOne({ _id: 'main' }, { $set: { tracker: trk, trackerOff: [...TRACKER_OFF], trackerOddsOk: [...TRACKER_ODDS_OK], trackerUpdatedAt: Date.now() } }, { upsert: true }); } } catch (e) { console.error('[tracker save]', e.message); }
+  res.json({ ok: true, configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), off: [...TRACKER_OFF], oddsBlock: [...TRACKER_ODDS_BLOCK], oddsOk: [...TRACKER_ODDS_OK] });
 });
 app.get('/api/admin/tracker', (req, res) => {
   // 관리자 페이지 프리필용. 현재 저장된 URL 그대로 반환(비밀 아님 — 위젯 iframe src로 공개됨).
   const auth = ADMIN_KEY && String(req.query.key || '') === ADMIN_KEY;
-  res.json({ off: [...TRACKER_OFF], configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), sports: ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'], urls: auth ? TRACKER_URLS : undefined });
+  res.json({ off: [...TRACKER_OFF], oddsBlock: [...TRACKER_ODDS_BLOCK], oddsOk: [...TRACKER_ODDS_OK], configured: Object.keys(TRACKER_URLS).filter(k => TRACKER_URLS[k]), sports: ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'], urls: auth ? TRACKER_URLS : undefined });
 });
 // 🏐 진단: TheSports 배구 커버리지 확인 (현재 플랜에 배구 스케줄/라이브가 포함되는지)
 app.get('/api/ts/volley', async (req, res) => {
@@ -5300,12 +5309,16 @@ async function _bbResolveMajorComps() {
 //  야구·농구 공통. 검증된 diary 엔드포인트만 사용(가짜 생성 없음, 시즌 표기).
 async function _diaryTeamsOfComp(sport, compId) {
   const ck = 'dteams:' + sport + ':' + compId; const cached = _discGet(ck, 6 * 3600e3); if (cached) return cached;
-  const ids = new Set(); let season = '';
+  const path = sport === 'hockey' ? 'ice_hockey' : sport;   // v693: 하키 공급사 경로는 ice_hockey
+  const ids = new Set(); let season = ''; const nameMap = {}; let deniedRun = 0;
   for (let i = 0; i <= 200; i += (i < 60 ? 1 : 10)) {   // v677 W03: 최근 60일은 매일(10일 간격 표본은 리그 일부 팀만 잡힘)
     const dt = new Date(Date.now() - i * 864e5); const ymd = dt.toISOString().slice(0, 10).replace(/-/g, '');
-    const d = await tsFetch('/' + sport + '/match/diary', { date: ymd }, 6 * 3600e3, 8000).catch(() => null);
+    const d = await tsFetch('/' + path + '/match/diary', { date: ymd }, 6 * 3600e3, 8000).catch(() => null);
+    if (d && (d.code === 405 || /scope|permission/i.test(String(d.msg || d.err || '')))) { if (++deniedRun >= 3) break; continue; }   // v693: 권한 밖 연속 → 과거 조회 중단
+    deniedRun = 0;
+    ((d && d.results_extra && d.results_extra.team) || []).forEach(t => { if (t && t.id && t.name) nameMap[t.id] = { name: t.name, logo: t.logo || '' }; });
     const rows = (d && d.results) || [];
-    rows.forEach(m => { if (m && String(m.competition_id) === String(compId)) { if (m.home_team_id) ids.add(m.home_team_id); if (m.away_team_id) ids.add(m.away_team_id); if (!season) season = String(dt.getUTCFullYear()); } });
+    rows.forEach(m => { if (m && (String(m.competition_id || '') === String(compId) || String(m.unique_tournament_id || '') === String(compId))) { if (m.home_team_id) ids.add(m.home_team_id); if (m.away_team_id) ids.add(m.away_team_id); if (!season) season = String(dt.getUTCFullYear()); } });
     if (ids.size >= 40) break;
   }
   const idArr = [...ids];
@@ -5314,16 +5327,57 @@ async function _diaryTeamsOfComp(sport, compId) {
     const nm = await bskResolveNames(idArr).catch(() => ({}));
     teams = idArr.map(id => ({ id, name: (nm[id] && nm[id].name) || '', logo: (nm[id] && nm[id].logo) || '' }));
   } else {
-    for (let i = 0; i < idArr.length; i += 8) {
-      const chunk = idArr.slice(i, i + 8);
-      const got = await Promise.all(chunk.map(id => tsFetch('/' + sport + '/team/list', { uuid: id }, 24 * 3600e3, 8000).then(r => (r && r.results && r.results[0]) || null).catch(() => null)));
-      got.forEach((tdat, k) => { teams.push({ id: chunk[k], name: (tdat && (tdat.name || tdat.short_name)) || '', logo: (tdat && tdat.logo) || '' }); });
+    const miss = idArr.filter(id => !nameMap[id]);
+    for (let i = 0; i < miss.length; i += 8) {
+      const chunk = miss.slice(i, i + 8);
+      const got = await Promise.all(chunk.map(id => tsFetch('/' + path + '/team/list', { uuid: id }, 24 * 3600e3, 8000).then(r => (r && r.results && r.results[0]) || null).catch(() => null)));
+      got.forEach((tdat, k) => { if (tdat) nameMap[chunk[k]] = { name: tdat.name || tdat.short_name || '', logo: tdat.logo || '' }; });
     }
+    teams = idArr.map(id => ({ id, name: (nameMap[id] && nameMap[id].name) || '', logo: (nameMap[id] && nameMap[id].logo) || '' }));
   }
   const out = { teams: teams.filter(t => t.name), seasonUsed: season };
   return _discSet(ck, out);
 }
 
+// v693 (5차): 배구·하키 '찾기' — 일정표(diary)에 실제로 등장한 대회(unique_tournament)만 공급사 ID로 수집(이름 추정·가상 생성 없음).
+//   주요 리그는 이름/ID 규칙으로 상단 배치, 나머지는 국가별. 하키 diary 권한(2026-11-01~) 밖 날짜는 조회 중단.
+const DISCOVER_VH = {
+  volleyball: { path: 'volleyball', major: [
+    { key: 'kr-m', ids: ['kn54qldhe9nrvy9'], ko: 'V리그 남자부', flag: '🇰🇷' }, { key: 'kr-w', ids: ['d23xmvzhowyqg8n'], ko: 'V리그 여자부', flag: '🇰🇷' },
+    { key: 'tr-m', re: /efeler/i, ko: '튀르키예 남자 리그', flag: '🇹🇷' }, { key: 'tr-w', re: /sultanlar/i, ko: '튀르키예 여자 리그', flag: '🇹🇷' },
+    { key: 'it-m', re: /^superlega/i, ko: '이탈리아 슈퍼레가', flag: '🇮🇹' }, { key: 'pl-m', re: /plusliga/i, ko: '폴란드 플러스리가', flag: '🇵🇱' },
+    { key: 'cev', re: /cev champions league/i, ko: 'CEV 챔피언스리그', flag: '🇪🇺' } ] },
+  hockey: { path: 'ice_hockey', major: [
+    { key: 'nhl', re: /^nhl$|national hockey league/i, ko: 'NHL', flag: '🇺🇸' }, { key: 'khl', re: /^khl$|kontinental/i, ko: 'KHL', flag: '🇷🇺' },
+    { key: 'shl', re: /^shl$|swedish hockey league/i, ko: 'SHL', flag: '🇸🇪' }, { key: 'ahl', re: /^ahl$|american hockey league/i, ko: 'AHL', flag: '🇺🇸' },
+    { key: 'liiga', re: /^liiga$/i, ko: '리가(핀란드)', flag: '🇫🇮' }, { key: 'del', re: /^del$|deutsche eishockey/i, ko: 'DEL(독일)', flag: '🇩🇪' },
+    { key: 'nl', re: /^national league$/i, ko: '내셔널리그(스위스)', flag: '🇨🇭' } ] }
+};
+async function discoverDiaryLeagues(sport) {
+  const cfg = DISCOVER_VH[sport]; if (!cfg) return null;
+  const cached = _discGet('vh:' + sport, 6 * 3600e3); if (cached) return cached;
+  const comps = {}; let ok = 0, denied = 0, failed = 0;
+  for (const off of [0, -1, -2, -3, -4, -5, -6, -7, -10, -14, -21, -28]) {
+    const ymd = new Date(Date.now() + off * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+    const d = await tsFetch('/' + cfg.path + '/match/diary', { date: ymd }, 6 * 3600e3, 8000).catch(() => null);
+    if (!d) { failed++; if (failed >= 3 && !ok) break; continue; }   // 공급사 장애 → 반복 호출 중단
+    if (d.code === 405 || /scope|permission/i.test(String(d.msg || d.err || ''))) { denied++; if (denied >= 2) break; continue; }
+    ok++;
+    const ex = d.results_extra || {}; const ctry = {};
+    (ex.country || []).forEach(c => { if (c && c.id) ctry[c.id] = c.name || ''; });
+    (ex.unique_tournament || ex.competition || []).forEach(c => { if (c && c.id && !comps[c.id]) comps[c.id] = { id: c.id, name: c.name || '', logo: c.logo || '', country: ctry[c.country_id] || c.country || '', n: 0 }; });
+    (d.results || []).forEach(m => { const id = m.unique_tournament_id || m.competition_id; if (comps[id]) comps[id].n++; });
+  }
+  const all = Object.values(comps).filter(c => c.name && c.n > 0);
+  const used = new Set(); const major = [];
+  cfg.major.forEach(M => { const c = all.find(x => !used.has(x.id) && ((M.ids && M.ids.includes(x.id)) || (M.re && M.re.test(x.name)))); if (c) { used.add(c.id); let disp = c.name; if (sport === 'volleyball') { const d0 = tsLeagueDisplay('volleyball', c.name, c.country) || c.name; disp = (/^Volleyball League( Women)?$/i.test(c.name) && !c.country && !TS_VB_KR_TOURN.has(c.id)) ? c.name : d0; } major.push({ id: c.id, key: M.key, name: c.name, disp, nameKo: M.ko, flag: M.flag, logo: c.logo, sport, tier: 'major', gender: /women|여자|female/i.test(c.name) || /-w$/.test(M.key) ? 'W' : 'M' }); } });
+  const byC = {};
+  all.filter(c => !used.has(c.id)).sort((a, b) => b.n - a.n).forEach(c => { const k = c.country || '기타'; (byC[k] = byC[k] || []).push({ id: c.id, name: c.name, logo: c.logo, country: c.country, sport, tier: 'other', gender: /women|female/i.test(c.name) ? 'W' : 'M' }); });
+  const countries = Object.keys(byC).sort().map(k => ({ country: k, leagues: byC[k] }));
+  const out = { major, countries, scan: { ok, denied, failed } };
+  if (ok > 0) _discSet('vh:' + sport, out);
+  return out;
+}
 // GET /api/discover/leagues?sport=football|basketball|baseball
 app.get('/api/discover/leagues', async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -5345,6 +5399,11 @@ app.get('/api/discover/leagues', async (req, res) => {
       DISCOVER_BB.forEach(T => { const r = resolved[T.key]; if (r && r.id) major.push({ id: r.id, name: r.name || T.label, nameKo: T.ko, flag: T.flag, logo: r.logo || '', sport: 'baseball', tier: 'major', gender: 'M' }); });
       if (major.length) _discSet('bb:major', major);
       return res.json({ sport, major, countries: [], note: major.length ? undefined : 'bb-catalog-unverified', src: 'thesports' });
+    }
+    if (sport === 'volleyball' || sport === 'hockey') {   // v693
+      const r = await discoverDiaryLeagues(sport);
+      if (!r || !r.scan || !r.scan.ok) return res.json({ sport, major: [], countries: [], note: 'diary-unavailable', retry: true, scan: r && r.scan, src: 'thesports' });
+      return res.json({ sport, major: r.major, countries: r.countries, scan: r.scan, src: 'thesports' });
     }
     return res.json({ sport, major: [], countries: [], note: 'sport-na' });
   } catch (e) { return res.json({ error: String((e && e.message) || e), major: [], countries: [] }); }
@@ -5401,6 +5460,11 @@ app.get('/api/discover/teams', async (req, res) => {
       const bt = await _diaryTeamsOfComp('baseball', league).catch(() => ({ teams: [] }));
       const teams = (bt.teams || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
       return res.json(_discSet('teams:' + ck, { teams, seasonUsed: bt.seasonUsed || '', note: teams.length ? '' : 'bb-teams-unverified', sport, league, src: 'thesports' }));
+    }
+    if (sport === 'volleyball' || sport === 'hockey') {   // v693: 일정표 기반 팀 목록(공급사 팀 ID·이름)
+      const vt = await _diaryTeamsOfComp(sport, league).catch(() => ({ teams: [] }));
+      const teams = (vt.teams || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      return res.json(_discSet('teams:' + ck, { teams, seasonUsed: vt.seasonUsed || '', note: teams.length ? '' : 'no-recent-matches', sport, league, src: 'thesports-diary' }));
     }
     return res.json({ teams: [], note: 'sport-na' });
   } catch (e) { return res.json({ teams: [], error: String((e && e.message) || e) }); }
@@ -5714,13 +5778,23 @@ app.get('/api/basketball/lineup', async (req, res) => {
   } catch (e) { const s = await _snapGet('box|' + id); if (s) return res.json(Object.assign({}, s.v, { fromSnapshot: true })); res.json({ home: [], away: [], error: String(e.message || e) }); }
 });
 // 🏀 농구 경기 흐름(플레이바이플레이) + 현재기간 팀파울 — detail_live 1회(전 경기 공용 캐시)에서 해당 경기만 추출
+// v693 (5차): 농구 detail_live 공유 조회 — 동시 요청 1건 병합(single-flight) + 실패 시 15초 공유 대기(공급사 장애 때 사용자 수만큼 재호출 폭증 방지).
+let _bskDlInflight = null, _bskDlFailUntil = 0;
+async function bskDetailLiveShared() {
+  if (Date.now() < _bskDlFailUntil) return null;
+  if (_bskDlInflight) return _bskDlInflight;
+  _bskDlInflight = tsFetch('/basketball/match/detail_live', {}, 4000).catch(() => null).then(v => { if (!v || !Array.isArray(v.results)) { _bskDlFailUntil = Date.now() + 15000; return null; } return v; }).finally(() => { _bskDlInflight = null; });
+  return _bskDlInflight;
+}
 app.get('/api/basketball/live', async (req, res) => {
   res.set('Cache-Control', 'no-store');   // 라이브 경기흐름: 중간 캐시 재사용 금지
   const raw = String(req.query.id || '');
   if (!/^ts/.test(raw)) return res.json({ note: 'not-thesports', events: [] });
   const id = raw.replace(/^ts/, '');
   try {
-    const lv = await tsFetch('/basketball/match/detail_live', {}, 4000).catch(() => null);
+    const _clk = String(req.query.clock || '') === '1';
+    const lv = await bskDetailLiveShared();
+    if (_clk && !lv) return res.json({ found: false, error: 'detail-live-unavailable', retryAfterSec: Math.ceil(Math.max(0, _bskDlFailUntil - Date.now()) / 1000) || 15 });   // v693: 장애 중 시계 조회는 공급사 재호출 없이 즉시 실패+대기 안내
     const list = (lv && lv.results) || [];
     const item = list.find(x => x && String(x.id || (x.score && x.score[0])) === String(id));
     if (!item) {   // 종료 후 detail_live에서 빠짐 → ① live/history(공식 지속 PBP) ② 라이브 중 저장 스냅샷
@@ -9105,7 +9179,7 @@ async function hlAutoMatch(m) {
     if (score > bestScore) { bestScore = score; best = Object.assign({ off }, it); }
   }
   if (!best) return { status: 'none' };
-  const base = { key, sport, matchId, videoId: best.videoId, url: 'https://www.youtube.com/watch?v=' + best.videoId, title: best.title, channel: best.channelTitle, channelId: best.channelId, authorUrl: '', thumb: `https://i.ytimg.com/vi/${best.videoId}/hqdefault.jpg`, official: !!best.off, officialName: best.off ? best.off.name : '', home, away, league, score: bestScore, publishedAt: best.publishedAt };
+  const base = { key, sport, matchId, official: !!best.off, officialName: best.off ? (best.off.name || '') : '', videoId: best.videoId, url: 'https://www.youtube.com/watch?v=' + best.videoId, title: best.title, channel: best.channelTitle, channelId: best.channelId, authorUrl: '', thumb: `https://i.ytimg.com/vi/${best.videoId}/hqdefault.jpg`, official: !!best.off, officialName: best.off ? best.off.name : '', home, away, league, score: bestScore, publishedAt: best.publishedAt };
   // 확신(공식 채널 + 점수 충분) → 자동 등록. 아니면 검수 큐.
   if (best.off && bestScore >= 7) {
     const doc = Object.assign({}, base, { addedAt: Date.now(), updatedAt: Date.now(), auto: true });

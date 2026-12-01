@@ -3583,7 +3583,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
       var b=$("#dtTrk"); if(!b)return;
-      if(j&&j.note==="provider-unavailable"){ b.classList.add("na"); b.style.aspectRatio="auto"; b.style.height="auto"; b.style.minHeight="0"; b.innerHTML='<div class="trk-na" style="padding:8px 12px;font-size:12px;color:var(--muted,#8a93a3);background:var(--soft,#f3f5f8)">🎥 '+tl({en:"The pitch graphic isn't available right now.",ko:"경기장 그래픽은 현재 제공되지 않습니다.",ja:"試合グラフィックは現在提供されていません。",zh:"比赛动画暂不提供。"})+'</div>'; return; }   // v690 H03: 위젯 상품 종료 종목 — 빈 '평가판 종료' 화면 대신 한 줄 안내
+      if(j&&(j.note==="provider-unavailable"||j.note==="policy-hidden")){ b.classList.add("na"); b.style.aspectRatio="auto"; b.style.height="auto"; b.style.minHeight="0"; b.innerHTML='<div class="trk-na" style="padding:8px 12px;font-size:12px;color:var(--muted,#8a93a3);background:var(--soft,#f3f5f8)">🎥 '+tl({en:"The pitch graphic isn't available right now.",ko:"경기장 그래픽은 현재 제공되지 않습니다.",ja:"試合グラフィックは現在提供されていません。",zh:"比赛动画暂不提供。"})+'</div>'; return; }   // v690 H03: 위젯 상품 종료 종목 — 빈 '평가판 종료' 화면 대신 한 줄 안내
       if(!j||!j.url){ b.remove(); return; }   // 트래커 없으면 고정영역 제거(상세 본문은 그대로)
       b.innerHTML='<iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe>';
     }).catch(function(){ var b=$("#dtTrk"); if(b)b.remove(); });
@@ -3592,6 +3592,21 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function dtLoading(){ dtBody('<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>'); }
   // 🎬 하이라이트 렌더: 임베드 재생 + 불가 시 'YouTube에서 보기' 폴백
   var _ytApiLoaded=false, _ytApiCbs=[];
+  // v693 (5차): 유튜브 플레이어 iframe 을 직접 만들어 권한을 제한(기본 YT API iframe 은 allow 에 clipboard-write·web-share 포함).
+  //   허용: autoplay·encrypted-media·picture-in-picture·fullscreen 만. 기존 YT.Player 는 이 iframe 에 연결(이벤트·폴백 동일).
+  var YT_ALLOW="autoplay; encrypted-media; picture-in-picture; fullscreen";
+  function ytIframeHtml(id,vid,pv){ var q=[]; pv=pv||{}; Object.keys(pv).forEach(function(k){ q.push(k+"="+encodeURIComponent(pv[k])); }); q.push("enablejsapi=1"); try{ q.push("origin="+encodeURIComponent(location.origin)); }catch(e){}
+    return '<iframe id="'+id+'" style="width:100%;height:100%;border:0" src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(String(vid||""))+'?'+q.join("&")+'" allow="'+YT_ALLOW+'" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>'; }
+  // v693 (5차): 클립보드 쓰기 단일 경로. 사용자가 '직접 누른' 공유·복사 버튼(아래 목록) 직후 3초 안에서만 허용, 그 외 호출은 차단·진단 기록.
+  var LV_CLIP_OK_SEL="#shCopy,#shNative,#shMore,.sh-soc,.shbtn,#btShare,#ftShare,#vtShare,#ftShare2,#tmShare,[data-lv-copy]";
+  var _lvCopyIntent=0;
+  function lvCopyIntentOnClick(e){ try{ if(e&&e.isTrusted&&e.target&&e.target.closest&&e.target.closest(LV_CLIP_OK_SEL)) _lvCopyIntent=Date.now(); }catch(_){} }
+  document.addEventListener("click",lvCopyIntentOnClick,true);
+  function lvClipAllowed(){ return _lvCopyIntent&&(Date.now()-_lvCopyIntent)<3000; }
+  function lvClipWrite(text){
+    if(!lvClipAllowed()){ try{ var L=window.LV_DIAG||(window.LV_DIAG=[]); L.push({t:Date.now(),kind:"clip-blocked",detail:String(new Error().stack||"").split("\n").slice(1,4).join(" | ").slice(0,300)}); if(L.length>60)L.shift(); }catch(_){} return Promise.reject(new Error("clipboard-not-user-initiated")); }
+    if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return Promise.reject(new Error("no-clipboard")); }
   function loadYTApi(cb){ if(window.YT&&window.YT.Player){cb();return;} _ytApiCbs.push(cb); if(_ytApiLoaded)return; _ytApiLoaded=true; var s=document.createElement("script"); s.src="https://www.youtube.com/iframe_api"; document.head.appendChild(s); window.onYouTubeIframeAPIReady=function(){ _ytApiCbs.forEach(function(f){f();}); _ytApiCbs=[]; }; }
   function renderHighlight(g){
     var h=_dt.hl; if(!h){ dtBody('<div class="msg"><div class="big">🎬</div>'+tl({en:"No official highlight registered for this match.",ko:"이 경기에 등록된 공식 하이라이트가 없습니다.",ja:"この試合の公式ハイライトはありません。",zh:"本场比赛暂无官方集锦。",es:"Sin resumen oficial.",hi:"कोई आधिकारिक हाइलाइट नहीं।",vi:"Chưa có điểm nhấn chính thức.",th:"ยังไม่มีไฮไลต์ทางการ",ru:"Официальных хайлайтов нет.",de:"Kein offizielles Highlight.",fr:"Aucun résumé officiel.",it:"Nessun highlight ufficiale."})+'</div>'); return; }
@@ -3606,10 +3621,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var thumb=$("#hlThumb");
     if(thumb)thumb.onclick=function(){
       var host=$("#hlPlayer"); if(!host)return;
-      host.innerHTML='<div id="ytp" style="width:100%;height:100%"></div>';
+      host.innerHTML=ytIframeHtml("ytp",h.videoId,{autoplay:1,playsinline:1,rel:0,modestbranding:1});   // v693: 외부 플레이어에 클립보드 쓰기 권한을 주지 않음
       loadYTApi(function(){
         try{
-          new YT.Player("ytp",{ videoId:h.videoId, host:"https://www.youtube-nocookie.com", playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1},
+          new YT.Player("ytp",{
             events:{ onError:function(){ // 임베드 불가 → 폴백
               var p=$("#hlPlayer"); if(p)p.innerHTML='<div class="hl-fallback"><div class="big">▶</div><div>'+tl({en:"This video can't be embedded.",ko:"이 영상은 앱에서 재생할 수 없습니다.",ja:"この動画は埋め込み再生できません。",zh:"该视频无法内嵌播放。",es:"No se puede incrustar.",hi:"एम्बेड नहीं हो सकता।",vi:"Không thể nhúng.",th:"ฝังเล่นไม่ได้",ru:"Нельзя встроить.",de:"Nicht einbettbar.",fr:"Non intégrable.",it:"Non incorporabile."})+'</div><a class="hl-link" href="'+esc(h.url)+'" target="_blank" rel="noopener">'+watch+' ↗</a></div>'; }
             }});
@@ -3632,7 +3647,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var thumb=esc(h.thumb||("https://i.ytimg.com/vi/"+h.videoId+"/hqdefault.jpg"));
     var noEmbed=tl({en:"This video can't play in the app (uploader restriction). Open on YouTube.",ko:"이 영상은 업로더 제한으로 앱에서 재생할 수 없습니다. 유튜브에서 보세요.",ja:"この動画はアプリ内で再生できません。YouTubeで見てください。",zh:"该视频因上传者限制无法在应用内播放，请在YouTube观看。",es:"Este vídeo no se puede reproducir en la app. Ábrelo en YouTube.",hi:"यह वीडियो ऐप में नहीं चलेगा। YouTube पर खोलें।",vi:"Video không phát được trong ứng dụng. Mở trên YouTube.",th:"วิดีโอนี้เล่นในแอปไม่ได้ เปิดบน YouTube",ru:"Видео нельзя воспроизвести в приложении. Откройте на YouTube.",de:"Dieses Video kann in der App nicht abgespielt werden. Auf YouTube öffnen.",fr:"Cette vidéo ne peut pas être lue dans l'app. Ouvrez sur YouTube.",it:"Questo video non può essere riprodotto nell'app. Aprilo su YouTube."});
     slot.innerHTML='<div class="dt-hlsec"><div class="dt-sec-t" style="margin:14px 2px 8px">🎬 '+esc(title)+'</div>'+
-      '<div class="hl-player" id="hlCardPlayer"><div id="ytpCard" style="width:100%;height:100%"></div></div>'+
+      '<div class="hl-player" id="hlCardPlayer">'+ytIframeHtml("ytpCard",h.videoId,{autoplay:1,mute:1,playsinline:1,rel:0,modestbranding:1})+'</div>'+
       '<div class="hl-meta"><div class="hl-ti">'+esc(h.title||title)+'</div><div class="hl-ch">▶ '+esc(h.channel||"YouTube")+' '+official+'</div></div>'+
       '<a class="hl-link" href="'+esc(h.url)+'" target="_blank" rel="noopener">'+watch+' ↗</a></div>';
     function hlFallback(){ var p=$("#hlCardPlayer"); if(!p)return; p.innerHTML='<a class="hl-nope" href="'+esc(h.url)+'" target="_blank" rel="noopener" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#000 center/cover no-repeat url(\''+thumb+'\');text-decoration:none"><span style="width:58px;height:58px;border-radius:50%;background:rgba(229,9,20,.95);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;padding-left:4px">▶</span><span style="max-width:80%;text-align:center;color:#fff;font-size:12.5px;font-weight:700;background:rgba(0,0,0,.55);padding:6px 10px;border-radius:8px">'+esc(noEmbed)+'</span></a>'; }
@@ -3640,8 +3655,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(!$("#ytpCard"))return;
       try{
         // 🎬 자동재생: 브라우저 정책상 소리 있는 자동재생은 차단되므로 '음소거 자동재생'으로 시작(사용자가 소리 켜면 들림).
-        new YT.Player("ytpCard",{ videoId:h.videoId, host:"https://www.youtube-nocookie.com",
-          playerVars:{autoplay:1,mute:1,playsinline:1,rel:0,modestbranding:1},
+        new YT.Player("ytpCard",{
           events:{ onReady:function(e){ try{ e.target.mute(); e.target.playVideo(); }catch(_){} }, onError:function(){ hlFallback(); } }});
       }catch(e){ hlFallback(); }
     });
@@ -3662,7 +3676,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
       if(!dtFresh(tk))return;
       if(!j||!j.url){
-        var why=(j&&j.note==="provider-unavailable")?tl({en:"The pitch graphic isn't available right now.",ko:"경기장 그래픽은 현재 제공되지 않습니다."}):(j&&j.note==="not-configured")?tl({en:"The live tracker is being set up.",ko:"라이브 트래커를 설정 중입니다.",ja:"トラッカーを設定中です。",zh:"追踪器配置中。",es:"Configurando el tracker.",hi:"ट्रैकर सेट हो रहा है।",vi:"Đang thiết lập.",th:"กำลังตั้งค่า",ru:"Настройка трекера.",de:"Tracker wird eingerichtet.",fr:"Configuration du suivi.",it:"Configurazione in corso."}):t("trackerNA");
+        var why=(j&&(j.note==="provider-unavailable"||j.note==="policy-hidden"))?tl({en:"The pitch graphic isn't available right now.",ko:"경기장 그래픽은 현재 제공되지 않습니다."}):(j&&j.note==="not-configured")?tl({en:"The live tracker is being set up.",ko:"라이브 트래커를 설정 중입니다.",ja:"トラッカーを設定中です。",zh:"追踪器配置中。",es:"Configurando el tracker.",hi:"ट्रैकर सेट हो रहा है।",vi:"Đang thiết lập.",th:"กำลังตั้งค่า",ru:"Настройка трекера.",de:"Tracker wird eingerichtet.",fr:"Configuration du suivi.",it:"Configurazione in corso."}):t("trackerNA");
         dtBody('<div class="msg"><div class="big">🎥</div>'+why+'</div>'); return;
       }
       dtBody('<div class="trk-wrap"><iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe></div>');
@@ -7603,8 +7617,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function shareMatch(g,sport){
     var url=matchUrl(g,sport), title="LIVE UP · "+(g.home||"")+" vs "+(g.away||"");
     if(navigator.share){ navigator.share({title:title,text:title,url:url}).catch(function(){}); return; }
-    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(function(){ toastMsg(t("linkCopied")); }).catch(function(){ toastMsg(t("copyFail"),1); }); }
-    else toastMsg(url);
+    lvClipWrite(url).then(function(){ toastMsg(t("linkCopied")); }).catch(function(){ toastMsg(url); });
   }
   // 🔗 팀 상세 공유: 팀명 + 앱 URL. navigator.share 없으면 링크 복사.
   // v675: 팀 공유 링크 ?tm=<sport>:<teamId>&n=<이름> — 받는 사람이 열면 그 팀 상세로 이동. 팀 ID가 없을 때만 사이트 링크.
@@ -7612,8 +7625,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function shareTeam(name,sport,teamId){
     var url=teamUrl(sport,teamId,name), title="LIVE UP · "+(name||"");
     if(navigator.share){ navigator.share({title:title,text:title,url:url}).catch(function(){}); return; }
-    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(function(){ toastMsg(t("linkCopied")); }).catch(function(){ toastMsg(url); }); }
-    else toastMsg(url);
+    lvClipWrite(url).then(function(){ toastMsg(t("linkCopied")); }).catch(function(){ toastMsg(url); });
   }
   // 상세 헤더 공유 버튼 HTML(팀명 옆). 반환 후 bindShareBtn 으로 바인딩.
   var SHARE_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>';
@@ -7642,7 +7654,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function close(){ if(sheet.parentNode)sheet.remove(); if(mask.parentNode)mask.remove(); document.body.style.overflow=(S.screen==="menu"?"hidden":""); }
     mask.onclick=close; $("#shX").onclick=close;
     $("#shNative").onclick=function(){ shareMatch(g,sport); };
-    $("#shCopy").onclick=function(){ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(function(){toastMsg(t("linkCopied"));}).catch(function(){toastMsg(t("copyFail"),1);}); } else toastMsg(url); };
+    $("#shCopy").onclick=function(){ lvClipWrite(url).then(function(){toastMsg(t("linkCopied"));}).catch(function(){toastMsg(url);}); };
     $("#shMore").onclick=function(){ shareMatch(g,sport); };
     $("#shOpen").onclick=function(){ close(); _evDeepGo(sp,g.id); };
     $("#shQr").onclick=function(){ var box=$("#shQrBox"); if(box.innerHTML){ box.innerHTML=""; return; } box.innerHTML='<img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data='+encodeURIComponent(url)+'" width="160" height="160" style="border-radius:12px" onerror="this.outerHTML=\'<span style=&quot;color:var(--muted);font-size:12px&quot;>QR</span>\'">'; };
@@ -7740,7 +7752,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     $("#shBack").onclick=function(){ closeOverlay("ovShare"); };
     function toast(m,ok){ var e=$("#shMsg"); if(e){ e.textContent=m; e.style.color=ok?"var(--green)":"var(--red)"; } }
     function copyLink(cb){ var done=function(){ toast(t("linkCopied"),true); if(cb)cb(); }, fail=function(){ try{ var ta=document.createElement("textarea"); ta.value=url; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); var ok=document.execCommand("copy"); document.body.removeChild(ta); ok?done():toast(t("copyFail"),false); }catch(e){ toast(t("copyFail"),false); } };
-      if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(done).catch(fail); } else fail(); }
+      if(!lvClipAllowed()) return toast(t("copyFail"),false);   // v693: 직접 누른 복사 외 차단(execCommand 폴백 포함)
+      lvClipWrite(url).then(done).catch(fail); }
     $("#shCopy").onclick=function(){ copyLink(); };
     o.querySelectorAll(".sh-soc").forEach(function(b){ b.onclick=function(){ var s=socials[+b.dataset.si]; var act=s[4];
       if(act==="more"){ if(navigator.share){ navigator.share({title:"LIVE UP",text:txt,url:url}).catch(function(){}); } else copyLink(); return; }
@@ -7910,6 +7923,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     render3();
   }
   // ====== 관심 리그 관리 화면(명령서 B-3) ======
+  var _flDisc={};   // v693: 관심 리그 화면용 공급사 대회 목록 캐시(종목별 1회)
   function openFavLeagues(){
     var sp=S.sport, o=overlay("ovFavLg");
     function openLeague(name,spx){ closeOverlay("ovFavLg"); closeMenu(); S.sport=spx; S.leagueF=name; S.country=""; S.screen="home"; S.base="home"; S.filter="all"; render(); }
@@ -7918,7 +7932,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       // 추가 후보: 현재 로드된 경기의 리그(실데이터) + 주요 리그(RK_CATALOG) − 이미 등록
       var seen={}, cand=[];
       Object.keys(S.data).forEach(function(k){ if(k.split("|")[0]!==sp)return; var d=S.data[k]; if(d&&d.games)d.games.forEach(function(g){ var nm=String(g.league||"").trim(); if(!nm||seen[nm])return; seen[nm]=1; cand.push({name:nm,country:g.country||"",logo:g.leagueLogo||""}); }); });
-      (RK_CATALOG[sp]||[]).forEach(function(x){ var nm=x[0]; if(!seen[nm]){ seen[nm]=1; cand.push({name:nm,country:"",logo:""}); } });
+      // v693: 공급사 실제 대회(찾기와 같은 /api/discover/leagues) 주요 리그를 먼저 — 정적 이름은 실제 목록을 받지 못했을 때만(이름 불일치로 '추가 후 경기 0건' 방지)
+      var dj=_flDisc[sp];
+      if(dj&&dj.major&&dj.major.length){ dj.major.forEach(function(x){ var nm=x.disp||x.name; if(!nm||seen[nm])return;   /* 목록의 리그 표기(g.league)와 같은 이름으로 저장 */ seen[nm]=1; cand.unshift({name:nm,country:"",logo:x.logo||"",ko:x.nameKo||""}); }); }
+      else if(!dj){ fetch("/api/discover/leagues?sport="+encodeURIComponent(sp)).then(function(r){return r.json();}).then(function(j){ _flDisc[sp]=j||{major:[]}; if(document.getElementById("ovFavLg"))render2(); }).catch(function(){ _flDisc[sp]={major:[],failed:1}; }); }
+      if(!(dj&&dj.major&&dj.major.length)) (RK_CATALOG[sp]||[]).forEach(function(x){ var nm=x[0]; if(!seen[nm]){ seen[nm]=1; cand.push({name:nm,country:"",logo:""}); } });
       cand=cand.filter(function(c){return !isFavLeague(sp,c.name);});
       var h='<div class="dt-bar"><button class="bk" id="flBack">‹</button><div class="ti">'+tl({en:"Favorite Leagues",ko:"관심 리그",ja:"お気に入りリーグ",zh:"关注联赛",es:"Ligas favoritas",hi:"पसंदीदा लीग",vi:"Giải yêu thích",th:"ลีกโปรด",ru:"Любимые лиги",de:"Lieblingsligen",fr:"Ligues favorites",it:"Leghe preferite"})+'</div></div><div class="sv-wrap">';
       h+='<div class="news-seg" style="padding-top:12px">'+RK_SPORTS.map(function(s){return '<button class="cchip'+(sp===s[0]?" on":"")+'" data-sp="'+s[0]+'">'+s[1]+' <span>'+esc(t(s[0]))+'</span></button>';}).join("")+'</div>';
@@ -7984,7 +8002,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function fndRecentTeams(){ try{return JSON.parse(localStorage.getItem("lu_rteam")||"[]");}catch(e){return [];} }
   function fndPushTeam(tm){ try{ var a=fndRecentTeams().filter(function(x){return !(x.id===tm.id&&x.sp===tm.sp);}); a.unshift({id:tm.id,sp:tm.sp,name:tm.name,logo:tm.logo||""}); a=a.slice(0,12); localStorage.setItem("lu_rteam",JSON.stringify(a)); var m={}; try{m=JSON.parse(localStorage.getItem("lu_teammeta")||"{}");}catch(e){} m[String(tm.name||"").toLowerCase()]={id:tm.id,sp:tm.sp}; localStorage.setItem("lu_teammeta",JSON.stringify(m)); }catch(e){} }
   function fndTeamMeta(name){ try{var m=JSON.parse(localStorage.getItem("lu_teammeta")||"{}"); return m[String(name||"").toLowerCase()]||null;}catch(e){return null;} }
-  var FND_SPORTS=[["football","⚽"],["basketball","🏀"],["baseball","⚾"]].filter(function(x){ return spOn(x[0]); });
+  var FND_SPORTS=[["football","⚽"],["basketball","🏀"],["baseball","⚾"],["volleyball","🏐"],["hockey","🏒"]].filter(function(x){ return spOn(x[0]); });   // v693: 배구·하키 찾기 추가(운영 4종목)
   function openFind(sp0){
     var _fs=FND_SPORTS.map(function(x){return x[0];}); var sp=(sp0&&_fs.indexOf(sp0)>=0)?sp0:(_fs.indexOf(S.sport)>=0?S.sport:"football");
     var st={ sport:sp, cache:{}, homeScroll:0, q:"" };
@@ -8837,15 +8855,21 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   // v692 (4차 D): 농구 상세 헤더 시계 — 목록 피드(캐시+12초 폴링) 대신 detail_live 공식 timer 원값을 5초마다 반영.
   //   원값(남은초@갱신시각)을 그대로 표시하고 벽시계 보간은 하지 않음(근거 없는 카운트다운 금지). 늦게 온 응답은 갱신시각 비교로 폐기.
-  var _bskClkSeq=0;
+  var _bskClkSeq=0, _bskClkBusy=false, _bskClkFails=0, _bskClkNextAt=0;
   function syncBskClock(g){
     if(!_dt||_dt.g!==g||_dt.sport!=="basketball"||String(g.id).indexOf("ts")!==0||stateOf(g)!=="live")return;
-    var seq=++_bskClkSeq;
+    if(_bskClkBusy)return;                                  // v693: 이전 조회가 끝나기 전엔 새 조회 안 함(중복 호출 방지)
+    if(Date.now()<_bskClkNextAt)return;                     // v693: 실패 후 대기(5→10→20→40→60초 상한)
+    var seq=++_bskClkSeq; _bskClkBusy=true;
+    function fail(sec){ _bskClkFails++; _bskClkNextAt=Date.now()+Math.max((sec||0)*1000, Math.min(60000,5000*Math.pow(2,_bskClkFails))); }
     fetch("/api/basketball/live?clock=1&id="+encodeURIComponent(g.id)).then(function(r){return r.json();}).then(function(j){
-      if(seq!==_bskClkSeq||!_dt||_dt.g!==g||!j||!j.found||!j.clock||j.clock.sec==null)return;
+      _bskClkBusy=false;
+      if(!j||!j.found){ fail(j&&j.retryAfterSec); return; }
+      _bskClkFails=0; _bskClkNextAt=0;
+      if(seq!==_bskClkSeq||!_dt||_dt.g!==g||!j.clock||j.clock.sec==null)return;
       var c=j.clock; if(g.timerUpd&&c.upd&&c.upd<g.timerUpd)return;   // 더 오래된 공식값이면 무시
       if(c.sec!==g.timerSec||c.upd!==g.timerUpd){ g.timerSec=c.sec; g.timerUpd=c.upd; g.timerRun=c.run; updateDetailHead(); }
-    }).catch(function(){});
+    }).catch(function(){ _bskClkBusy=false; fail(); });
   }
   setInterval(function(){ if(_dt&&$("#detail")&&document.visibilityState==="visible"&&_dt.sport==="basketball")syncBskClock(_dt.g); },5000);
   // 상세 점수 폴러(상세 열려있고 보일 때만, 12초). 종료 경기면 자동 정지.
