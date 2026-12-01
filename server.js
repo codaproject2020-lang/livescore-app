@@ -24,6 +24,8 @@ import { MongoClient } from 'mongodb';
 import crypto from 'crypto';
 import _dnsMod from 'dns';   // v688: 뉴스 원문/이미지 조회 대상 주소 검사·시간초과 원인 분리
 import _netMod from 'net';
+import _osMod from 'os';
+import { AsyncLocalStorage as _AlsCls } from 'async_hooks';   // v688: Google 호출 출처(화면 경로) 집계
 import geoip from 'fast-geoip';   // 오프라인 IP→국가 (저메모리)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v688';
+const APP_VERSION = 'v689';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -344,7 +346,7 @@ async function initDB() {
     // 🛠️ 운영: 에러로그·기능토글·관리자알림 컬렉션
     try {
       errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {});
-      configCol = db.collection('config');
+      configCol = db.collection('config'); _gnGuardLoadDb().catch(() => {});   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
       const c = await configCol.findOne({ _id: 'main' });
       if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
         // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
@@ -780,10 +782,12 @@ function _espnSport(it) {
   if (/volleyball/i.test(t)) return 'volleyball';
   return '';
 }
+const _feedFail = new Map();
 async function _newsFeedItems(cat) {
   const now = Date.now(); const hit = newsCache.get(cat);
   if (hit && now - hit.t < 600000) return { items: hit.items, st: hit.items.length ? 'ok' : 'empty', at: hit.t };
   const url = NEWS_FEEDS[cat]; if (!url) return { items: [], st: 'failed', at: 0, err: 'no-feed' };
+  const nf = _feedFail.get(cat); if (nf && now < nf.until) return hit && hit.items.length ? { items: hit.items, st: 'stale', at: hit.t, err: nf.err } : { items: [], st: 'failed', at: 0, err: nf.err, retryAfterMs: nf.until - now };   // v688: 실패 직후 반복 호출 방지(60초)
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 8000);
   try {
     const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (LiveUp News)' }, signal: ctrl.signal });
@@ -794,10 +798,10 @@ async function _newsFeedItems(cat) {
     if (cat === 'all') items = items.map(it => Object.assign(it, { sport: _espnSport(it) })).filter(it => it.sport && sportOn(it.sport));
     else { const sp = NEWS_CAT_SPORT[cat] || ''; items.forEach(it => { it.sport = sp; }); }
     if (cat === 'soccer' || cat === 'all') items = _diversifySoccer(items, 6, 2);
-    newsCache.set(cat, { t: now, items });
+    newsCache.set(cat, { t: now, items }); _feedFail.delete(cat);
     return { items, st: items.length ? 'ok' : 'empty', at: now };
   } catch (e) {
-    clearTimeout(to);
+    clearTimeout(to); _feedFail.set(cat, { until: Date.now() + 60e3, err: String(e.code || e.name || e).slice(0, 30) });
     if (hit && hit.items.length) return { items: hit.items, st: 'stale', at: hit.t, err: String(e.code || e.name || e).slice(0, 30) };
     return { items: [], st: 'failed', at: 0, err: String(e.code || e.name || e).slice(0, 30) };
   }
@@ -810,9 +814,10 @@ async function _volleyNews() {
   const st = raw._st || 'ok', at = raw._at || 0;
   const items = _dedupStory(_dedup(raw.filter(it => _VB_RE.test((it.title || '') + ' ' + (it.desc || '')) && !/비치|beach/i.test(it.title || '')))).slice(0, 30)
     .map(it => ({ title: it.title, link: it.link, source: it.source, desc: it.desc || '', ts: it.ts, image: '', sport: 'volleyball' }));
-  return { items, st: items.length ? (st === 'stale' ? 'stale' : 'ok') : (st === 'failed' ? 'failed' : 'empty'), at };
+  return { items, st: items.length ? (st === 'stale' ? 'stale' : 'ok') : (st === 'failed' ? 'failed' : 'empty'), at, retryAt: raw._retryAt || 0 };
 }
 app.get('/api/news', async (req, res) => {
+  _gnAls.enterWith({ origin: 'news:' + String(req.query.cat || 'all').slice(0, 12) });
   let cat = String(req.query.cat || 'all').toLowerCase(); cat = NEWS_CAT_ALIAS[cat] || cat;
   if (cat === 'mlb' && !sportOn('baseball')) return res.json({ items: [], off: true, note: 'sport-paused' });   // v679
   if (cat !== 'volleyball' && !NEWS_FEEDS[cat]) cat = 'all';
@@ -828,7 +833,7 @@ app.get('/api/news', async (req, res) => {
   for (let i = 0; i < need.length; i += 3) await Promise.all(need.slice(i, i + 3).map(async it => { it.image = await fetchOgImage(it.link); it._ogTried = 1; }));
   const next = offset + page.length;
   res.set('Cache-Control', fr.st === 'failed' || fr.st === 'stale' ? 'no-store' : 'public, max-age=120');
-  res.json({ ok: all.length > 0, cat, status: fr.st, fetchedAt: fr.at ? new Date(fr.at).toISOString() : '', items: page.map(({ _ogTried, _res, ...x }) => (x.ts && !x.pubDate ? Object.assign({}, x, { pubDate: new Date(x.ts).toISOString() }) : x)), offset, next, total: all.length, end: next >= all.length });
+  res.json({ ok: all.length > 0, cat, status: fr.st, fetchedAt: fr.at ? new Date(fr.at).toISOString() : '', retryAt: fr.retryAt ? new Date(fr.retryAt).toISOString() : (fr.st === 'failed' && fr.retryAfterMs ? new Date(Date.now() + fr.retryAfterMs).toISOString() : ''), items: page.map(({ _ogTried, _res, ...x }) => (x.ts && !x.pubDate ? Object.assign({}, x, { pubDate: new Date(x.ts).toISOString() }) : x)), offset, next, total: all.length, end: next >= all.length });
 });
 /* v688 N02/N03: 종목 일반 기사(ESPN) — 경기·팀·리그 화면 공통 대체 영역. /api/news 와 같은 정규화·캐시를 사용해 image·link·날짜·출처를 그대로 보존.
    이미지 없는 기사만 og:image(공인 주소 검사·타임아웃·캐시) 보강. 경기/팀 기사로 표시하지 않도록 scope='sport-general'. */
@@ -884,10 +889,53 @@ function parseGNews(xml) {
    - net-<code>(ENOTFOUND=DNS, ECONNRESET·ECONNREFUSED=연결, CERT_*=TLS 등) / http-<code> / bad-body(200이지만 RSS 아님)
    - 기한 후에는 1건만 시험 호출(half-open), 성공하면 차단 상태 해제. 무제한 재시도·우회 없음.
    - 반환 배열에 비열거 속성 _st('ok'|'empty'|'stale'|'failed'|'naver') · _at(조회 시각) — 실패를 정상 0건으로 위장하지 않음. 실패 응답은 캐시하지 않음. */
-let _gnSearch429Until = 0, _gnLevel = 0, _gnProbe = false, _gnFails = [], _gnTripReason = '', _gnDns = null; const _gnDiag = [];
-function _gnTag(arr, st, at, err) { Object.defineProperty(arr, '_st', { value: st, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_at', { value: at || 0, enumerable: false, writable: true, configurable: true }); if (err) Object.defineProperty(arr, '_err', { value: err, enumerable: false, writable: true, configurable: true }); return arr; }
-function _gnTrip(reason) { const mins = Math.min(60, 10 * Math.pow(2, _gnLevel)); _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; }
-function _gnRecover() { _gnFails = []; _gnLevel = 0; _gnSearch429Until = 0; _gnTripReason = ''; }
+let _gnSearch429Until = 0, _gnLevel = 0, _gnProbe = false, _gnFails = [], _gnTripReason = '', _gnDns = null, _gnTripCtx = null; const _gnDiag = [];
+/* v688 보호 보강
+   ① 전체 Google 호출 집계: 검색·원문해석(기사페이지·RPC)·진단 경로를 모두 출처(화면 경로)와 함께 60분 기록 → 429/503 발생 시점 직전 5분 호출량을 tripContext 로 남김(인과 판단 근거).
+   ② 로컬 호출 한도(토큰 버킷, 기본 분당 20회, NEWS_GOOGLE_PER_MIN): 검색 우선, 원문해석은 여유분(>5)일 때만.
+   ③ 검색어별 실패 대기(_gnQFail): 일시 실패 후 같은 검색어 재요청은 60초→2분→…→15분 동안 Google 호출 없이 실패 상태 반환. 기사 캐시에는 넣지 않음.
+   ④ 보호 상태(차단 기한·단계·사유·검색어별 대기·직전 차단 맥락)를 파일(+MongoDB config 'gnews_guard')에 저장 → 재시작 후 복원. MongoDB 사용 시 복원 완료 전에는 Google 호출 보류(최대 10초).
+   사용자 '다시 시도'는 같은 서버 경로를 타므로 ①~④를 우회하지 못함. 응답 retryAt 으로 화면 버튼도 그 시각까지 비활성. */
+const _gnAls = new _AlsCls();
+const _gCalls = [];   // {t, kind, origin}
+const _GN_PER_MIN = Math.max(4, parseInt(process.env.NEWS_GOOGLE_PER_MIN, 10) || 20);
+let _gTok = _GN_PER_MIN, _gTokAt = Date.now();
+function _gOrigin() { const st = _gnAls.getStore(); return (st && st.origin) || 'other'; }
+function _gTake(kind) {
+  const now = Date.now(); _gTok = Math.min(_GN_PER_MIN, _gTok + (now - _gTokAt) / 60000 * _GN_PER_MIN); _gTokAt = now;
+  const need = kind === 'search' ? 1 : 6;   // 원문해석은 검색용 여유 5개를 남겨 둠
+  if (_gTok < need) { _gnDiagPush({ q: kind, status: 'local-rate-limit', items: 0, origin: _gOrigin() }); return false; }
+  _gTok -= 1; _gCalls.push({ t: now, kind, origin: _gOrigin() }); while (_gCalls.length && now - _gCalls[0].t > 3600e3) _gCalls.shift(); if (_gCalls.length > 6000) _gCalls.shift();
+  return true;
+}
+function _gCallSummary(win) { const now = Date.now(); const by = {}, byO = {}; let n = 0; for (const c of _gCalls) { if (now - c.t > win) continue; n++; by[c.kind] = (by[c.kind] || 0) + 1; byO[c.origin] = (byO[c.origin] || 0) + 1; } return { n, byKind: by, byOrigin: byO }; }
+const _gnQFail = new Map();   // 검색어 키 → { until, n, kind }
+function _gnQFailSet(ck, kind) { const prev = _gnQFail.get(ck); const n = prev ? prev.n + 1 : 1; const until = Date.now() + Math.min(15 * 60e3, 60e3 * Math.pow(2, n - 1)); _gnQFail.set(ck, { until, n, kind }); if (_gnQFail.size > 500) _gnQFail.delete(_gnQFail.keys().next().value); _gnGuardSave(); return until; }
+const _GN_GUARD_FILE = process.env.NEWS_GUARD_FILE || path.join(_osMod.tmpdir(), 'liveup_gnews_guard.json');
+let _gnGuardSaveT = null, _gnGuardPendingUntil = (typeof MONGODB_URI !== 'undefined' && MONGODB_URI) ? Date.now() + 10000 : 0;
+function _gnGuardData() { const now = Date.now(); return { until: _gnSearch429Until, level: _gnLevel, reason: _gnTripReason, rUntil: (typeof _gn429Until !== 'undefined' ? _gn429Until : 0), trip: _gnTripCtx, qfail: [..._gnQFail.entries()].filter(([, v]) => v.until > now).slice(-300), savedAt: now }; }
+function _gnGuardApply(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.until > _gnSearch429Until) { _gnSearch429Until = d.until; _gnTripReason = d.reason || _gnTripReason; }
+  if (d.level > _gnLevel) _gnLevel = Math.min(3, d.level);
+  if (d.rUntil && typeof _gn429Until !== 'undefined' && d.rUntil > _gn429Until) _gn429Until = d.rUntil;
+  if (d.trip && !_gnTripCtx) _gnTripCtx = d.trip;
+  const now = Date.now(); for (const [k, v] of (d.qfail || [])) { if (v && v.until > now) { const cur = _gnQFail.get(k); if (!cur || cur.until < v.until) _gnQFail.set(k, v); } }
+}
+function _gnGuardSave() {
+  if (_gnGuardSaveT) return;
+  _gnGuardSaveT = setTimeout(() => { _gnGuardSaveT = null; const d = _gnGuardData();
+    try { fs.writeFile(_GN_GUARD_FILE, JSON.stringify(d), () => {}); } catch (e) {}
+    try { if (typeof configCol !== 'undefined' && configCol) configCol.updateOne({ _id: 'gnews_guard' }, { $set: { v: d } }, { upsert: true }).catch(() => {}); } catch (e) {}
+  }, 500); if (_gnGuardSaveT.unref) _gnGuardSaveT.unref();
+}
+function _gnGuardFlushSync() { try { fs.writeFileSync(_GN_GUARD_FILE, JSON.stringify(_gnGuardData())); } catch (e) {} }
+try { _gnGuardApply(JSON.parse(fs.readFileSync(_GN_GUARD_FILE, 'utf8'))); } catch (e) {}   // 같은 인스턴스 재시작 시 즉시 복원
+async function _gnGuardLoadDb() { try { if (typeof configCol !== 'undefined' && configCol) { const doc = await configCol.findOne({ _id: 'gnews_guard' }); if (doc && doc.v) _gnGuardApply(doc.v); } } finally { _gnGuardPendingUntil = 0; } }
+function _gnRetryAt(ck) { const q = ck ? _gnQFail.get(ck) : null; const t = Math.max(_gnSearch429Until > Date.now() ? _gnSearch429Until : 0, q && q.until > Date.now() ? q.until : 0, _gnGuardPendingUntil > Date.now() ? _gnGuardPendingUntil : 0); return t || 0; }
+function _gnTag(arr, st, at, err, retryAt) { if (retryAt) Object.defineProperty(arr, '_retryAt', { value: retryAt, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_st', { value: st, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_at', { value: at || 0, enumerable: false, writable: true, configurable: true }); if (err) Object.defineProperty(arr, '_err', { value: err, enumerable: false, writable: true, configurable: true }); return arr; }
+function _gnTrip(reason) { const mins = Math.min(60, 10 * Math.pow(2, _gnLevel)); _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
+function _gnRecover() { const had = _gnSearch429Until || _gnLevel; _gnFails = []; _gnLevel = 0; _gnSearch429Until = 0; _gnTripReason = ''; if (had) _gnGuardSave(); }
 function _gnErrKind(e, phase) { if (e && e.name === 'AbortError') return phase === 'body' ? 'timeout-body' : 'timeout-headers'; const c = e && e.cause && (e.cause.code || e.cause.name); return 'net-' + String(c || (e && e.code) || (e && e.name) || 'error').slice(0, 30); }
 async function _gnDnsCheck() {   // 시간초과 원인 분리용 — 같은 시점 DNS 조회 소요(10분에 1회)
   if (_gnDns && Date.now() - Date.parse(_gnDns.at) < 600000) return;
@@ -900,8 +948,12 @@ async function _gnewsSearch(q, loc) {
   const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + (loc === 'ja' ? '&hl=ja&gl=JP&ceid=JP:ja' : '&hl=ko&gl=KR&ceid=KR:ko');
   const ck = 'gn|' + (loc || '') + '|' + q; const hit = fbNewsCache.get(ck);
   if (hit && Date.now() - hit.t < 900000) return _gnTag(hit.items.slice(), hit.items.length ? 'ok' : 'empty', hit.t);   // 15분 캐시(성공 응답만 저장됨)
-  if (Date.now() < _gnSearch429Until || (_gnSearch429Until && _gnProbe)) { _gnDiagPush({ q: q.slice(0, 60), status: 'circuit-open', items: hit ? hit.items.length : 0 }); return await _gnFallback(q, loc, hit, 'circuit-open'); }
-  const probing = _gnSearch429Until > 0; if (probing) _gnProbe = true;
+  if (Date.now() < _gnGuardPendingUntil) { _gnDiagPush({ q: q.slice(0, 60), status: 'guard-loading', items: 0 }); return await _gnFallback(q, loc, hit, 'guard-loading', ck); }
+  if (Date.now() < _gnSearch429Until || (_gnSearch429Until && _gnProbe)) { _gnDiagPush({ q: q.slice(0, 60), status: 'circuit-open', items: hit ? hit.items.length : 0 }); return await _gnFallback(q, loc, hit, 'circuit-open', ck); }
+  const qf = _gnQFail.get(ck); if (qf && Date.now() < qf.until) { _gnDiagPush({ q: q.slice(0, 60), status: 'query-backoff', items: 0 }); return await _gnFallback(q, loc, hit, 'query-backoff', ck); }
+  const probing = _gnSearch429Until > 0;
+  if (!probing && !_gTake('search')) return await _gnFallback(q, loc, hit, 'local-rate-limit', ck);
+  if (probing) { _gnProbe = true; _gCalls.push({ t: Date.now(), kind: 'search', origin: _gOrigin() }); }
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000); let phase = 'headers'; const t0 = Date.now();
   try {
     const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (LiveUp News)' }, signal: ctrl.signal });
@@ -909,16 +961,16 @@ async function _gnewsSearch(q, loc) {
     const body = await r.text(); clearTimeout(to);
     if (!r.ok) {
       const kind = (r.status === 429 || r.status === 503) ? 'blocked-' + r.status : 'http-' + r.status;
-      if (kind.indexOf('blocked') === 0 || probing) _gnTrip(kind);
+      if (kind.indexOf('blocked') === 0 || probing) _gnTrip(kind); else _gnQFailSet(ck, kind);
       _gnDiagPush({ q: q.slice(0, 60), status: kind, ms: Date.now() - t0, bytes: body.length, items: 0, body: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) });
-      return await _gnFallback(q, loc, hit, kind);   // 오류 페이지를 '0건'으로 캐시하지 않음
+      return await _gnFallback(q, loc, hit, kind, ck);   // 오류 페이지를 '0건'으로 캐시하지 않음
     }
     if (!/<rss[\s>]|<channel[\s>]/i.test(body)) {   // 200이지만 RSS 아님(동의·오류 페이지) → 실패. 정상 0건으로 저장하지 않음.
-      if (probing) _gnTrip('bad-body');
+      if (probing) _gnTrip('bad-body'); else _gnQFailSet(ck, 'bad-body');
       _gnDiagPush({ q: q.slice(0, 60), status: 'bad-body', ms: Date.now() - t0, bytes: body.length, items: 0, body: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) });
-      return await _gnFallback(q, loc, hit, 'bad-body');
+      return await _gnFallback(q, loc, hit, 'bad-body', ck);
     }
-    _gnRecover();
+    _gnRecover(); if (_gnQFail.delete(ck)) _gnGuardSave();
     const items = parseGNews(body);
     _gnDiagPush({ q: q.slice(0, 60), status: r.status, ms: Date.now() - t0, bytes: body.length, items: items.length });
     fbNewsCache.set(ck, { t: Date.now(), items });
@@ -926,17 +978,18 @@ async function _gnewsSearch(q, loc) {
     return _gnTag(items.slice(), items.length ? 'ok' : 'empty', Date.now());
   } catch (e) {
     clearTimeout(to); const kind = _gnErrKind(e, phase); const now = Date.now(); _gnFails = _gnFails.filter(t => now - t < 120000); _gnFails.push(now);
-    if (probing || _gnFails.length >= 2) _gnTrip(kind.indexOf('timeout') === 0 ? 'timeouts' : kind);
+    if (probing || _gnFails.length >= 2) _gnTrip(kind.indexOf('timeout') === 0 ? 'timeouts' : kind); else _gnQFailSet(ck, kind);
     _gnDiagPush({ q: q.slice(0, 60), status: kind, ms: now - t0, items: 0 });
     if (kind === 'timeout-headers') _gnDnsCheck().catch(() => {});
-    return await _gnFallback(q, loc, hit, kind);
+    return await _gnFallback(q, loc, hit, kind, ck);
   } finally { if (probing) _gnProbe = false; }
 }
 /* Google 실패 시 — ① 이전 성공 캐시(시간 제한 없이, stale 표시+조회 시각) ② 네이버 뉴스 검색 API(키 설정 시, 한국어판만) ③ 빈 배열(failed) */
-async function _gnFallback(q, loc, hit, why) {
-  if (hit && hit.items && hit.items.length) return _gnTag(hit.items.slice(), 'stale', hit.t, why);
+async function _gnFallback(q, loc, hit, why, ck) {
+  const ra = _gnRetryAt(ck); { const st = _gnAls.getStore(); if (st && ra) st.retryAt = Math.max(st.retryAt || 0, ra); }
+  if (hit && hit.items && hit.items.length) return _gnTag(hit.items.slice(), 'stale', hit.t, why, ra);
   const id = process.env.NAVER_CLIENT_ID, sec = process.env.NAVER_CLIENT_SECRET;
-  if (!id || !sec || loc === 'ja') return _gnTag([], 'failed', 0, why);
+  if (!id || !sec || loc === 'ja') return _gnTag([], 'failed', 0, why, ra);
   const nk = 'nv|' + q; const nh = fbNewsCache.get(nk); if (nh && Date.now() - nh.t < 900000) return _gnTag(nh.items.slice(), nh.items.length ? 'naver' : 'empty', nh.t);
   try {
     const nq = q.replace(/["()]/g, ' ').replace(/\s+OR\s+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -955,7 +1008,7 @@ async function _gnFallback(q, loc, hit, why) {
 }
 /* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
 function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
-function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐)' }; }
+function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐)' }; }
 app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10) }); });
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
@@ -1077,15 +1130,15 @@ async function _resolveGNews(link) {
   // 폴백: 디코드 실패해도 Google News URL은 사용자 기기에서 발행사로 리다이렉트되므로 클릭 가능하게 둔다.
   const gurl = _gnewsCanon(id, link);
   let out = { url: gurl, ok: true, via: 'gnews' };
-  if (Date.now() < _gn429Until) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }   // v680: Google 429(요청 제한) 직후엔 재시도 보류
+  if (Date.now() < _gn429Until || Date.now() < _gnSearch429Until || Date.now() < _gnGuardPendingUntil || !_gTake('resolve')) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }   // v680: Google 429 직후 보류 · v688: 검색 차단 중·호출 한도 초과 시에도 원문해석 호출 안 함(공통 보호)
   try {
     // 1) 기사 페이지에서 서명(data-n-a-sg)·타임스탬프(data-n-a-ts) 추출 (정식 /articles/ 경로)
     const ctrl1 = new AbortController(); const to1 = setTimeout(() => ctrl1.abort(), 5000);
     const r1 = await fetch('https://news.google.com/articles/' + id, { headers: _GHDR, signal: ctrl1.signal });
     const html = await r1.text(); clearTimeout(to1);
-    if (r1.status === 429) { _gn429Until = Date.now() + 10 * 60e3; out.via = 'gnews-429'; }   // v680: 운영 실측 원인 — 일본어 기사 원문 해결 단계에서 429 → 원문 주소·이미지 미취득
+    if (r1.status === 429 || r1.status === 503) { _gn429Until = Date.now() + 10 * 60e3; out.via = 'gnews-' + r1.status; _gnDiagPush({ q: 'resolve', status: 'resolve-blocked-' + r1.status, items: 0, origin: _gOrigin() }); _gnTrip('resolve-blocked-' + r1.status); }   // v688: 원문해석 차단도 공통 보호 상태로   // v680: 운영 실측 원인 — 일본어 기사 원문 해결 단계에서 429 → 원문 주소·이미지 미취득
     const sg = html.match(/data-n-a-sg="([^"]+)"/); const ts = html.match(/data-n-a-ts="([^"]+)"/);
-    if (sg && ts) {
+    if (sg && ts && _gTake('resolve-rpc')) {
       // 2) batchexecute RPC
       const inner = ['garturlreq', [['X', 'X', ['X', 'X'], null, null, 1, 1, 'US:en', null, 1, null, null, null, null, null, 0, 1], 'X', 'X', 1, [1, 1, 1], 1, 1, null, 0, 0, null, 0], id, Number(ts[1]), sg[1]];
       const freq = [[['Fbv4je', JSON.stringify(inner)]]];   // 검증된 디코더 형식(f.req=[[["Fbv4je", <inner-json>]]])
@@ -1142,6 +1195,7 @@ async function _resolveList(items) {
   return arr;
 }
 app.get('/api/footballnews', async (req, res) => {
+  _gnAls.enterWith({ origin: 'footballnews:' + String(req.query.mode || 'team').slice(0, 10) });
   res.set('Cache-Control', 'public, max-age=300');
   res.set('X-Naver-Ready', (process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) ? '1' : '0');   // v676: 키 값은 노출하지 않고 설정 여부만
   const _m = String(req.query.mode || 'team'); const mode = (_m === 'match' || _m === 'league' || _m === 'overview') ? _m : 'team';
@@ -1164,7 +1218,7 @@ app.get('/api/footballnews', async (req, res) => {
   const _secSt = (raws, items) => { const sts = raws.map(r => (r && r._st) || 'ok'); if (items.length) return sts.indexOf('stale') >= 0 ? 'stale' : 'ok'; return sts.indexOf('failed') >= 0 ? 'failed' : 'empty'; };
   const _secAt = raws => { const st = raws.filter(r => r && r._st === 'stale' && r._at); return st.length ? new Date(Math.min.apply(null, st.map(r => r._at))).toISOString() : ''; };
   const _scope = (arr, sc) => arr.map(x => Object.assign(x, { scope: sc }));
-  const send = o => { const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); o.gdiag = _gnDiagSummary(); res.json(o); };
+  const send = o => { const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
   try {
     if (mode === 'match' || mode === 'overview') {
       if (!teamTerms.length || !oppTerms.length) return res.json({ ok: false, mode, reason: 'need both teams', h2h: [], thisMatch: [], home: [], away: [], league: [], general: [] });
@@ -1259,6 +1313,7 @@ app.get('/api/footballnews', async (req, res) => {
 // 🔎 진단: 축구 뉴스 공급량 확인(원시 건수·관련성 통과·샘플). 운영에서 1회 호출해 표본 확인.
 // 🔎 진단: Google News 링크 1건 해결 — 단계별 상세(어디서 막히는지). verbose=1이면 각 단계 노출.
 app.get('/api/debug/glresolve', async (req, res) => {
+  _gnAls.enterWith({ origin: 'debug:glresolve' });
   res.set('Cache-Control', 'no-store');
   const u = String(req.query.u || ''); const verbose = String(req.query.verbose || '') === '1';
   if (!u) return res.json({ err: 'need u' });
@@ -1266,8 +1321,9 @@ app.get('/api/debug/glresolve', async (req, res) => {
     const r = await _resolveGNews(u);
     if (!verbose) return res.json({ input: u, resolved: r.url, ok: r.ok });
     // verbose: 단계 재현
-    const idm = u.match(/\/(?:articles|read)\/([^?\/]+)/); const id = idm ? idm[1] : '';
+    const idm = u.match(/\/(?:articles|read)\/([^?\/]+)/); let id = idm ? idm[1] : '';
     const out = { input: u, id, steps: {} };
+    if (id && (Date.now() < _gnSearch429Until || Date.now() < _gn429Until || !_gTake('debug'))) { out.steps.blocked = 'news-guard'; id = ''; }   // v688: 진단 경로도 보호 우회 금지
     if (id) {
       try {
         const r1 = await fetch('https://news.google.com/articles/' + id, { headers: _GHDR });
@@ -1289,6 +1345,7 @@ app.get('/api/debug/glresolve', async (req, res) => {
   } catch (e) { res.json({ input: u, err: String((e && e.message) || e) }); }
 });
 app.get('/api/debug/fbnews', async (req, res) => {
+  _gnAls.enterWith({ origin: 'debug:fbnews' });
   res.set('Cache-Control', 'no-store');
   const team = String(req.query.team || '').trim(), teamKo = String(req.query.teamKo || '').trim(), league = String(req.query.league || '').trim(), leagueKo = String(req.query.leagueKo || '').trim();
   const local = FBNEWS_LOCAL[_fbNorm(team)] || '', koAlias = FBNEWS_KO[_fbNorm(team)] || '';
