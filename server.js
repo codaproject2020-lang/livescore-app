@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v693';
+const APP_VERSION = 'v694';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -946,9 +946,36 @@ async function _gnDnsCheck() {   // 시간초과 원인 분리용 — 같은 시
   try { await Promise.race([_dnsMod.promises.lookup('news.google.com'), new Promise((_, rj) => setTimeout(() => rj(new Error('dns-timeout')), 3000))]); _gnDns.ok = true; } catch (e) { _gnDns.ok = false; _gnDns.err = String(e.code || e.message).slice(0, 30); }
   _gnDns.ms = Date.now() - t0;
 }
+/* v694 (6차 R01): 선택 언어 → Google News 판(언어/지역). 미지정('')은 종전과 같은 한국어 판(기존 호출·캐시 호환). */
+function _gnLocParams(loc) {
+  const M = { ko: 'hl=ko&gl=KR&ceid=KR:ko', ja: 'hl=ja&gl=JP&ceid=JP:ja', en: 'hl=en-US&gl=US&ceid=US:en', es: 'hl=es-419&gl=MX&ceid=MX:es-419', fr: 'hl=fr&gl=FR&ceid=FR:fr', de: 'hl=de&gl=DE&ceid=DE:de', it: 'hl=it&gl=IT&ceid=IT:it', vi: 'hl=vi&gl=VN&ceid=VN:vi', th: 'hl=th&gl=TH&ceid=TH:th', ru: 'hl=ru&gl=RU&ceid=RU:ru', hi: 'hl=hi&gl=IN&ceid=IN:hi', zh: 'hl=zh-TW&gl=TW&ceid=TW:zh-Hant' };
+  return M[String(loc || 'ko')] || M.en;
+}
+/* v694: 화면 언어가 한국어가 아니면 한글 검색어(구단 한글명·한글 별칭·한글 리그명)를 빼서 해당 언어 판 기사만 찾음. 남는 검색어가 없으면 원래 목록 유지(0건 방지). */
+function _fbTermsForLang(terms, lang) {
+  if (!lang || lang === 'ko') return terms;
+  const keep = terms.filter(t => !/[\uac00-\ud7a3]/.test(t) && (lang === 'ja' || !/[\u3040-\u30ff]/.test(t)));
+  return keep.length ? keep : terms;
+}
+/* v694: 기사 제목의 실제 문자 체계(ko/ja/zh/latin…) — 선택 언어와 다른 기사는 '다른 언어 기사'로 표기(번역·원문 혼동 방지). */
+function _artLang(title) {
+  const t = String(title || '');
+  if (/[\uac00-\ud7a3]/.test(t)) return 'ko';
+  if (/[\u3040-\u30ff]/.test(t)) return 'ja';
+  if (/[\u4e00-\u9fff]/.test(t)) return 'zh';
+  if (/[\u0e00-\u0e7f]/.test(t)) return 'th';
+  if (/[\u0400-\u04ff]/.test(t)) return 'ru';
+  if (/[\u0900-\u097f]/.test(t)) return 'hi';
+  return 'latin';
+}
+function _langMismatch(title, lang) {
+  const a = _artLang(title), l = String(lang || 'ko');
+  if (['ko', 'ja', 'zh', 'th', 'ru', 'hi'].indexOf(l) >= 0) return a !== l && !(l === 'zh' && a === 'ja');
+  return a !== 'latin';   // en·es·fr·de·it·vi: 라틴 문자 기사만 같은 언어로 간주
+}
 async function _gnewsSearch(q, loc) {
-  // v677: loc='ja' → 일본어 판 검색(J리그 구단 경기 기사는 한국어 판에 집계 페이지만 잡힘)
-  const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + (loc === 'ja' ? '&hl=ja&gl=JP&ceid=JP:ja' : '&hl=ko&gl=KR&ceid=KR:ko');
+  // v677: loc='ja' → 일본어 판 검색(J리그 구단 경기 기사는 한국어 판에 집계 페이지만 잡힘). v694: 선택 언어별 판(_gnLocParams).
+  const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&' + _gnLocParams(loc);
   const ck = 'gn|' + (loc || '') + '|' + q; const hit = fbNewsCache.get(ck);
   if (hit && Date.now() - hit.t < 900000) return _gnTag(hit.items.slice(), hit.items.length ? 'ok' : 'empty', hit.t);   // 15분 캐시(성공 응답만 저장됨)
   if (Date.now() < _gnGuardPendingUntil) { _gnDiagPush({ q: q.slice(0, 60), status: 'guard-loading', items: 0 }); return await _gnFallback(q, loc, hit, 'guard-loading', ck); }
@@ -992,7 +1019,7 @@ async function _gnFallback(q, loc, hit, why, ck) {
   const ra = _gnRetryAt(ck); { const st = _gnAls.getStore(); if (st && ra) st.retryAt = Math.max(st.retryAt || 0, ra); }
   if (hit && hit.items && hit.items.length) return _gnTag(hit.items.slice(), 'stale', hit.t, why, ra);
   const id = process.env.NAVER_CLIENT_ID, sec = process.env.NAVER_CLIENT_SECRET;
-  if (!id || !sec || loc === 'ja') return _gnTag([], 'failed', 0, why, ra);
+  if (!id || !sec || (loc && loc !== 'ko')) return _gnTag([], 'failed', 0, why, ra);   // v694: 네이버 대체 검색은 한국어 판에서만
   const nk = 'nv|' + q; const nh = fbNewsCache.get(nk); if (nh && Date.now() - nh.t < 900000) return _gnTag(nh.items.slice(), nh.items.length ? 'naver' : 'empty', nh.t);
   try {
     const nq = q.replace(/["()]/g, ' ').replace(/\s+OR\s+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1203,6 +1230,10 @@ app.get('/api/footballnews', async (req, res) => {
   res.set('X-Naver-Ready', (process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) ? '1' : '0');   // v676: 키 값은 노출하지 않고 설정 여부만
   const _m = String(req.query.mode || 'team'); const mode = (_m === 'match' || _m === 'league' || _m === 'overview') ? _m : 'team';
   const matchTs = Date.parse(String(req.query.date || '')) || 0;   // 경기일(이번 경기 직접 기사 판정)
+  /* v694 (6차 R01): 선택 언어(lang) → 검색 판·검색어·응답 표기. lang 미전달(구버전 화면)은 종전과 같은 한국어 판. */
+  const _LANGS = ['ko', 'en', 'ja', 'zh', 'es', 'hi', 'vi', 'th', 'ru', 'de', 'fr', 'it'];
+  const lang = _LANGS.indexOf(String(req.query.lang || '')) >= 0 ? String(req.query.lang) : 'ko';
+  const gl = lang === 'ko' ? '' : lang;   // 한국어는 기존 캐시 키('') 유지
   const team = String(req.query.team || '').trim(), teamKo = String(req.query.teamKo || '').trim();
   const league = String(req.query.league || '').trim(), leagueKo = String(req.query.leagueKo || '').trim();
   const opp = String(req.query.opp || '').trim(), oppKo = String(req.query.oppKo || '').trim();
@@ -1210,13 +1241,13 @@ app.get('/api/footballnews', async (req, res) => {
   const oppLocal = FBNEWS_LOCAL[_fbNorm(opp)] || '';
   const koAlias = FBNEWS_KO[_fbNorm(team)] || '';          // 한글 번역 미보유 구단의 한글 출처 재현율 보강
   const oppKoAlias = FBNEWS_KO[_fbNorm(opp)] || '';
-  const teamTerms = Array.from(new Set([teamKo, team, local, koAlias].filter(Boolean)));
-  const oppTerms = Array.from(new Set([oppKo, opp, oppLocal, oppKoAlias].filter(Boolean)));
+  const teamTerms = _fbTermsForLang(Array.from(new Set([teamKo, team, local, koAlias].filter(Boolean))), lang);
+  const oppTerms = _fbTermsForLang(Array.from(new Set([oppKo, opp, oppLocal, oppKoAlias].filter(Boolean))), lang);
   // v672: 공급사 대회명의 국가 접두어·숫자 앞 공백 정규화 — '한국 K리그 1'/'Korean K League 1'로는 기사 검색 0건(실측) → 'K리그1'/'K League 1'
   const _lgClean = x => String(x || '').replace(/^(한국|일본|중국|Korean|Japanese|Chinese|English|Spanish|Italian|German|French)\s+/i, '').replace(/(K리그|J리그|J1리그)\s+(\d)/, '$1$2').trim();
   // v673: 정리된 대회명만 검색어로 — 원 대회명('한국 K리그 1')을 함께 넣으면 Google 결과 7건·관련 0건(운영 실측), 정리명만이면 100건·관련 91건
-  const leagueTerms = Array.from(new Set([_lgClean(leagueKo), _lgClean(league)].filter(Boolean)));
-  const map = it => ({ title: it.title, source: it.source, link: it.link, ts: it.ts, date: it.ts ? new Date(it.ts).toISOString() : '', image: it.image || '' });
+  const leagueTerms = _fbTermsForLang(Array.from(new Set([_lgClean(leagueKo), _lgClean(league)].filter(Boolean))), lang);
+  const map = it => ({ title: it.title, source: it.source, link: it.link, ts: it.ts, date: it.ts ? new Date(it.ts).toISOString() : '', image: it.image || '', lang: _artLang(it.title), langMismatch: _langMismatch(it.title, lang) || undefined });
   /* v688 N01/N03: 섹션별 상태(ok·empty·stale·failed·skipped)와 이전 기사 조회 시각. 실패·이전기사 포함 응답은 공유 캐시 금지. */
   const _secSt = (raws, items) => { const sts = raws.map(r => (r && r._st) || 'ok'); if (items.length) return sts.indexOf('stale') >= 0 ? 'stale' : 'ok'; return sts.indexOf('failed') >= 0 ? 'failed' : 'empty'; };
   const _secAt = raws => { const st = raws.filter(r => r && r._st === 'stale' && r._at); return st.length ? new Date(Math.min.apply(null, st.map(r => r._at))).toISOString() : ''; };
@@ -1228,13 +1259,13 @@ app.get('/api/footballnews', async (req, res) => {
       const linkFirst = arr => arr.slice().sort((a, b) => (b.linkOk ? 1 : 0) - (a.linkOk ? 1 : 0));   // 검증 원문(linkOk) 우선
       // 1) 맞대결(양 팀) + 홈·원정 팀 기사 수집
       const [rawVs, rawH, rawA] = await Promise.all([
-        _gnewsSearch('(' + _orPhrase(teamTerms) + ') (' + _orPhrase(oppTerms) + ')'),
-        _gnewsSearch(_orPhrase(teamTerms)), _gnewsSearch(_orPhrase(oppTerms))]);
+        _gnewsSearch('(' + _orPhrase(teamTerms) + ') (' + _orPhrase(oppTerms) + ')', gl),
+        _gnewsSearch(_orPhrase(teamTerms), gl), _gnewsSearch(_orPhrase(oppTerms), gl)]);
       // v677: 양 팀 모두 현지(일본어) 표기가 있으면 일본어 판 맞대결 검색을 추가(경기 기사 원문이 일본어로만 존재)
-      if (local && oppLocal) { try { const rawJa = await _gnewsSearch('"' + local + '" "' + oppLocal + '"', 'ja'); rawVs.push(...rawJa); } catch (e) {} }
+      if (local && oppLocal && (lang === 'ko' || lang === 'ja')) { try { const rawJa = await _gnewsSearch('"' + local + '" "' + oppLocal + '"', 'ja'); rawVs.push(...rawJa); } catch (e) {} }
       // 2) 이번 경기 직접 기사 = 맞대결 결과 + (팀 기사 중 상대팀도 언급 + 축구단서). 유스·여자·과거 제외 + 경기일 창 + 스토리 중복 묶음.
       //   + 프리뷰 승격: 상대팀명이 제목·요약에 없어도(본문에만 명시) 프리뷰 단서 + 경기일 창 + (대회명 언급 or 상대 느슨 언급)이면 이번 경기로 승격.
-      const lgPromo = Array.from(new Set([_lgClean(leagueKo), _lgClean(league), FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
+      const lgPromo = _fbTermsForLang(Array.from(new Set([_lgClean(leagueKo), _lgClean(league), FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean))), lang);
       const _promote = (it, oppT) => {
         const tx = (it.title || '') + ' ' + (it.desc || '');
         if (!_FBCUE_RE.test(tx)) return false;
@@ -1260,12 +1291,12 @@ app.get('/api/footballnews', async (req, res) => {
         await Promise.all([_resolveList(thisMatch), _resolveList(home), _resolveList(away)]);
         let generalM = [];
         if (!thisMatch.length && !home.length && !away.length) { const g = await _sportGeneral('soccer', [], 5); generalM = g.items; stM.general = g.st; }
-        return send({ ok: true, mode, homeName: teamKo || team, awayName: oppKo || opp, h2h: linkFirst(thisMatch), thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), general: generalM, status: stM, fetchedAt: atM });
+        return send({ ok: true, mode, homeName: lang === 'ko' ? (teamKo || team) : team, awayName: lang === 'ko' ? (oppKo || opp) : opp, lang, h2h: linkFirst(thisMatch), thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), general: generalM, status: stM, fetchedAt: atM });
       }
       // overview: 이번 경기 → 팀 → 리그 → 전체 축구(보조). 뒤 섹션에서 앞 섹션 스토리 중복 제거.
-      const lgTermsO = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
+      const lgTermsO = _fbTermsForLang(Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean))), lang);
       let leagueItems = [], rawLO = null;
-      if (lgTermsO.length) { const rawL = rawLO = await _gnewsSearch(_orPhrase(lgTermsO)); const BLK = /족구|풋살|당구/i; leagueItems = _dedupStory(rawL.filter(it => _relevant(it, [lgTermsO]) && !BLK.test((it.title || '') + ' ' + (it.desc || '')) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')))).slice(0, 6).map(map); }
+      if (lgTermsO.length) { const rawL = rawLO = await _gnewsSearch(_orPhrase(lgTermsO), gl); const BLK = /족구|풋살|당구/i; leagueItems = _dedupStory(rawL.filter(it => _relevant(it, [lgTermsO]) && !BLK.test((it.title || '') + ' ' + (it.desc || '')) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')))).slice(0, 6).map(map); }
       const seenToks = [...thisMatch, ...home, ...away].map(_tokset);
       leagueItems = leagueItems.filter(x => { const tk = _tokset(x); if (_simTo(tk, seenToks, 0.5)) return false; seenToks.push(tk); return true; });
       _scope(leagueItems, 'league');
@@ -1276,14 +1307,14 @@ app.get('/api/footballnews', async (req, res) => {
         const g = await _sportGeneral('soccer', [], 5); general = g.items; stM.general = g.st;
       }
       await Promise.all([_resolveList(thisMatch), _resolveList(home), _resolveList(away), _resolveList(leagueItems)]);
-      return send({ ok: true, mode, homeName: teamKo || team, awayName: oppKo || opp, leagueName: leagueKo || league, thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), league: linkFirst(leagueItems), general, status: stM, fetchedAt: atM });
+      return send({ ok: true, mode, homeName: lang === 'ko' ? (teamKo || team) : team, awayName: lang === 'ko' ? (oppKo || opp) : opp, lang, leagueName: lang === 'ko' ? (leagueKo || league) : league, thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), league: linkFirst(leagueItems), general, status: stM, fetchedAt: atM });
     }
     if (mode === 'league') {
       // 리그 화면: 대회 직접 기사(+그 리그를 직접 다룬 구단 기사 — 리그명 언급으로 함께 수집됨) 우선.
       //   부족하면 '전체 축구 뉴스'(ESPN soccer, 출처·링크 유지)를 별도 구분으로 보조. 중복 제거. 0건과 조회실패는 ok로 구분.
-      const lgTerms = Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean)));
+      const lgTerms = _fbTermsForLang(Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean))), lang);
       if (!lgTerms.length) return res.json({ ok: false, mode, reason: 'need league', league: [], general: [] });
-      const rawL = await _gnewsSearch(_orPhrase(lgTerms));
+      const rawL = await _gnewsSearch(_orPhrase(lgTerms), gl);
       // 동일 문자열 타 종목 제거: 'J1리그'는 족구 리그와 문자열 충돌 → 명백한 비축구 도메인어 블록.
       const BLOCK = /족구|풋살|당구|e스?포츠|배구리그|농구리그/i;
       const leagueItems = _dedupStory(rawL.filter(it => { const tx = (it.title || '') + ' ' + (it.desc || ''); return _relevant(it, [lgTerms]) && !BLOCK.test(tx) && !_EXCL_RE.test(tx); })).slice(0, 10).map(map);
@@ -1294,15 +1325,15 @@ app.get('/api/footballnews', async (req, res) => {
         const g = await _sportGeneral('soccer', leagueItems.map(x => x.title), 6); general = g.items; stL.general = g.st;
       }
       await _resolveList(leagueItems);
-      return send({ ok: true, mode, leagueName: leagueKo || league, league: leagueItems, general, status: stL, fetchedAt: atL });
+      return send({ ok: true, mode, leagueName: lang === 'ko' ? (leagueKo || league) : league, league: leagueItems, general, status: stL, fetchedAt: atL });
     }
     // team 모드: 성인팀 직접 기사(도시 동명이의 제거) 우선 → 부족(<3)하면 리그 뉴스 별도.
     if (!teamTerms.length) return res.json({ ok: false, mode, reason: 'need team', direct: [], league: [] });
-    const rawT = await _gnewsSearch(_orPhrase(teamTerms));
+    const rawT = await _gnewsSearch(_orPhrase(teamTerms), gl);
     const direct = _scope(_dedupStory(_teamNews(_dedup(rawT), teamTerms)).slice(0, 8).map(map), 'team');
     let leagueNews = [], rawLT = null;
     if (direct.length < 3 && leagueTerms.length) {
-      const rawL = rawLT = await _gnewsSearch(_orPhrase(leagueTerms));
+      const rawL = rawLT = await _gnewsSearch(_orPhrase(leagueTerms), gl);
       leagueNews = _scope(_dedupStory(rawL.filter(it => _relevant(it, [leagueTerms]) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')))).slice(0, 6).map(map), 'league');
     }
     const stT = { direct: _secSt([rawT], direct), league: rawLT ? _secSt([rawLT], leagueNews) : 'skipped' }, atT = { direct: _secAt([rawT]), league: rawLT ? _secAt([rawLT]) : '' };
@@ -1310,7 +1341,7 @@ app.get('/api/footballnews', async (req, res) => {
     if (!direct.length && !leagueNews.length) { const g = await _sportGeneral('soccer', [], 5); generalT = g.items; stT.general = g.st; }   // v688: 팀·리그 기사 0건이면 종목 일반 기사를 별도 영역으로(팀 기사로 표시하지 않음)
     await Promise.all([_resolveList(direct), _resolveList(leagueNews)]);
     const _lf = arr => arr.slice().sort((a, b) => (b.linkOk ? 1 : 0) - (a.linkOk ? 1 : 0));
-    send({ ok: true, mode, teamName: teamKo || team, leagueName: leagueKo || league, direct: _lf(direct), league: _lf(leagueNews), general: generalT, status: stT, fetchedAt: atT });
+    send({ ok: true, mode, teamName: lang === 'ko' ? (teamKo || team) : team, lang, leagueName: lang === 'ko' ? (leagueKo || league) : league, direct: _lf(direct), league: _lf(leagueNews), general: generalT, status: stT, fetchedAt: atT });
   } catch (e) { res.set('Cache-Control', 'no-store'); res.json({ ok: false, mode, error: String((e && e.message) || e), direct: [], league: [], h2h: [], home: [], away: [], general: [], status: { all: 'failed' } }); }
 });
 // 🔎 진단: 축구 뉴스 공급량 확인(원시 건수·관련성 통과·샘플). 운영에서 1회 호출해 표본 확인.
@@ -4126,6 +4157,8 @@ function tsHkyState(st, inLive, m) {
   /* v684: 공식 종료 코드는 100·105·110뿐. 종전 '100 이상이면 종료' 판정은 331·332(피리어드 휴식)를 종료로 오판 → 진행 중 경기가 '종료 1:0' 표시 */
   if (st != null && TS_HKY_FIN.has(st)) return 'finished';
   if (inLive || (st != null && TS_HKY_LIVE.has(st))) return 'live';
+  /* v694 (6차 R09): 공식 14=POSTPONED·15=DELAYED·99=TBD 는 경기 미진행 — 지난 시각·ft[0,0] 이 있어도 '종료'로 분류하지 않음(종전: hasFt 로 종료 승격 → 점수 없는 종료) */
+  if (st === 14 || st === 15 || st === 99) return 'scheduled';
   if (st === 1 || st === 0 || st == null) {
     if (m && m.match_time && m.match_time > now - 3600) return 'scheduled';
   }
@@ -4200,6 +4233,7 @@ async function tsHockeyGames(date, tz) {
         home: ht.name || '', homeLogo: ht.logo || '', away: at.name || '', awayLogo: at.logo || '',
         homeTid: m.home_team_id, awayTid: m.away_team_id,
         hs, as, status: deadNoPlay ? (TS_HKY_STLBL[_stN] || 'PST') : periodLabel, statusLong: String(m.status_id), noPlay: deadNoPlay || undefined, period, periodLabel,
+        abnStatus: (!inLive && TS_HKY_NOPLAY.has(_stN) && _stN !== 0) ? ({ 14: 'postponed', 15: 'delayed', 16: 'canceled', 17: 'interrupted', 19: 'halved', 99: 'tbd' })[_stN] : null,   // v694: 공식 비정상 상태를 화면 라벨용으로 전달
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         // v692 (4차 D-2): timerSec 는 이미 '서버 계산 시각' 기준 남은 초 → 클라이언트 보간 기준시각도 같은 시각이어야 함(원 timer[2] 기준이면 경과가 두 번 빠짐).
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd: (timerSec != null && timerUpd) ? Math.floor(Date.now() / 1000) : timerUpd, timerSrcUpd: timerUpd,
@@ -5979,10 +6013,23 @@ app.get('/api/basketball/teamstats', async (req, res) => {
   catch(e){ res.json({ error:String(e.message||e) }); }
 });
 // 🏐 TheSports 배구 경기목록(diary) → 세트 승수(ft) + 세트별 점수(p1~p5)
-function tsVolState(s) { s = Number(s); if (s === 1 || s === 0) return 'scheduled'; if (s === 100 || s < 0) return 'finished'; return 'live'; }
+function tsVolState(s) { return tsVolStatus(s).state; }
+// v694 (6차 R08/R10): 공식 배구 상태 코드표(docs.thesports.com/volleyball/status-code/match-status, 2026-12-01 확인)
+//   0 ABNORMAL · 1 NOT_STARTED · 432/434/436/438/440 1~5세트 · 100 ENDED · 14 POSTPONED · 15 DELAYED · 16 CANCELED · 17 INTERRUPTED · 19 Cut in half · 99 TBD.
+//   종전: 0·1·100 외 모든 코드를 'live'로 분류 → 99(미정)·14(연기)가 라이브로 보이던 원인. 표에 없는 코드는 라이브로 추정하지 않고 'unknown'(확인 중).
+function tsVolStatus(st) {
+  const s = Number(st);
+  if (s === 1 || s === 0) return { state: 'scheduled', abn: null };          // 0=ABNORMAL(숨김 권장)은 기존 '예정' 동작 보존
+  if (s === 100) return { state: 'finished', abn: null };
+  if ([432, 434, 436, 438, 440].indexOf(s) >= 0) return { state: 'live', abn: null };   // 1~5세트 진행
+  const abn = ({ 14: 'postponed', 15: 'delayed', 16: 'canceled', 17: 'interrupted', 19: 'halved', 99: 'tbd' })[s];
+  if (abn === 'canceled') return { state: 'finished', abn };                  // 취소: 결과 없음(점수 표시 안 함)
+  if (abn === 'interrupted' || abn === 'halved') return { state: 'live', abn }; // 진행 중 중단: 라이브 영역 유지, 라벨로 구분(가짜 세트 진행 금지)
+  if (abn) return { state: 'scheduled', abn };                                // 연기·지연·미정: 시작 전 상태로 두고 라벨 표시
+  return { state: 'scheduled', abn: 'unknown' };                             // 정의 없는 코드: 라이브/종료로 추정 금지
+}
 // 🏐 TheSports 배구 비정상 상태 코드(표준 스킴 9~13). 1=미시작, 2~7=세트 진행, 100=종료.
 //   9=지연, 10=중단, 11=중단(腰斩), 12=취소, 13=미정. (0=abnormal은 기존 '예정' 동작 보존 위해 제외)
-const TS_VB_ABN = { 9: 'delayed', 10: 'suspended', 11: 'suspended', 12: 'canceled', 13: 'tbd' };
 // 🇰🇷 한국 V리그 대회(unique_tournament_id) — 동명 'Volleyball League'(카타르 등)와 구분용 allow-list. 팀명 판별과 병행(시즌 ID 교체 대비).
 const TS_VB_KR_TOURN = new Set(['kn54qldhe9nrvy9', 'd23xmvzhowyqg8n']);
 // 🏐 종료결과 보정용 캐시/고정맵.
@@ -6017,7 +6064,7 @@ async function tsVolleyHistory(id) {
 }
 function _applyVbFin(g, h) {
   if (!g || !h) return;
-  g.state = 'finished'; g.statusLong = '100'; g.livePts = null;
+  g.state = 'finished'; g.statusLong = '100'; g.abnStatus = null; g.livePts = null;   // v694: 공식 종료 결과(status 100)가 확인되면 이전 비정상 표시 해제
   if (h.ft) { if (h.ft[0] != null) g.hs = h.ft[0]; if (h.ft[1] != null) g.as = h.ft[1]; }
   if (h.sets && h.sets.length) { g.setScores = h.sets; g.period = h.sets.length; }
 }
@@ -6045,15 +6092,10 @@ async function tsVolleyballGames(date, tz) {
       const sc = m.scores || {}; const ft = sc.ft || [];
       const st = m.status_id;
       // 🏐 비정상 상태(지연·중단·연기·취소 등) 분리 — '라이브/현재세트'로 단정하지 않는다(QA: 트래커 지연 vs 앱 live/period1 충돌).
-      const _abn = TS_VB_ABN[Number(st)] || null;
-      let state = tsVolState(st);
+      const _vst = tsVolStatus(st), _abn = _vst.abn;
+      let state = _vst.state;
       let _abnTxt = '';
-      if (_abn) {
-        if (_abn === 'postponed' || _abn === 'tbd') state = 'scheduled';
-        else if (_abn === 'canceled') state = 'finished';
-        else state = 'live';   // delayed·suspended·halved·abnormal: 라이브 영역 유지하되 라벨로 구분(가짜 세트 진행 금지)
-        _abnTxt = ({ postponed: 'Postponed', tbd: 'TBD', canceled: 'Cancelled', delayed: 'Delayed', suspended: 'Suspended', halved: 'Suspended', abnormal: 'Interrupted' })[_abn] || '';
-      }
+      if (_abn) _abnTxt = ({ postponed: 'Postponed', tbd: 'TBD', canceled: 'Cancelled', delayed: 'Delayed', interrupted: 'Interrupted', halved: 'Suspended', unknown: '' })[_abn] || '';
       // 🏐 공식 현재 세트 번호 = 결정된 세트수(세트 승수 합)+1(진행 중). 현재 세트까지만 포함(현재 세트 0:0 보존), 이후 미시작 세트 제외. 임의 0 생성 금지.
       //    ⚠️ 비정상 상태면 '현재 진행 세트'를 더하지 않는다(지연 중인데 1세트 진행처럼 보이던 문제 방지).
       const _decided = (+ft[0] || 0) + (+ft[1] || 0);
@@ -6088,7 +6130,7 @@ async function tsVolleyballGames(date, tz) {
   //   (2) 시작이 지났는데 아직 종료 아님 → 인증 경로 live/history로 '그 경기 ID'의 실제 종료결과 조회해 반영.
   //       (시간만으로 종료 추정 금지 — status 100 + 세트점수가 실제로 올 때만 반영)
   const nowMs = Date.now();
-  out.forEach(g => { if (g.state === 'finished') _vbFin.set(g.tsid, { ft: [g.hs, g.as], sets: g.setScores || [], at: Date.now() }); });
+  out.forEach(g => { if (g.state === 'finished' && !g.abnStatus) _vbFin.set(g.tsid, { ft: [g.hs, g.as], sets: g.setScores || [], at: Date.now() }); });   // v694: 취소(결과 없음)는 종료 결과로 고정하지 않음
   // 시작 경과 + 미종료 경기만, 비용 상한: 최근 시작 순 최대 25건(캐시로 반복 조회 비용 최소화).
   const pend = out.filter(g => g.state !== 'finished' && g.date && Date.parse(g.date) < nowMs && (nowMs - Date.parse(g.date)) < 12 * 3600e3);
   pend.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
