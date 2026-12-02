@@ -2310,7 +2310,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     // 빅매치
     var games=(d&&d.games)?d.games.slice():null;
     if(S.screen==="home"){
-      v.appendChild(bigSection(pickSportBig(games||[])));   // 진행+6h → 없으면 24h 내 '다음 주요 경기' → 없으면 안내
+      // v703 (2차 §3): 리그를 선택하면 주요 경기도 같은 리그 범위에서만 선정(다른 리그 카드 끼워 넣지 않음). 선택 리그가 오늘 목록에 없으면(리그바가 해제) 전체 기준.
+      var _bigSrc=games||[]; if(S.leagueF){ var _bf=applyLeague(_bigSrc); if(_bf.length) _bigSrc=_bf; }
+      v.appendChild(bigSection(pickSportBig(_bigSrc)));   // 진행+6h → 없으면 24h 내 '다음 주요 경기' → 없으면 안내
     }
     // 필터 (홈에서만) — 순서: 진행 중 / 전체 / 관심
     if(S.screen==="home"){
@@ -2332,7 +2334,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       agb.onclick=function(){ openAllGames(); };
       v.appendChild(agb);
       // 📰 리그 화면 뉴스(축구 + 특정 리그 선택 시): 리그가 바뀌면 renderHome 재실행으로 박스가 새로 생겨 이전 기사 남지 않음.
-      if(S.sport==="football"&&S.leagueF){ var _lgn=el("div",""); _lgn.id="lgNews"; _lgn.style.margin="4px 2px 0"; v.appendChild(_lgn); loadLeagueNews(S.leagueF,_lgn); }
+      // v703 (2차 §2): 리그 뉴스는 경기 목록 뒤로 이동(appendLgNews) — 경기 탐색을 밀어내지 않음
     }
     // 섹션 헤더 — 진행중=실시간 경기 / 전체=전체 경기 / 관심=관심 경기
     var _effTab=(S.screen==="live")?"live":(S.screen==="fav")?"fav":S.filter;
@@ -2386,6 +2388,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       }
       if(btn){ btn.style.margin="14px auto 0"; btn.style.display="block"; em.appendChild(document.createElement("br")); em.appendChild(btn); }
       v.appendChild(em);
+      appendLgNews(v);
       return;
     }
     // 리그별 그룹 + '맨 위로' 고정 리그를 맨 앞으로 이동(종목별 1개)
@@ -2393,6 +2396,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var pin=S.pinLeague[S.sport];
     if(pin){ var pi=groups.findIndex(function(g){return g.name===pin;}); if(pi>0){ var pg=groups.splice(pi,1)[0]; groups.unshift(pg); } else if(pi<0){ /* 대상 리그가 사라짐(날짜·필터 변경 등) → 고정 해제, 오류 없이 처리 */ S.pinLeague[S.sport]=""; } }
     groups.forEach(function(grp){ v.appendChild(leagueBlock(grp,grp.name===S.pinLeague[S.sport])); });
+    appendLgNews(v);   // v703: 선택 리그 뉴스는 경기 목록 다음
 
     // 스크롤 복원
     if(S.scroll){ window.scrollTo(0,S.scroll); S.scroll=0; }
@@ -5930,17 +5934,42 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }).catch(function(){ if(!live())return; sec.innerHTML=fbNewsRender({status:{h2h:"failed"}},[],retry); fbNewsBindRetry(sec,retry); });
   }
   // 📰 리그 화면 뉴스(축구): 특정 리그 선택 시 그 대회 뉴스 자동 표시. 리그명+대회 검색, 부족하면 '전체 축구 뉴스' 보조.
-  var _lgNewsTok=0;
-  function loadLeagueNews(lg, box){
+  var _lgNewsTok=0, _lgNewsCache={};
+  function appendLgNews(v){ if(!(S.screen==="home"||S.screen==="live"))return; if(S.sport!=="football"||!S.leagueF)return; var _lgn=el("div",""); _lgn.id="lgNews"; _lgn.style.margin="16px 2px 0"; v.appendChild(_lgn); loadLeagueNews(S.leagueF,_lgn); }
+  /* v703: 리그 뉴스 렌더 — 선택 리그 기사만 펼침. 리그 기사가 실패·0건이면 상태 한 줄 + '전체 축구 뉴스(이 리그 기사 아님)'는 접힌 버튼으로만 */
+  function lgNewsPaint(box,j,lg){
+    var retry=function(){ delete _lgNewsCache[LANG+"|"+lg]; loadLeagueNews(lg, box); };
+    var gen=(j&&j.general)||[]; var j2=Object.assign({},j||{},{general:[]});
+    var h=fbNewsRender(j2,[["league","📰",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻",es:"noticias de liga",hi:"लीग समाचार",vi:"tin giải đấu",th:"ข่าวลีก",ru:"новости лиги",de:"Liga-News",fr:"actus de la ligue",it:"notizie lega"})]],retry);
+    if(!((j.league||[]).length)) h=fbNewsSecT("📰",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻"}))+h;
+    if(gen.length) h+='<button class="refbtn lgn-gen" style="margin:10px 0 0;font-size:12px">🌐 '+tl({en:"All football news",ko:"전체 축구 뉴스",ja:"サッカー全般ニュース",zh:"足球综合新闻"})+' ('+gen.length+') · '+tl({en:"not about this league",ko:"이 리그 기사 아님",ja:"このリーグの記事ではありません",zh:"非本联赛"})+' ▾</button><div class="lgn-genbox" style="display:none">'+fbNewsRender({general:gen},[],null)+'</div>';
+    box.innerHTML=h; fbNewsBindRetry(box,retry);
+    var gb=box.querySelector(".lgn-gen"); if(gb)gb.onclick=function(){ var x=box.querySelector(".lgn-genbox"); if(x){ x.style.display=x.style.display==="none"?"":"none"; } };
+  }
+  var _lgNewsInfl={};
+  function loadLeagueNews(lg, box, force){
     if(!box||!lg)return;
     var tok=++_lgNewsTok, lgKo=koLeagueAny(lg,"")||tnLeague(lg)||lg;
-    fetch("/api/footballnews?mode=league&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo)+fbnLang()).then(function(r){return r.json();}).then(function(j){
+    var retry=function(){ loadLeagueNews(lg, box, true); };   // 사용자가 누른 재시도만 캐시·대기 무시
+    var failPaint=function(){ box.innerHTML=fbNewsRender({status:{league:"failed"}},[],retry); fbNewsBindRetry(box,retry); };
+    // v703 (2차 §4): 자동 갱신으로 홈이 다시 그려져도 같은 언어·리그 뉴스는 성공 5분·실패 60초 동안 재요청하지 않음
+    var _ck=LANG+"|"+lg, _c=_lgNewsCache[_ck];
+    if(!force&&_c&&Date.now()-_c.t<(_c.fail?60000:300000)){ if(_c.fail) failPaint(); else lgNewsPaint(box,_c.j,lg); return; }
+    // 같은 언어·리그 요청이 이미 진행 중이면 새로 보내지 않고 그 결과를 함께 씀(끝나면 성공·실패 모두 정리)
+    var p=_lgNewsInfl[_ck];
+    if(!p){
+      p=fetch("/api/footballnews?mode=league&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo)+fbnLang()).then(function(r){return r.json();});
+      _lgNewsInfl[_ck]=p;
+      var clr=function(){ if(_lgNewsInfl[_ck]===p) delete _lgNewsInfl[_ck]; };
+      p.then(function(j){ clr(); var _st=(j&&j.status)||{};
+        if(j&&j.ok&&_st.league!=="failed"&&_st.general!=="failed") _lgNewsCache[_ck]={t:Date.now(),j:j};
+        else _lgNewsCache[_ck]={t:Date.now(),fail:1}; }, function(){ clr(); _lgNewsCache[_ck]={t:Date.now(),fail:1}; });
+    }
+    p.then(function(j){
       if(tok!==_lgNewsTok||!box.parentNode)return;   // 늦은 응답/리그 전환 시 폐기(이전 리그 기사 잔류 방지)
-      var retry=function(){ loadLeagueNews(lg, box); };
-      if(!j||!j.ok){ box.innerHTML=fbNewsRender({status:{league:"failed"}},[],retry); fbNewsBindRetry(box,retry); return; }   // v688: 조회 실패를 빈 화면으로 감추지 않음
-      box.innerHTML=fbNewsRender(j,[["league","📰",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻",es:"noticias de liga",hi:"लीग समाचार",vi:"tin giải đấu",th:"ข่าวลีก",ru:"новости лиги",de:"Liga-News",fr:"actus de la ligue",it:"notizie lega"})]],retry);
-      fbNewsBindRetry(box,retry);
-    }).catch(function(){ if(tok===_lgNewsTok&&box&&box.parentNode){ var retry=function(){ loadLeagueNews(lg, box); }; box.innerHTML=fbNewsRender({status:{league:"failed"}},[],retry); fbNewsBindRetry(box,retry); } });
+      if(!j||!j.ok){ failPaint(); return; }   // v688: 조회 실패를 빈 화면으로 감추지 않음
+      lgNewsPaint(box,j,lg);
+    }, function(){ if(tok===_lgNewsTok&&box&&box.parentNode) failPaint(); });
   }
   // ⚽ 축구 팀 상세 — 팀 정보 API가 비어도 diary 집계로 '그 전 기록'을 보여준다. H2H/순위표 팀 클릭 시.
   function fbTeamGameRow(m,refTid){
