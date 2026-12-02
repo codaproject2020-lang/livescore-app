@@ -764,6 +764,7 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .bn.menu.on{background:var(--soft)}
 
 /* 예시데이터 리본 */
+.hide-banner{margin:10px 16px 0;background:#fff7e0;border:1px solid #f1c75b;color:#6b4c00;border-radius:10px;padding:9px 12px;font-size:12.5px;position:relative;padding-right:92px}.hide-banner .hb-t{font-weight:800}.hide-banner .hb-s{margin-top:2px;opacity:.8;font-size:11.5px}.hide-banner .hb-off{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:0;background:#f1a400;color:#fff;font-weight:800;border-radius:8px;padding:7px 10px;font-size:12px}[data-theme="dark"] .hide-banner{background:#3a2f10;color:#ffd98a;border-color:#7a5d14}
 .demo{margin:10px 16px 0;background:#eef4ff;border:1px dashed #b8ccf5;color:#2b5bb5;font-size:12px;font-weight:700;padding:7px 11px;border-radius:9px;text-align:center}
 
 /* ===== 상세 화면(오버레이) ===== */
@@ -2048,7 +2049,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     // 예정 경기는 날짜+시간 명확히(오늘이면 '오늘 HH:MM', 아니면 'M/D HH:MM')
     var schLbl=(function(){ var kt=g.date?new Date(g.date):null; if(!kt)return ""; var isToday=(ymd(kt)===todayStr()); var _kp=_yp(kt); var dtx=isToday?t("today"):(_kp.m+"/"+_kp.d); return dtx+" "+hhmm(g.date); })();
     var right = live?'<span class="bmc-live">LIVE</span>' : (sch?('<span class="bmc-time">'+schLbl+'</span>') : '<span class="bmc-fin">'+t("finished")+'</span>');
-    var sc=function(v){ return sch?'':(v==null?'-':v); };
+    var sc=function(v){ return sch?'':(SET.hideScores?'·':(v==null?'-':v)); };   // v704: 점수 숨김이 주요 경기 카드에도 적용(375px 확인 중 발견)
     function tr(name,logo,sv){ return '<div class="bmc-tr">'+(logo?'<img class="bmc-tl" src="'+esc(logo)+'" onerror="this.outerHTML=\'<span class=\\\'bmc-tl ph\\\'>🛡️</span>\'">':'<span class="bmc-tl ph">🛡️</span>')+'<span class="bmc-nm">'+esc(tnTeam(name||""))+'</span><span class="bmc-sc'+(live?" live":"")+'">'+sc(sv)+'</span></div>'; }
     var card=el("div","bmc");
     card.innerHTML='<div class="bmc-top"><span class="bmc-ic">'+ic+'</span>'+(g.leagueLogo?'<img class="bmc-llg" src="'+esc(g.leagueLogo)+'" onerror="this.remove()">':'')+'<span class="bmc-ln">'+esc(tnLeague(g.league||""))+'</span><span class="bmc-rt">'+right+'</span></div>'+
@@ -2121,7 +2122,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(rec.length){ rec.sort(recCmp); var ro=[],rlgc={}; rec.forEach(function(g){ var k=(g.league||""); rlgc[k]=(rlgc[k]||0)+1; if(rlgc[k]<=BIG_CFG.perLeagueMax)ro.push(g); }); ro=ro.slice(0,8); return {mode:(ro.length>=2?"carousel":"single"), list:ro, recent:true}; }
     return {mode:"none",list:[]};
   }
-  function bigSection(sb){
+  function bigSection(sb, scopeLg){
     if(sb.mode==="carousel") return bigCarousel(sb.list,false);   // 여러 경기 → 기존 가로 슬라이드(표시점 포함)
     var isNext=(sb.mode==="next");
     var titleTx = isNext ? tl({en:"Next featured match",ko:"다음 주요 경기",ja:"次の注目試合",zh:"下一场重点比赛",es:"Próximo destacado",hi:"अगला मुख्य मैच",vi:"Trận nổi bật kế tiếp",th:"แมตช์เด่นถัดไป",ru:"Следующий главный матч",de:"Nächstes Top-Spiel",fr:"Prochain match clou",it:"Prossima partita clou"})
@@ -2131,6 +2132,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     hd.innerHTML='<div class="bmcar-t"><span class="bar"></span>'+titleTx+'</div><button class="bmcar-allbtn" id="bmcarAll">'+tl({en:"All live",ko:"전체 라이브 보기",ja:"全ライブ",zh:"查看全部直播",es:"Ver todo en vivo",hi:"सभी लाइव",vi:"Xem tất cả live",th:"ดูไลฟ์ทั้งหมด",ru:"Весь лайв",de:"Alle live",fr:"Tout en direct",it:"Tutto live"})+' ›</button>';
     wrap.appendChild(hd);
     var ab=hd.querySelector("#bmcarAll"); if(ab)ab.onclick=function(){ goUnifiedLive(); };
+    if(sb.mode==="none"&&scopeLg){
+      var _lgN=esc(tnLeague(scopeLg)||scopeLg);
+      wrap.appendChild(el("div","bmcar-none bmcar-none-lg",'<span class="bmn-ic">📭</span>'+tl({en:"No featured matches in "+_lgN+". Other leagues are not shown while a league is selected.",ko:_lgN+"에 주요 경기가 없습니다. 리그 선택 중에는 다른 리그 경기를 대신 보여주지 않습니다.",ja:_lgN+"の注目試合はありません。リーグ選択中は他リーグを表示しません。",zh:_lgN+"暂无重点比赛。选择联赛时不显示其他联赛。",es:"Sin destacados en "+_lgN+". No se muestran otras ligas.",hi:_lgN+" में कोई मुख्य मैच नहीं।",vi:"Không có trận nổi bật ở "+_lgN+".",th:"ไม่มีแมตช์เด่นใน "+_lgN,ru:"Нет главных матчей: "+_lgN+".",de:"Keine Top-Spiele in "+_lgN+".",fr:"Aucun match clou en "+_lgN+".",it:"Nessuna partita clou in "+_lgN+"."})));
+      return wrap;
+    }
     if(sb.mode==="none"){
       wrap.appendChild(el("div","bmcar-none",'<span class="bmn-ic">📭</span>'+tl({en:"No upcoming featured matches.",ko:"예정된 주요 경기가 없습니다.",ja:"予定された注目試合はありません。",zh:"暂无即将开始的重点比赛。",es:"Sin partidos destacados próximos.",hi:"कोई आगामी मुख्य मैच नहीं।",vi:"Không có trận nổi bật sắp tới.",th:"ไม่มีแมตช์เด่นที่กำลังจะมา",ru:"Нет предстоящих главных матчей.",de:"Keine anstehenden Top-Spiele.",fr:"Aucun match clou à venir.",it:"Nessuna partita clou in arrivo."})));
       return wrap;
@@ -2176,8 +2182,19 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return card;
     } finally { S.sport=_sv; }
   }
+  /* v704: '점수 숨김'(결과 숨기기)이 켜져 있으면 홈 맨 위에 항상 안내 + 이 설정만 끄는 버튼.
+     켜진 경위는 이 기기의 기록(lu_hide_src)으로만 표시하고, 기록이 없으면 '경위 미확인'(원인 추정 안 함). 다른 설정은 건드리지 않음. */
+  function hideScoreBanner(){
+    if(!SET.hideScores) return null;
+    var src=lsGet("lu_hide_src",""), when="";
+    if(/^settings:/.test(src)){ try{ when=new Date(src.slice(9)).toLocaleString(); }catch(e){} }
+    var how=when?tl({en:"Turned on in Settings: "+when,ko:"설정에서 켠 시각: "+when,ja:"設定でオン: "+when,zh:"在设置中开启: "+when}):tl({en:"How it was turned on is not recorded on this device.",ko:"이 기기에는 켜진 경위 기록이 없습니다.",ja:"オンになった経緯の記録がありません。",zh:"本设备无开启记录。"});
+    var b=el("div","hide-banner",'<div class="hb-t">🙈 '+tl({en:"Hide scores is ON — scores show as “· : ·”.",ko:"점수 숨김이 켜져 있습니다 — 점수가 '· : ·'로 표시됩니다.",ja:"スコア非表示がオンです（· : ·）。",zh:"隐藏比分已开启（· : ·）。",es:"Ocultar marcadores está activado.",hi:"स्कोर छिपाना चालू है।",vi:"Đang ẩn tỉ số.",th:"กำลังซ่อนสกอร์",ru:"Скрытие счёта включено.",de:"Ergebnisse ausgeblendet.",fr:"Scores masqués.",it:"Punteggi nascosti."})+'</div><div class="hb-s">'+how+'</div><button class="hb-off" type="button">'+tl({en:"Show scores",ko:"점수 보이기",ja:"スコアを表示",zh:"显示比分",es:"Mostrar",hi:"दिखाएँ",vi:"Hiện tỉ số",th:"แสดงสกอร์",ru:"Показать",de:"Anzeigen",fr:"Afficher",it:"Mostra"})+'</button>');
+    b.querySelector(".hb-off").onclick=function(){ SET.hideScores=false; lsSet("lu_hide","0"); lsSet("lu_hide_src","banner-off:"+new Date().toISOString()); renderHome(); };   // 이 설정 하나만 끔(전체 초기화 아님)
+    return b;
+  }
   function renderHomeMock(){
-    var v=$("#view"); v.innerHTML="";
+    var v=$("#view"); v.innerHTML=""; { var _hb=hideScoreBanner(); if(_hb) v.appendChild(_hb); }
     var d=S.data[key()];
     var games=(d&&d.games)?d.games.slice():null;
     var isDemo=!!S.demo[key()];
@@ -2249,7 +2266,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   function renderAllHome(){
     if(S.screen==="home") return renderHomeMock();   // 메인(전체) 홈은 시안 레이아웃. 라이브/관심 하단메뉴는 아래 기존 렌더 유지.
-    var v=$("#view"); v.innerHTML="";
+    var v=$("#view"); v.innerHTML=""; { var _hb=hideScoreBanner(); if(_hb) v.appendChild(_hb); }
     var d=S.data[key()];
     var games=(d&&d.games)?d.games.slice():null;
     var mainLbl=tl({en:"Featured",ko:"주요 경기",ja:"注目",zh:"重点",es:"Destacados",hi:"मुख्य",vi:"Nổi bật",th:"เด่น",ru:"Главное",de:"Top",fr:"À la une",it:"In evidenza"});
@@ -2304,15 +2321,16 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   function renderHome(){
     if(S.sport==="all"&&(S.screen==="home"||S.screen==="live"||S.screen==="fav")){ return renderAllHome(); }
-    var v=$("#view"); v.innerHTML="";
+    var v=$("#view"); v.innerHTML=""; { var _hb=hideScoreBanner(); if(_hb) v.appendChild(_hb); }
     var d=S.data[key()];
     if(S.demo[key()]) v.appendChild(el("div","demo",tl({en:"Sample data for preview — real data shown when live.",ko:"예시 데이터 (서버 연결 시 실데이터로 표시)",ja:"サンプルデータ（本番では実データ）",zh:"示例数据（上线后显示实时数据）",es:"Datos de ejemplo (reales al conectar)",hi:"नमूना डेटा (लाइव पर असली)",vi:"Dữ liệu mẫu (thật khi phát trực tiếp)",th:"ข้อมูลตัวอย่าง (จริงเมื่อออนไลน์)",ru:"Пример данных (реальные онлайн)",de:"Beispieldaten (live echt)",fr:"Données d'exemple (réelles en direct)",it:"Dati di esempio (reali in diretta)"})));
     // 빅매치
     var games=(d&&d.games)?d.games.slice():null;
     if(S.screen==="home"){
       // v703 (2차 §3): 리그를 선택하면 주요 경기도 같은 리그 범위에서만 선정(다른 리그 카드 끼워 넣지 않음). 선택 리그가 오늘 목록에 없으면(리그바가 해제) 전체 기준.
-      var _bigSrc=games||[]; if(S.leagueF){ var _bf=applyLeague(_bigSrc); if(_bf.length) _bigSrc=_bf; }
-      v.appendChild(bigSection(pickSportBig(_bigSrc)));   // 진행+6h → 없으면 24h 내 '다음 주요 경기' → 없으면 안내
+      // v704: 선택 리그에 주요 경기가 없어도 다른 리그로 대체하지 않음 — 범위 유지 + 상태 안내
+      var _bigSrc=games||[]; if(S.leagueF){ _bigSrc=applyLeague(_bigSrc); }
+      v.appendChild(bigSection(pickSportBig(_bigSrc), S.leagueF||""));   // 진행+6h → 없으면 24h 내 '다음 주요 경기' → 없으면 안내
     }
     // 필터 (홈에서만) — 순서: 진행 중 / 전체 / 관심
     if(S.screen==="home"){
@@ -5938,7 +5956,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function appendLgNews(v){ if(!(S.screen==="home"||S.screen==="live"))return; if(S.sport!=="football"||!S.leagueF)return; var _lgn=el("div",""); _lgn.id="lgNews"; _lgn.style.margin="16px 2px 0"; v.appendChild(_lgn); loadLeagueNews(S.leagueF,_lgn); }
   /* v703: 리그 뉴스 렌더 — 선택 리그 기사만 펼침. 리그 기사가 실패·0건이면 상태 한 줄 + '전체 축구 뉴스(이 리그 기사 아님)'는 접힌 버튼으로만 */
   function lgNewsPaint(box,j,lg){
-    var retry=function(){ delete _lgNewsCache[LANG+"|"+lg]; loadLeagueNews(lg, box); };
+    var retry=function(){ loadLeagueNews(lg, box, true); };   // v704: 캐시 삭제 없이 force — 서버 retryAt 전에는 loadLeagueNews가 호출하지 않음
     var gen=(j&&j.general)||[]; var j2=Object.assign({},j||{},{general:[]});
     var h=fbNewsRender(j2,[["league","📰",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻",es:"noticias de liga",hi:"लीग समाचार",vi:"tin giải đấu",th:"ข่าวลีก",ru:"новости лиги",de:"Liga-News",fr:"actus de la ligue",it:"notizie lega"})]],retry);
     if(!((j.league||[]).length)) h=fbNewsSecT("📰",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻"}))+h;
@@ -5947,29 +5965,37 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var gb=box.querySelector(".lgn-gen"); if(gb)gb.onclick=function(){ var x=box.querySelector(".lgn-genbox"); if(x){ x.style.display=x.style.display==="none"?"":"none"; } };
   }
   var _lgNewsInfl={};
+  function _lgnRA(j){ return (j&&j.retryAt)?(Date.parse(j.retryAt)||0):0; }   // 서버가 정한 다음 외부 조회 가능 시각
   function loadLeagueNews(lg, box, force){
     if(!box||!lg)return;
     var tok=++_lgNewsTok, lgKo=koLeagueAny(lg,"")||tnLeague(lg)||lg;
-    var retry=function(){ loadLeagueNews(lg, box, true); };   // 사용자가 누른 재시도만 캐시·대기 무시
-    var failPaint=function(){ box.innerHTML=fbNewsRender({status:{league:"failed"}},[],retry); fbNewsBindRetry(box,retry); };
-    // v703 (2차 §4): 자동 갱신으로 홈이 다시 그려져도 같은 언어·리그 뉴스는 성공 5분·실패 60초 동안 재요청하지 않음
-    var _ck=LANG+"|"+lg, _c=_lgNewsCache[_ck];
-    if(!force&&_c&&Date.now()-_c.t<(_c.fail?60000:300000)){ if(_c.fail) failPaint(); else lgNewsPaint(box,_c.j,lg); return; }
+    var retry=function(){ loadLeagueNews(lg, box, true); };
+    var failPaint=function(jj){ if(jj&&jj.ok){ lgNewsPaint(box,jj,lg); return; } box.innerHTML=fbNewsRender({status:{league:"failed"},retryAt:(jj&&jj.retryAt)||""},[],retry); fbNewsBindRetry(box,retry); };
+    /* v704 (2차 재지시): 화면 캐시와 서버 대기를 분리.
+       - 화면 캐시: 성공 5분, 실패 60초(자동 갱신 재요청 방지).
+       - 서버 retryAt: 실패 캐시 만료 시각 = max(60초, 서버 retryAt). 60초가 지나도 서버 대기 중이면 자동 갱신은 요청하지 않음.
+       - 재시도(force): 화면 캐시는 건너뛰지만 서버 retryAt 전에는 요청하지 않음(버튼도 비활성). 서버 쪽 차단·한도는 별도로 그대로 적용. */
+    var _ck=LANG+"|"+lg, _c=_lgNewsCache[_ck], now=Date.now();
+    if(_c){
+      var srvWait=_c.fail&&_c.ra>now;
+      if(srvWait||(!force&&now<_c.until)){ if(_c.fail) failPaint(_c.j); else lgNewsPaint(box,_c.j,lg); return; }
+    }
     // 같은 언어·리그 요청이 이미 진행 중이면 새로 보내지 않고 그 결과를 함께 씀(끝나면 성공·실패 모두 정리)
     var p=_lgNewsInfl[_ck];
     if(!p){
       p=fetch("/api/footballnews?mode=league&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo)+fbnLang()).then(function(r){return r.json();});
       _lgNewsInfl[_ck]=p;
       var clr=function(){ if(_lgNewsInfl[_ck]===p) delete _lgNewsInfl[_ck]; };
+      var setFail=function(j){ var t0=Date.now(), ra=_lgnRA(j); _lgNewsCache[_ck]={t:t0,fail:1,j:j||null,ra:ra,until:Math.max(t0+60000,ra)}; };
       p.then(function(j){ clr(); var _st=(j&&j.status)||{};
-        if(j&&j.ok&&_st.league!=="failed"&&_st.general!=="failed") _lgNewsCache[_ck]={t:Date.now(),j:j};
-        else _lgNewsCache[_ck]={t:Date.now(),fail:1}; }, function(){ clr(); _lgNewsCache[_ck]={t:Date.now(),fail:1}; });
+        if(j&&j.ok&&_st.league!=="failed"&&_st.general!=="failed"){ var t0=Date.now(); _lgNewsCache[_ck]={t:t0,j:j,until:t0+300000}; }
+        else setFail(j); }, function(){ clr(); setFail(null); });
     }
     p.then(function(j){
       if(tok!==_lgNewsTok||!box.parentNode)return;   // 늦은 응답/리그 전환 시 폐기(이전 리그 기사 잔류 방지)
-      if(!j||!j.ok){ failPaint(); return; }   // v688: 조회 실패를 빈 화면으로 감추지 않음
+      if(!j||!j.ok){ failPaint(j); return; }   // v688: 조회 실패를 빈 화면으로 감추지 않음
       lgNewsPaint(box,j,lg);
-    }, function(){ if(tok===_lgNewsTok&&box&&box.parentNode) failPaint(); });
+    }, function(){ if(tok===_lgNewsTok&&box&&box.parentNode) failPaint(null); });
   }
   // ⚽ 축구 팀 상세 — 팀 정보 API가 비어도 diary 집계로 '그 전 기록'을 보여준다. H2H/순위표 팀 클릭 시.
   function fbTeamGameRow(m,refTid){
@@ -8345,7 +8371,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     $("#stLang").onclick=function(){ openLangPicker(); };
     var sa=$("#stAlerts"); if(sa)sa.onclick=function(){ closeOverlay("ovSet"); openAlerts(); };
     var ss=$("#stSport"); if(ss)ss.onclick=function(){ closeOverlay("ovSet"); closeMenu(); };
-    $("#stHide").onclick=function(){ SET.hideScores=!SET.hideScores; lsSet("lu_hide",SET.hideScores?"1":"0"); $("#stHide").classList.toggle("on"); if(S.screen==="home"||S.screen==="live"||S.screen==="fav")renderHome(); };
+    $("#stHide").onclick=function(){ SET.hideScores=!SET.hideScores; lsSet("lu_hide",SET.hideScores?"1":"0"); lsSet("lu_hide_src",(SET.hideScores?"settings:":"settings-off:")+new Date().toISOString()); $("#stHide").classList.toggle("on"); if(S.screen==="home"||S.screen==="live"||S.screen==="fav")renderHome(); };
     $("#stReset").onclick=function(){ SET.theme="light"; SET.font="base"; SET.hideScores=false; lsSet("lu_theme","light"); lsSet("lu_font","base"); lsSet("lu_hide","0"); applySettings(); openSettings(); if(S.screen==="home")renderHome(); };
   }
   // ====== 나의 스포츠 활동 (이미지 09) ======
