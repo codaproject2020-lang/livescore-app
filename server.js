@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v701';
+const APP_VERSION = 'v702';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -325,6 +325,7 @@ function cfgGuard(res) {
 }
 async function cfgSave(set) {
   try {
+    _cfgGen++;   // v702: 저장 세대 증가(진행 중인 읽기가 이 저장 전 값으로 덮지 못하게)
     await configCol.updateOne({ _id: 'main' }, { $set: set }, { upsert: true });
     _markWrite(true);
     let d; try { d = await configCol.findOne({ _id: 'main' }, { maxTimeMS: 8000 }); } catch (e2) { return { saved: false, error: '저장 후 다시 읽기 실패: ' + _dbSanitize(e2 && e2.message) }; }
@@ -341,13 +342,20 @@ function dbStatus() { return { connected: !!usersCol, read: _cfgState, write: _d
 /* v701: 관리자 설정 읽기를 시작 시 '쓰기'(인덱스 생성·로그 기록 등)와 분리.
    상태: loaded(문서 읽음) · empty(정상 조회, 저장된 설정 없음) · failed(조회 오류) · timeout(시간 초과). loaded/empty 일 때만 저장 허용. */
 let _cfgState = 'not-read';
+/* v702 (추가보완 2차 A3): 설정 읽기 순서 보호 — 읽기마다 번호(_cfgReadSeq), 저장마다 세대(_cfgGen).
+   ① 더 나중에 시작한 읽기가 있으면 앞선 읽기의 늦은 결과는 버림 ② 읽기 시작 후 저장이 일어났으면 그 읽기 결과(저장 전 값)로 메모리 설정을 덮지 않음
+   ③ 시간초과 뒤 늦게 도착한 응답은 이미 버려짐(Promise.race) — 상태도 바꾸지 않음. */
+let _cfgReadSeq = 0, _cfgGen = 0;
 async function _loadConfigDoc() {
   if (!configCol) { _cfgState = 'not-read'; return null; }
-  let c = null;
+  let c = null; const mySeq = ++_cfgReadSeq, genAtStart = _cfgGen;
   try {
     c = await Promise.race([configCol.findOne({ _id: 'main' }, { maxTimeMS: 8000 }), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('config read timeout'), { _timeout: 1 })), 10000))]);
+    if (mySeq !== _cfgReadSeq) { console.log('[DB] 오래된 설정 읽기 결과 폐기(seq ' + mySeq + ' < ' + _cfgReadSeq + ')'); return null; }
+    if (genAtStart !== _cfgGen) { console.log('[DB] 읽는 동안 설정이 저장됨 → 읽은 값(저장 전)으로 덮지 않음'); _cfgLoaded = true; _cfgLoadedAt = Date.now(); _cfgLoadErr = ''; _cfgState = 'loaded'; return null; }
     _cfgLoaded = true; _cfgLoadedAt = Date.now(); _cfgLoadErr = ''; _cfgState = c ? 'loaded' : 'empty';
   } catch (e) {
+    if (mySeq !== _cfgReadSeq || _cfgLoaded) return null;   // v702: 더 새 읽기가 있거나 이미 읽은 상태면 실패로 되돌리지 않음
     _cfgLoaded = false; _cfgLoadErr = _dbSanitize(e && e.message); _cfgState = (e && e._timeout) ? 'timeout' : 'failed';
     console.error('[DB] 설정 읽기 실패(저장 차단):', _cfgLoadErr);
     setTimeout(() => { if (!_cfgLoaded) _loadConfigDoc().catch(() => {}); }, 30000);   // 읽기만 다시 시도(쓰기 없음)
@@ -1085,7 +1093,16 @@ function _langMismatch(title, lang) {
   if (['ko', 'ja', 'zh', 'th', 'ru', 'hi'].indexOf(l) >= 0) return a !== l && !(l === 'zh' && a === 'ja');
   return a !== 'latin';   // en·es·fr·de·it·vi: 라틴 문자 기사만 같은 언어로 간주
 }
+/* v702 (추가보완 2차 B4): 같은 검색(언어판+검색어)은 동시에 1번만 외부 호출 — 결과는 복사본으로 나눔(호출자가 배열을 바꿔도 서로 영향 없음, 상태 태그 유지). */
+const _gnInflight = new Map();
+function _gnCopy(a) { const b = a.slice(); ['_st', '_at', '_err', '_retryAt'].forEach(k => { if (a[k] !== undefined) Object.defineProperty(b, k, { value: a[k], enumerable: false, writable: true, configurable: true }); }); return b; }
 async function _gnewsSearch(q, loc) {
+  const key = 'gn|' + (loc || '') + '|' + q;
+  let p = _gnInflight.get(key);
+  if (!p) { p = _gnewsSearchRaw(q, loc).finally(() => _gnInflight.delete(key)); _gnInflight.set(key, p); }
+  return _gnCopy(await p);
+}
+async function _gnewsSearchRaw(q, loc) {
   // v677: loc='ja' → 일본어 판 검색(J리그 구단 경기 기사는 한국어 판에 집계 페이지만 잡힘). v694: 선택 언어별 판(_gnLocParams).
   const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&' + _gnLocParams(loc);
   const ck = 'gn|' + (loc || '') + '|' + q; const hit = fbNewsCache.get(ck);
