@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v700';
+const APP_VERSION = 'v701';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -326,17 +326,45 @@ function cfgGuard(res) {
 async function cfgSave(set) {
   try {
     await configCol.updateOne({ _id: 'main' }, { $set: set }, { upsert: true });
-    const d = await configCol.findOne({ _id: 'main' });
+    _markWrite(true);
+    let d; try { d = await configCol.findOne({ _id: 'main' }, { maxTimeMS: 8000 }); } catch (e2) { return { saved: false, error: '저장 후 다시 읽기 실패: ' + _dbSanitize(e2 && e2.message) }; }
     const bad = Object.keys(set).filter(k => JSON.stringify(d && d[k]) !== JSON.stringify(set[k]));
     return { saved: !bad.length, mismatch: bad.length ? bad : undefined };
-  } catch (e) { _idxErr(e); return { saved: false, error: _dbSanitize(e && e.message) }; }
+  } catch (e) { _markWrite(false, e); return { saved: false, error: _dbSanitize(e && e.message) }; }
 }
 function _isQuotaErr(e) { return /space quota|over your space|Writes are blocked/i.test(String((e && (e.errmsg || e.message)) || e || '')); }
-function _idxErr(e) { if (_isQuotaErr(e)) _dbQuotaFull = Date.now(); }
+function _idxErr(e) { if (_isQuotaErr(e)) { _dbQuotaFull = Date.now(); _dbWrite = { state: 'blocked', at: Date.now(), err: _dbSanitize(e && (e.errmsg || e.message)) }; } }
 let _dbTries = 0, _dbLastErr = '', _dbLastErrAt = 0, _dbNextAt = 0, _dbConnectedAt = 0;
 /* v695: 관리자에 DB 상태를 그대로 보여줌(왜 메모리 모드인지). 접속 문자열·계정 정보는 지움. */
 function _dbSanitize(m) { return String(m || '').replace(/mongodb(\+srv)?:\/\/[^\s]+/ig, 'mongodb://***').replace(/(user|pass(word)?|auth)[=:][^\s&]+/ig, '$1=***').slice(0, 300); }
-function dbStatus() { return { connected: !!usersCol, quotaFull: !!_dbQuotaFull, cfgLoaded: _cfgLoaded, cfgLoadErr: _cfgLoadErr || undefined, cfgLoadedAt: _cfgLoadedAt || null, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
+function dbStatus() { return { connected: !!usersCol, read: _cfgState, write: _dbWrite.state, writeErr: _dbWrite.err || undefined, writeCheckedAt: _dbWrite.at || null, quotaFull: !!_dbQuotaFull, cfgLoaded: _cfgLoaded, cfgLoadErr: _cfgLoadErr || undefined, cfgLoadedAt: _cfgLoadedAt || null, uriSet: !!MONGODB_URI, tries: _dbTries, lastErr: _dbLastErr, lastErrAt: _dbLastErrAt || null, nextRetryAt: (!usersCol && _dbNextAt) ? _dbNextAt : null, connectedAt: _dbConnectedAt || null }; }
+/* v701: 관리자 설정 읽기를 시작 시 '쓰기'(인덱스 생성·로그 기록 등)와 분리.
+   상태: loaded(문서 읽음) · empty(정상 조회, 저장된 설정 없음) · failed(조회 오류) · timeout(시간 초과). loaded/empty 일 때만 저장 허용. */
+let _cfgState = 'not-read';
+async function _loadConfigDoc() {
+  if (!configCol) { _cfgState = 'not-read'; return null; }
+  let c = null;
+  try {
+    c = await Promise.race([configCol.findOne({ _id: 'main' }, { maxTimeMS: 8000 }), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('config read timeout'), { _timeout: 1 })), 10000))]);
+    _cfgLoaded = true; _cfgLoadedAt = Date.now(); _cfgLoadErr = ''; _cfgState = c ? 'loaded' : 'empty';
+  } catch (e) {
+    _cfgLoaded = false; _cfgLoadErr = _dbSanitize(e && e.message); _cfgState = (e && e._timeout) ? 'timeout' : 'failed';
+    console.error('[DB] 설정 읽기 실패(저장 차단):', _cfgLoadErr);
+    setTimeout(() => { if (!_cfgLoaded) _loadConfigDoc().catch(() => {}); }, 30000);   // 읽기만 다시 시도(쓰기 없음)
+    return null;
+  }
+      if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
+    // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
+    if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s] && !TRACKER_RETIRED_PROFILES.some(p => c.tracker[s].indexOf(p) >= 0)) TRACKER_URLS[s] = c.tracker[s]; });   /* v695: 종료된 이전 profile 이 DB에 저장돼 있으면 복원하지 않음 */ console.log('[DB] 트래커 URL 복원'); }
+    if (Array.isArray(c.trackerOddsOk)) TRACKER_ODDS_OK = new Set(c.trackerOddsOk.map(x => String(x).toLowerCase()));   // v693
+    if (Array.isArray(c.trackerOff) && process.env.TRACKER_OFF == null) TRACKER_OFF = new Set(c.trackerOff.map(x => String(x).toLowerCase()).filter(x => !(c.tracker && typeof c.tracker[x] === 'string' && TRACKER_RETIRED_PROFILES.some(p => c.tracker[x].indexOf(p) >= 0)) && !(x === 'hockey' && !c.trackerOffV695)));   // v690 / v695: 이전 profile 때문에 꺼둔 종목은 복원하지 않음
+  }
+  return c;
+}
+/* v701: 실제 쓰기 가능 여부(연결과 별개). 시작 시 작은 확인 기록 1건(config._probe 덮어쓰기)으로 판정 — 용량 초과면 blocked. */
+let _dbWrite = { state: 'unknown', at: 0, err: '' };
+function _markWrite(ok, e) { _dbWrite = { state: ok ? 'ok' : (_isQuotaErr(e) ? 'blocked' : 'failed'), at: Date.now(), err: ok ? '' : _dbSanitize(e && e.message) }; if (ok) _dbQuotaFull = 0; else if (_isQuotaErr(e)) _dbQuotaFull = Date.now(); }
+async function _probeWrite() { if (!configCol) return; try { await configCol.updateOne({ _id: '_probe' }, { $set: { at: Date.now() } }, { upsert: true }); _markWrite(true); } catch (e) { _markWrite(false, e); } }
 async function initDB() {
   if (!MONGODB_URI) { console.log('[DB] MONGODB_URI 미설정 — 메모리 모드(재시작 시 회원 초기화)'); return; }
   if (usersCol) return;   // 이미 연결됨
@@ -345,6 +373,9 @@ async function initDB() {
     await client.connect();
     const db = client.db(process.env.MONGODB_DB || 'liveup');
     _dbRef = db;   // v699: 관리자 용량 확인·정리용
+    configCol = db.collection('config');
+    await _loadConfigDoc();          // v701: 설정을 먼저 읽음 — 이후 쓰기(인덱스·로그)가 실패해도 설정은 이미 반영
+    _probeWrite().catch(() => {});   // v701: 실제 쓰기 가능 여부 확인(읽기와 분리)
     usersCol = db.collection('users');
     await usersCol.createIndex({ id: 1 }, { unique: true }).catch(_idxErr);
     // 📊 접속 추적 — 원본은 최근 90일만(TTL 자동정리), 일별 요약은 영구 보관
@@ -381,14 +412,8 @@ async function initDB() {
     // 🛠️ 운영: 에러로그·기능토글·관리자알림 컬렉션
     try {
       errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {}).catch(_idxErr);
-      configCol = db.collection('config'); _gnGuardLoadDb().catch(() => {});   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
-      let c = null; try { c = await configCol.findOne({ _id: 'main' }); _cfgLoaded = true; _cfgLoadedAt = Date.now(); _cfgLoadErr = ''; } catch (e) { _cfgLoaded = false; _cfgLoadErr = _dbSanitize(e && e.message); console.error('[DB] 설정 읽기 실패(저장 차단):', _cfgLoadErr); }   // v700
-      if (c) { CFG.flags = c.flags || {}; CFG.maint = c.maint || ''; CFG.bskSrc = c.bskSrc || 'thesports'; CFG.ftbSrc = c.ftbSrc || 'thesports'; CFG.volSrc = c.volSrc || 'thesports'; CFG.bsbSrc = c.bsbSrc || 'thesports'; CFG.alertsOff = !!c.alertsOff; CFG.alertsNight = !!c.alertsNight; CFG.bigPin = c.bigPin || ''; CFG.starTeamIds = c.starTeamIds || ''; CFG.ytChannels = Array.isArray(c.ytChannels) ? c.ytChannels : []; CFG.updatedAt = c.updatedAt || 0;
-        // 🎥 트래커 URL(72시간마다 갱신) 복원 — 관리자가 저장한 값이 하드코딩 기본값을 덮어씀(재배포 불필요)
-        if (c.tracker) { ['football', 'basketball', 'volleyball', 'baseball', 'hockey', 'lol', 'dota2', 'csgo'].forEach(s => { if (typeof c.tracker[s] === 'string' && c.tracker[s] && !TRACKER_RETIRED_PROFILES.some(p => c.tracker[s].indexOf(p) >= 0)) TRACKER_URLS[s] = c.tracker[s]; });   /* v695: 종료된 이전 profile 이 DB에 저장돼 있으면 복원하지 않음 */ console.log('[DB] 트래커 URL 복원'); }
-        if (Array.isArray(c.trackerOddsOk)) TRACKER_ODDS_OK = new Set(c.trackerOddsOk.map(x => String(x).toLowerCase()));   // v693
-        if (Array.isArray(c.trackerOff) && process.env.TRACKER_OFF == null) TRACKER_OFF = new Set(c.trackerOff.map(x => String(x).toLowerCase()).filter(x => !(c.tracker && typeof c.tracker[x] === 'string' && TRACKER_RETIRED_PROFILES.some(p => c.tracker[x].indexOf(p) >= 0)) && !(x === 'hockey' && !c.trackerOffV695)));   // v690 / v695: 이전 profile 때문에 꺼둔 종목은 복원하지 않음
-      }
+      _gnGuardLoadDb().catch(() => {});   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
+      // v701: 설정 읽기는 연결 직후 _loadConfigDoc() 에서 먼저 수행(시작 시 쓰기 성공과 무관)
       // 📡 직전 접속수 복원 — 10분 이내에 저장된 값만 바닥값으로 사용(오래된 값은 무시)
       try { const pdoc = await configCol.findOne({ _id: 'presence' }); if (pdoc && pdoc.n > 0 && (Date.now() - (pdoc.at || 0) < 10 * 60 * 1000)) { _presenceFloor = pdoc.n; console.log(`[DB] 접속수 바닥값 복원: ${_presenceFloor}`); } } catch (_) {}
       adminSubsCol = db.collection('admin_subs');
@@ -1547,7 +1572,7 @@ app.post('/api/admin/highlight/delete', (req, res) => {
 app.get('/healthz', (req, res) => {
   const mem = process.memoryUsage();
   res.json({ ok: true, version: APP_VERSION, uptimeSec: Math.round((Date.now() - METRICS.startAt) / 1000),
-    db: usersCol ? 'connected' : 'memory', dbErr: usersCol ? undefined : (_dbLastErr || (MONGODB_URI ? 'connecting' : 'MONGODB_URI not set')), rssMB: Math.round(mem.rss / 1048576), elLagMs: METRICS.elLagMs });
+    db: usersCol ? 'connected' : 'memory', dbRead: _cfgState, dbWrite: _dbWrite.state, dbErr: usersCol ? undefined : (_dbLastErr || (MONGODB_URI ? 'connecting' : 'MONGODB_URI not set')), rssMB: Math.round(mem.rss / 1048576), elLagMs: METRICS.elLagMs });
 });
 // 📏 성능 지표(관리자 전용) — 개인정보·토큰·비밀키 미포함, 경로/숫자만
 app.get('/api/admin/metrics', (req, res) => {

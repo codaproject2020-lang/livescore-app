@@ -305,8 +305,11 @@
 
   // v695: DB 상태 배지 — 메모리 모드면 이유(연결 오류 메시지·재시도 횟수·다음 재시도)를 그대로 표시
   function persistBadge(st){ const pe=$('#persist'); if(!pe)return; const d=st.db||{};
+    if(st.persist&&d.write==='blocked'&&!d.quotaFull){ pe.className='persist off'; pe.textContent='⚠️ DB 연결됨 · 쓰기 거부('+(d.writeErr||'')+') — 읽기만 가능'; return; }
+    if(st.persist&&d.read&&d.read!=='loaded'&&d.read!=='empty'){ pe.className='persist off'; pe.textContent='⚠️ DB 연결됨 · 관리자 설정 읽기 실패('+d.read+') — 설정 저장 차단'; return; }
     if(st.persist&&d.quotaFull){ pe.className='persist off'; pe.textContent='⚠️ DB 용량 가득(512MB) — 읽기만 됨, 새 기록 저장 안 됨 · 아래 "DB 용량 정리"에서 캐시를 지우세요'; return; }
-    if(st.persist){ pe.className='persist on'; pe.textContent='🟢 DB 연결됨 (영구 저장)'; pe.title=''; return; }
+    if(st.persist&&d.write==='ok'){ pe.className='persist on'; pe.textContent='🟢 DB 읽기·쓰기 정상 (영구 저장)'; pe.title=''; return; }
+    if(st.persist){ pe.className='persist off'; pe.textContent='🟡 DB 연결됨 · 쓰기 확인 전'; return; }
     pe.className='persist off';
     let why = !d.uriSet ? 'MONGODB_URI 환경변수 없음' : (d.lastErr ? ('연결 실패: '+d.lastErr) : 'DB 연결 중…');
     const nx = d.nextRetryAt ? (' · '+Math.max(0,Math.round((d.nextRetryAt-Date.now())/1000))+'초 후 재시도') : '';
@@ -405,23 +408,35 @@
         if(!(e.errors||[]).length) b.innerHTML='<tr><td colspan="3" class="muted" style="padding:12px">오류 없음 👍</td></tr>';
       }
       const c=await api('/api/admin/config');
-      if(c&&c.ok){ const f=c.flags||{}; $('#fShorts').checked=f.shorts!==false; $('#fNews').checked=f.news!==false; $('#fBsk').value=c.bskSrc||'auto'; $('#fFtb').value=c.ftbSrc||'thesports'; $('#fVol').value=c.volSrc||'thesports'; $('#fMaint').value=c.maint||''; $('#fAlertOff').checked=!!c.alertsOff; $('#fAlertNight').checked=!!c.alertsNight; }
-      try{ const tk=await api('/api/admin/tracker?key='+encodeURIComponent(KEY)); if(tk&&tk.urls){ $('#trkFootball').value=tk.urls.football||''; $('#trkBasketball').value=tk.urls.basketball||''; $('#trkVolleyball').value=tk.urls.volleyball||''; $('#trkBaseball').value=tk.urls.baseball||''; $('#trkHockey').value=tk.urls.hockey||''; $('#trkLol').value=tk.urls.lol||''; $('#trkDota2').value=tk.urls.dota2||''; $('#trkCsgo').value=tk.urls.csgo||''; } if(tk&&tk.oddsOk&&$('#trkOddsOkBasketball')) $('#trkOddsOkBasketball').checked=tk.oddsOk.indexOf('basketball')>=0; }catch(_){}
+      if(c&&c.ok){ const f=c.flags||{}; if(!OPS_SNAP||document.activeElement==null||!document.activeElement.closest||!document.activeElement.closest('#opsCard')) OPS_SNAP={ cfgLoaded:c.cfgLoaded!==false, flags:{ shorts:f.shorts!==false, news:f.news!==false }, bskSrc:c.bskSrc||'auto', ftbSrc:c.ftbSrc||'thesports', volSrc:c.volSrc||'thesports', maint:c.maint||'', alertsOff:!!c.alertsOff, alertsNight:!!c.alertsNight }; $('#fShorts').checked=f.shorts!==false; $('#fNews').checked=f.news!==false; $('#fBsk').value=c.bskSrc||'auto'; $('#fFtb').value=c.ftbSrc||'thesports'; $('#fVol').value=c.volSrc||'thesports'; $('#fMaint').value=c.maint||''; $('#fAlertOff').checked=!!c.alertsOff; $('#fAlertNight').checked=!!c.alertsNight; }
+      try{ const tk=await api('/api/admin/tracker?key='+encodeURIComponent(KEY)); if(tk&&tk.urls){ TRK_SNAP={ urls:Object.assign({},tk.urls), oddsOk:(tk.oddsOk||[]).slice() }; $('#trkFootball').value=tk.urls.football||''; $('#trkBasketball').value=tk.urls.basketball||''; $('#trkVolleyball').value=tk.urls.volleyball||''; $('#trkBaseball').value=tk.urls.baseball||''; $('#trkHockey').value=tk.urls.hockey||''; $('#trkLol').value=tk.urls.lol||''; $('#trkDota2').value=tk.urls.dota2||''; $('#trkCsgo').value=tk.urls.csgo||''; } if(tk&&tk.oddsOk&&$('#trkOddsOkBasketball')) $('#trkOddsOkBasketball').checked=tk.oddsOk.indexOf('basketball')>=0; }catch(_){}
     }catch(e){ if(String(e.message)==='unauthorized') logout(); }
   }
   async function saveTracker(){
     const urls={ football:$('#trkFootball').value.trim(), basketball:$('#trkBasketball').value.trim(), volleyball:$('#trkVolleyball').value.trim(), baseball:$('#trkBaseball').value.trim(), hockey:$('#trkHockey').value.trim(), lol:$('#trkLol').value.trim(), dota2:$('#trkDota2').value.trim(), csgo:$('#trkCsgo').value.trim() };
-    try{ const oddsOk=($('#trkOddsOkBasketball')&&$('#trkOddsOkBasketball').checked)?['basketball']:[]; const r=await apiPost('/api/admin/tracker',{ urls, oddsOk });
-      $('#trkMsg').textContent = r&&r.ok ? ('✅ 저장됨 ('+(r.configured||[]).length+'종목 적용)') : '저장 실패';
+    if(!TRK_SNAP){ $('#trkMsg').textContent='⚠️ 기존 트래커 설정을 읽지 못해 저장하지 않습니다(새로고침 후 다시)'; return; }
+    const ch={}; Object.keys(urls).forEach(k=>{ if(urls[k]&&urls[k]!==(TRK_SNAP.urls[k]||''))ch[k]=urls[k]; });   // v701: 바뀐 칸만 전송
+    const oddsOk=($('#trkOddsOkBasketball')&&$('#trkOddsOkBasketball').checked)?['basketball']:[];
+    const oddsChanged=JSON.stringify(oddsOk)!==JSON.stringify(TRK_SNAP.oddsOk||[]);
+    if(!Object.keys(ch).length&&!oddsChanged){ $('#trkMsg').textContent='변경 없음'; return; }
+    try{ const body={ urls:ch }; if(oddsChanged) body.oddsOk=oddsOk; const r=await apiPost('/api/admin/tracker',body);
+      $('#trkMsg').textContent = saveMsg(r); if(r&&r.saved===true){ Object.assign(TRK_SNAP.urls,ch); if(oddsChanged)TRK_SNAP.oddsOk=oddsOk; }
       setTimeout(()=>{$('#trkMsg').textContent='';},5000);
-    }catch(e){ $('#trkMsg').textContent='실패'; }
+    }catch(e){ $('#trkMsg').textContent=failMsg(e); }
   }
   async function saveOps(){
     const flags={ shorts:$('#fShorts').checked, news:$('#fNews').checked };
-    try{ const r=await apiPost('/api/admin/config',{ flags, bskSrc:$('#fBsk').value, ftbSrc:$('#fFtb').value, volSrc:$('#fVol').value, maint:$('#fMaint').value.trim(), alertsOff:$('#fAlertOff').checked, alertsNight:$('#fAlertNight').checked });
-      $('#opSaveMsg').textContent = r&&r.ok ? '✅ 저장됨 (전체 유저 반영 중)' : '저장 실패';
+    if(!OPS_SNAP){ $('#opSaveMsg').textContent='⚠️ 기존 설정을 읽지 못해 저장하지 않습니다(새로고침 후 다시)'; return; }
+    if(!OPS_SNAP.cfgLoaded){ $('#opSaveMsg').textContent='⚠️ 서버가 DB의 기존 설정을 읽지 못한 상태 — 저장 불가'; return; }
+    // v701: 바뀐 항목만 전송(나머지 기존 값 보존)
+    const cur={ bskSrc:$('#fBsk').value, ftbSrc:$('#fFtb').value, volSrc:$('#fVol').value, maint:$('#fMaint').value.trim(), alertsOff:$('#fAlertOff').checked, alertsNight:$('#fAlertNight').checked };
+    const body={}; Object.keys(cur).forEach(k=>{ if(cur[k]!==OPS_SNAP[k])body[k]=cur[k]; });
+    const fch={}; Object.keys(flags).forEach(k=>{ if(flags[k]!==OPS_SNAP.flags[k])fch[k]=flags[k]; }); if(Object.keys(fch).length)body.flags=fch;
+    if(!Object.keys(body).length){ $('#opSaveMsg').textContent='변경 없음'; return; }
+    try{ const r=await apiPost('/api/admin/config',body);
+      $('#opSaveMsg').textContent = saveMsg(r); if(r&&r.saved===true){ Object.assign(OPS_SNAP,cur); Object.assign(OPS_SNAP.flags,fch); }
       setTimeout(()=>{$('#opSaveMsg').textContent='';},4000);
-    }catch(e){ $('#opSaveMsg').textContent='실패'; }
+    }catch(e){ $('#opSaveMsg').textContent=failMsg(e); }
   }
   function b64u(s){ const pad='='.repeat((4-s.length%4)%4); const b=(s+pad).replace(/-/g,'+').replace(/_/g,'/'); const raw=atob(b); const arr=new Uint8Array(raw.length); for(let i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i); return arr; }
   async function subAdminPush(){
