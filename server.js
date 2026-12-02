@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v704';
+const APP_VERSION = 'v705';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -8771,7 +8771,8 @@ app.get('/api/football/playerhistory', async (req, res) => {
     const got = await Promise.all(scope.map(async m => {
       const d = await tsFetch('/football/match/player_stats/detail', { uuid: m.id }, 6 * 3600e3, 9000).catch(() => null);
       const list = (d && Array.isArray(d.results)) ? d.results : null;
-      if (!list) return { m, status: 'na' };
+      // v705 (3차 §2): 미확인 사유 구분 — d 없음=조회 실패(네트워크·시간초과), d 있으나 결과 배열 없음=공급사 미제공(권한·기간·코드≠0)
+      if (!list) return { m, status: 'na', why: d ? 'denied' : 'failed', code: d && d.code != null ? d.code : null };
       const x = list.find(r => String(r.player_id) === pid);
       return { m, status: x ? 'played' : 'absent', x };
     }));
@@ -8781,7 +8782,10 @@ app.get('/api/football/playerhistory', async (req, res) => {
       return { id: 'ts' + m.id, tsid: m.id, date: m.match_time ? new Date(m.match_time * 1000).toISOString() : '', home, oppTid: opp, opp: (nm[opp] && nm[opp].name) || '', oppLogo: (nm[opp] && nm[opp].logo) || '',
         hs: _fbScore(m.home_scores), as: _fbScore(m.away_scores), homeTid: m.home_team_id, awayTid: m.away_team_id,
         starter: x.first === 1 || x.first === true, minutes: n(x.minutes_played), goals: n(x.goals), assists: n(x.assists), rating: (rt && rt > 0 && rt <= 10) ? rt : null, yc: n(x.yellow_cards), rc: n(x.red_cards) }; });
-    res.json({ found: true, season, team, teamFinished: fin.length, checked: scope.length, played: rows.length, notAvailable: got.filter(g => g.status === 'na').length, rows });
+    const _na = got.filter(g => g.status === 'na');
+    res.json({ found: true, season, team, teamFinished: fin.length, checked: scope.length, played: rows.length, notAvailable: _na.length,
+      denied: _na.filter(g => g.why === 'denied').length, failed: _na.filter(g => g.why === 'failed').length, absent: got.filter(g => g.status === 'absent').length,
+      deniedCodes: [...new Set(_na.filter(g => g.why === 'denied').map(g => g.code))], rows });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 app.get('/api/football/tsplayers', async (req, res) => {
