@@ -1398,6 +1398,25 @@ html[data-theme="dark"] .hm-tm .hm-tl{background:#232f46}
 .ags-row{padding-top:5.4px;padding-bottom:5.4px}   /* v683: 원래 9px 기준 40%↓(v681 25%값 대체) */
 .ags-lgh{margin-bottom:3px}
 .ags-list{padding:1.5px 0}
+/* v710 (CEO 지시 치수, 375px 기준): 통합 홈 '오늘의 빅매치' 162→125px, '주요 경기' 카드 84→66px·간격 7→5px,
+   축구 탭 '전체 라이브 보기' 45→32px(70%), '다음 주요 경기' 카드 위·아래 내부 여백 12/13→9/10px(75%).
+   색상·글자 크기·정렬·버튼 동작은 그대로. 긴 팀명·점수·세트 정보는 높이를 고정하지 않아 필요한 만큼 늘어남. */
+.hm-vlist{gap:5px}
+.hm-vlist .hm-card{padding-top:6.4px;padding-bottom:6.4px}
+.hm-vlist .hm-card .hm-lgh{margin-bottom:3px}
+.hm-vlist .hm-card .hm-rt{line-height:1}
+.hm-vlist .hm-card .hm-cen{gap:0}
+.hm-vlist .hm-card .hm-time{line-height:1.15}
+.hm-vlist .hm-card .hm-st{line-height:1.15}
+.bigmatch.hm-hero .in{padding:6px 16px 7px}
+.bigmatch.hm-hero .bm-top{margin-bottom:5px;padding-bottom:5px}
+.bigmatch.hm-hero .bm-team{gap:3px}
+.bigmatch.hm-hero .bm-team img,.bigmatch.hm-hero .bm-team .ph{width:32px;height:32px;font-size:16px}
+.bigmatch.hm-hero .bm-team .nm{line-height:1.2}
+.bigmatch.hm-hero .bm-team .ha{margin-top:1px}
+.unilive{padding-top:6.5px;padding-bottom:6.5px}
+.bmcar .bmc.bmc-next{padding-top:9px;padding-bottom:10px}
+.league > .lg-h.lg-h-mls{background:#e3f0fd}
 </style>
 </head>
 <body>
@@ -2145,7 +2164,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }
     // 후보 1개 → 카드 폭을 영역에 맞게(전체폭), 슬라이드 표시점 없음
     var track=el("div","bmcar-track");
-    var card=bmCard(sb.list[0], false); card.classList.add("bmc-full");
+    var card=bmCard(sb.list[0], false); card.classList.add("bmc-full"); if(isNext) card.classList.add("bmc-next");   // v710: 축구 탭 '다음 주요 경기' 카드 여백 조정용
     track.appendChild(card); wrap.appendChild(track);
     return wrap;
   }
@@ -2204,7 +2223,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     // 1) 오늘의 빅매치(대형 군청 카드 1개) — 기존 선정·클릭 그대로
     var eff=S.filter; if(!["all","live","fav"].includes(eff)){ eff="all"; S.filter="all"; }   // v708: 필터를 먼저 정해 대표 카드에도 적용
     var hero=games?pickHero(games,eff==="live"):null;
-    if(hero) v.appendChild(allBig(hero));
+    if(hero){ var _hc=allBig(hero); _hc.classList.add('hm-hero'); v.appendChild(_hc); }   // v710: 통합 홈 대표 카드 치수 전용 클래스
     var heroId=hero?((hero.sport||"")+":"+hero.id):"";
     // 2) 필터칩: 진행 중 / 전체 / 관심 경기
     var f=el("div","filters hm-filters");
@@ -3294,12 +3313,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return b||110;
   }
   function colKey(name){ return S.sport+"|"+name; }   // 접힘 상태는 종목+리그로 분리 관리(다른 종목과 안 섞임)
+  var MLS_RE=/major\s*league\s*soccer|메이저\s*리그\s*사커|^mls$/i;
   function leagueBlock(grp,pinned){
     var box=el("div","league"); box.dataset.lg=grp.name;
     var ck=colKey(grp.name);
     var collapsed=!!S.collapsed[ck];
     var liveN=grp.games.filter(function(g){return stateOf(g)==="live"}).length;
-    var h=el("div","lg-h"+(collapsed?" collapsed":""));
+    var h=el("div","lg-h"+(collapsed?" collapsed":"")+((S.sport==="football"&&MLS_RE.test(String(grp.name||"")))?" lg-h-mls":""));   // v710: 미국 메이저 리그 사커 제목 줄만 연한 파란색(사용자 지시, 다른 리그 미적용)
     var cnt='<i class="lgcnt">'+(liveN?'<b class="lv">● '+liveN+'</b> · ':'')+grp.games.length+'</i>';   // 전체/진행중 경기 수(접어도 유지)
     var jumpBtn='<button class="lgpin'+(pinned?" on":"")+'" title="'+esc(pinned?t("restorePos"):t("pinTop"))+'">'+(pinned?"↓":"↑")+'</button>';
     h.innerHTML=(grp.logo?'<img src="'+esc(grp.logo)+'" onerror="this.outerHTML=\'<div class=lph>🏆</div>\'">':'<div class="lph">🏆</div>')+'<span>'+esc(grp.lg?tnGroup(grp.co,grp.lg):grp.name)+(grp.tag==="W"?' · '+tl({en:"Women",ko:"여자",ja:"女子",zh:"女子",es:"Femenino",hi:"महिला",vi:"Nữ",th:"หญิง",ru:"Женщины",de:"Frauen",fr:"Féminin",it:"Femminile"}):(grp.tag==="Y"?' · '+tl({en:"Youth",ko:"연령별",ja:"ユース",zh:"青年",es:"Juvenil",hi:"युवा",vi:"Trẻ",th:"เยาวชน",ru:"Молодёжь",de:"Jugend",fr:"Jeunes",it:"Giovanili"}):''))+'</span>'+cnt+jumpBtn+'<button class="lgcol" title="'+esc(collapsed?t("expand"):t("collapse"))+'"><span class="chev">▾</span></button>';

@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v709';
+const APP_VERSION = 'v710';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -420,7 +420,8 @@ async function initDB() {
     // 🛠️ 운영: 에러로그·기능토글·관리자알림 컬렉션
     try {
       errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {}).catch(_idxErr);
-      _gnGuardLoadDb().catch(() => {});   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
+      _gnGuardLoadDb().catch(() => {});
+      _nmLoadDb().catch(() => {});   // v710: 뉴스 원문 주소·대표 이미지 복원   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
       // v701: 설정 읽기는 연결 직후 _loadConfigDoc() 에서 먼저 수행(시작 시 쓰기 성공과 무관)
       // 📡 직전 접속수 복원 — 10분 이내에 저장된 값만 바닥값으로 사용(오래된 값은 무시)
       try { const pdoc = await configCol.findOne({ _id: 'presence' }); if (pdoc && pdoc.n > 0 && (Date.now() - (pdoc.at || 0) < 10 * 60 * 1000)) { _presenceFloor = pdoc.n; console.log(`[DB] 접속수 바닥값 복원: ${_presenceFloor}`); } } catch (_) {}
@@ -833,7 +834,7 @@ async function _isPublicHost(host) {
 }
 async function _publicUrl(u) { try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return false; if (x.port && x.port !== '80' && x.port !== '443') return false; return await _isPublicHost(x.hostname); } catch (e) { return false; } }
 /*NEWS-GUARD-END*/
-function _ogSet(url, img, st) { ogCache.set(url, { t: Date.now(), img, st: st || '' }); if (ogCache.size > 3000) ogCache.delete(ogCache.keys().next().value); }
+function _ogSet(url, img, st) { ogCache.set(url, { t: Date.now(), img, st: st || '' }); if (ogCache.size > 3000) ogCache.delete(ogCache.keys().next().value); if (img && typeof _nmSave === 'function') _nmSave(); }
 // v706 (후속 §1B): 원문 도착 상태(이미지 조회와 같은 1회 요청 결과 재사용, 추가 호출 없음) — ok·notfound·list·unverified
 function _pageStatus(url) { const c = ogCache.get(url); return c ? (c.st || '') : ''; }
 async function fetchOgImage(url) {
@@ -1016,7 +1017,12 @@ function parseGNews(xml) {
     let title = decodeEnt(pick('title')); const link = pick('link'); const pub = pick('pubDate'); const desc = decodeEnt(pick('description')).replace(/<[^>]+>/g, '').slice(0, 140);
     const sm = seg.match(/<source[^>]*>([\s\S]*?)<\/source>/i); const source = sm ? decodeEnt(sm[1].replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '').trim()) : '';
     if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3)).trim();
-    if (title) items.push({ title, link: link || '', source, desc, ts: pub ? (Date.parse(pub) || 0) : 0 });
+    /* v710 (뉴스 대표사진 §1-3): 피드 항목 자체에 같은 기사 사진 후보가 있으면 사용(media:content·media:thumbnail·image enclosure·설명 속 img).
+       https만, Google 로고·아이콘 제외. 없으면 기존대로 원문 주소 확인 후 대표 이미지. */
+    let fimg = '';
+    { const raw = seg; const m1 = raw.match(/<media:(?:content|thumbnail)[^>]*\surl=["']([^"']+)["']/i) || raw.match(/<enclosure[^>]*\surl=["']([^"']+)["'][^>]*type=["']image\//i) || decodeEnt(raw).match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (m1) { const u = decodeEnt(m1[1]).trim(); if (/^https:\/\//.test(u) && !/googlelogo|gstatic\.com\/gnews|\/favicon|news\.google\.com\/api\/attachments/i.test(u)) fimg = u; } }
+    if (title) { const it = { title, link: link || '', source, desc, ts: pub ? (Date.parse(pub) || 0) : 0 }; if (fimg) { it.image = fimg; it.imgSrc = 'feed'; } items.push(it); }
   }
   return items;
 }
@@ -1182,7 +1188,7 @@ async function _gnFallback(q, loc, hit, why, ck) {
 }
 /* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
 function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
-function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐)' }; }
+function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐) — 단 원문 주소·대표 이미지는 파일+DB 보존(v710)', mediaStore: (function(){ let r=0,o=0; for (const [,c] of _glResolveCache) if (c&&c.v&&c.v.via==='publisher') r++; for (const [,c] of ogCache) if (c&&c.img) o++; return { resolved: r, images: o, restored: _nmLoaded }; })() }; }
 app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10) }); });
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
@@ -1304,6 +1310,28 @@ function _mentionsLoose(it, terms) {
 const _UAW = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const _GHDR = { 'User-Agent': _UAW, 'Cookie': 'CONSENT=YES+cb; SOCS=CAISNQgDEitib3E', 'Accept-Language': 'en-US,en;q=0.9' };   // 구글 동의 인터스티셜 우회
 const _glResolveCache = new Map();
+/* v710 (뉴스 대표사진 §1): 원인 — 원문 주소 확인 결과(_glResolveCache)와 대표 이미지(ogCache)가 프로세스 메모리에만 있어
+   배포·재시작마다 비워짐(운영 cacheScope='process-memory'). 재시작 직후 모든 기사를 다시 Google에서 원문 확인 → 몇 건 만에 429 → 사진 전부 공란.
+   조치 — 정상으로 확인된 것만(원문 주소=publisher, 같은 주소의 대표 이미지) 기존 보호 상태와 같은 방식(파일+DB)으로 저장·복원.
+   실패·대기 결과는 저장하지 않음. Google 호출 경로·한도·대기는 그대로(복원된 항목은 Google을 다시 부르지 않으므로 호출이 줄어듦). */
+const _NEWS_MEDIA_FILE = process.env.NEWS_MEDIA_FILE || path.join(_osMod.tmpdir(), 'liveup_news_media.json');
+let _nmSaveT = null, _nmLoaded = { file: 0, db: 0 };
+function _nmData() {
+  const now = Date.now(), r = [], o = [];
+  for (const [k, c] of _glResolveCache) if (c && c.v && c.v.via === 'publisher' && now - c.t < 86400000) r.push([k, c.v.url, c.t]);
+  for (const [u, c] of ogCache) if (c && c.img && now - c.t < 86400000) o.push([u, c.img, c.st || '', c.t]);
+  return { v: 1, at: now, r: r.slice(-1500), o: o.slice(-1500) };
+}
+function _nmApply(d) { if (!d || d.v !== 1) return 0; const now = Date.now(); let n = 0;
+  (d.r || []).forEach(([k, url, t]) => { if (!k || !url || now - t >= 86400000) return; const c = _glResolveCache.get(k); if (c && c.t >= t) return; _glResolveCache.set(k, { t, v: { url, ok: true, via: 'publisher' } }); n++; });
+  (d.o || []).forEach(([u, img, st, t]) => { if (!u || !img || now - t >= 86400000) return; const c = ogCache.get(u); if (c && c.t >= t && c.img) return; ogCache.set(u, { t, img, st: st || 'ok' }); n++; });
+  return n; }
+function _nmSave() { if (_nmSaveT) return; _nmSaveT = setTimeout(() => { _nmSaveT = null; const d = _nmData();
+    try { fs.writeFile(_NEWS_MEDIA_FILE, JSON.stringify(d), () => {}); } catch (e) {}
+    try { if (typeof configCol !== 'undefined' && configCol) configCol.updateOne({ _id: 'news_media' }, { $set: { v: d } }, { upsert: true }).catch(() => {}); } catch (e) {}
+  }, 20000); if (_nmSaveT.unref) _nmSaveT.unref(); }
+try { _nmLoaded.file = _nmApply(JSON.parse(fs.readFileSync(_NEWS_MEDIA_FILE, 'utf8'))); } catch (e) {}
+async function _nmLoadDb() { try { if (typeof configCol !== 'undefined' && configCol) { const doc = await configCol.findOne({ _id: 'news_media' }); if (doc && doc.v) _nmLoaded.db = _nmApply(doc.v); } } catch (e) {} }
 // Google News 기사 URL을 사용자 브라우저가 발행사로 리다이렉트할 수 있는 정식 형태로 정규화(한국어 로케일 부여).
 function _gnewsCanon(id, origLink) {
   const path = /\/read\//.test(origLink || '') ? 'read' : 'rss/articles';
@@ -1370,6 +1398,7 @@ async function _resolveGNews(link) {
     }
   } catch (e) { /* 네트워크 실패 → Google URL 폴백 유지(ok:true) */ }
   _glResolveCache.set(ck, { t: Date.now(), v: out });
+  if (out.via === 'publisher' && typeof _nmSave === 'function') _nmSave();   // v710: 정상 원문 주소만 저장
   return out;
 }
 // 동시 해결(최대 8건 병렬 배치)로 지연 억제. 캐시 후엔 즉시.
@@ -1400,10 +1429,11 @@ async function _naverFind(title) {
   return v;
 }
 async function _newsImage(it) {
-  if (it.image) return;
+  if (it.image) { if (!it.imgSrc) it.imgSrc = 'kept'; return; }
   let pub = it.link && !/news\.google\.com/.test(it.link) ? it.link : '';
   if (!pub) { const nv = await _naverFind(it.title); if (nv && nv.url && /^https?:/.test(nv.url)) { pub = nv.url; it.link = nv.url; it.linkOk = true; it.via = 'naver'; } }
-  if (pub) { const img = await fetchOgImage(pub); if (img && !/news\.google|gstatic\.com\/gnews|googlelogo/.test(img)) it.image = img; }
+  if (pub) { const img = await fetchOgImage(pub); if (img && !/news\.google|gstatic\.com\/gnews|googlelogo/.test(img)) { it.image = img; it.imgSrc = 'og'; } else { const st = _pageStatus(pub); it.imgWhy = st === 'unverified' ? 'og-temp-fail' : (st === 'notfound' || st === 'list' ? 'og-' + st : 'og-none'); } }
+  else it.imgWhy = 'no-publisher-url' + (it.linkVia ? ':' + it.linkVia : '');   // v710: 기사별 사진 누락 단계 기록(원문 주소 미확보/대표 이미지 없음/일시 실패)
 }
 // v706 (후속 §1B): 최종 링크 판정(캐시된 응답 포함 매 응답마다) — 식별값 누락·기사 없음·목록 이동은 정상 원문 아님, 시간초과·차단은 '미확인'으로 구분
 function _linkVerdict(arr) { (arr || []).forEach(it => { if (!it || !it.link) return;
