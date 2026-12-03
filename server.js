@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v717';
+const APP_VERSION = 'v718';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -963,7 +963,7 @@ app.get('/api/news', async (req, res) => {
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 15));
   const fr = cat === 'volleyball' ? await _volleyNews() : await _newsFeedItems(cat);
-  const all = fr.items;
+  const all = (fr.items || []).filter(_newsItemOk);   // v718: 공통 기사 검증(데이터 페이지·잘못된 날짜 제외), 캐시 항목 포함
   const page = all.slice(offset, offset + limit);
   if (cat === 'volleyball') { await _resolveList(page.filter(it => !it._res)); page.forEach(it => { it._res = 1; }); }
   // 이미지 없는 항목은 기사 og:image로 보강(요청 페이지만, 최대 3개 동시·타임아웃·1일 캐시). 결과는 캐시 항목에 기록.
@@ -1229,7 +1229,22 @@ function _lgHit(txt, lgTerms) { const t = _fbNorm(txt); return (lgTerms || []).s
 // v673: 경기 결과·하이라이트 집계 페이지(기사 아님)는 경기·팀 기사 자리에서 제외
 const _NOTARTICLE_RE = /경기 결과[·・ ]*하이라이트|하이라이트[·・ ]*골 기록|라이브 ?스코어|live ?score|match result|head to head|h2h stats|vs .{1,40} (prediction|odds)|배당|중계 일정|official ?site$|オフィシャルサイト$|公式サイト$/i;   // v679: 구단 공식 홈페이지 항목(기사 아님) 제외
 const _NOTARTICLE_SRC = /懂球帝|dongqiudi|flashscore|sofascore|aiscore|livescore|fotmob|besoccer|soccerway|forebet|betexplorer|oddsportal/i;
-function _isArticle(it) { return !(_NOTARTICLE_RE.test(it.title || '') || _NOTARTICLE_SRC.test(it.source || '')); }
+/* v718: 기사 아닌 '데이터 페이지' 공통 판정 — 실측 12/3 라이언 시티–타이포 개요(Forza Football):
+   "이용불가능한 플레이어 - Lion City Sailors"(부상자 목록), "순위 표 - Adelaide United"(순위표), "Adelaide United - Wofoo Tai Po (3-0), AFC Champions League Two 2026, International Clubs"(경기 결과)가
+   Google 뉴스 검색 결과로 들어와 팀·리그 기사로 표시됨. 원인: ① 출처 차단 목록에 데이터 사이트(Forza Football 등) 누락 ② 제목 판정이 '경기 결과·하이라이트' 등 일부 한국어 문구만 검사.
+   → 출처(데이터·통계 사이트)와 '페이지 종류 - 팀/대회' 제목 형식, '팀 - 팀 (점수)' 결과 페이지 형식을 언어 무관하게 판정. 특정 기사 제목을 개별 차단하지 않음. */
+function _isArticle(it) {
+  // 판정 규칙은 함수 안에 둠(다른 모듈·검사에서 이 함수만 떼어 써도 동작)
+  const DS = _isArticle._ds || (_isArticle._ds = /forza ?football|forzafootball|transfermarkt|fbref|whoscored|footystats|365scores|livesport|scoreaxis|worldfootball|footballdatabase|soccer24|fctables|soccerstats|playmakerstats|zerozero/i);
+  const KIND = '(이용\\s?불가능한\\s?(플레이어|선수)|부상(자|\\s?선수)?\\s?(명단|목록)?|결장(자|\\s?선수)?|출전\\s?불가|순위\\s?표|순위|리그\\s?순위|일정|경기\\s?일정|결과|경기\\s?결과|선수단|선수\\s?명단|스쿼드|통계|기록|라인업|선발\\s?명단|이적\\s?(현황|목록)|unavailable players|injur(y|ies)( list)?|suspensions?|standings|(league )?table|fixtures?|results|schedule|squad|roster|stats|statistics|line-?ups?|transfers|clasificaci[oó]n|plantilla|calendario|resultados|classement|effectif|tabelle|kader|spielplan|classifica|rosa|順位表|日程|結果|メンバー|积分榜|赛程|阵容)';
+  const DT = _isArticle._dt || (_isArticle._dt = new RegExp('^\\s*' + KIND + '\\s*[-–—|:：]\\s*\\S', 'i'));
+  const SP = /^[^|()]{2,60}\s[-–—]\s[^|()]{2,60}\s\(\d{1,2}\s?[-–:]\s?\d{1,2}\)\s*(,|$|[-–—|])/;   // "팀 - 팀 (3-0), 대회 2026, …" 결과 페이지
+  let host = ''; try { host = new URL(it.link).hostname; } catch (e) {}
+  const t = String(it.title || ''); const src = String(it.source || '') + ' ' + host;
+  return !(_NOTARTICLE_RE.test(t) || _NOTARTICLE_SRC.test(src) || DS.test(src) || DT.test(t) || SP.test(t)); }
+/* v718: 발행일 검증 — 날짜 없음·숫자 아님·2000년 이전·현재보다 1일 넘게 미래면 신뢰 불가 */
+function _tsValid(it) { const ts = it && it.ts; return typeof ts === 'number' && isFinite(ts) && ts > 946684800000 && ts <= Date.now() + 86400000; }
+function _newsItemOk(it) { return !!it && _isArticle(it) && _tsValid(it); }
 /* v706 (후속 §1A): 종목·기사 유형·시기 판정.
    원인(운영 재현 2026-12-02 오르두스포르–카라금루크): 리그 섹션 필터가 '대회명 문자열 일치(_relevant)'+유스·여자 제외만 검사 →
    ① '터키 컵' 문자열이 같은 여자배구 기사(김연경) 통과 ② 리그 경로에는 _isArticle(통계·집계 페이지 제외)이 빠져 FotMob 통계 통과
@@ -1480,13 +1495,14 @@ app.get('/api/footballnews', async (req, res) => {
   const _secSt = (raws, items) => { const sts = raws.map(r => (r && r._st) || 'ok'); if (items.length) return sts.indexOf('stale') >= 0 ? 'stale' : 'ok'; return sts.indexOf('failed') >= 0 ? 'failed' : 'empty'; };
   const _secAt = raws => { const st = raws.filter(r => r && r._st === 'stale' && r._at); return st.length ? new Date(Math.min.apply(null, st.map(r => r._at))).toISOString() : ''; };
   const _scope = (arr, sc) => arr.map(x => Object.assign(x, { scope: sc }));
-  /* v717: 경기 화면(match·overview) 공통 최종 필터 — 수집 경로·캐시(이전 기사 포함)와 무관하게 응답 직전에 한 번 더 적용.
-     ① 팀·리그 섹션은 경기일(없으면 오늘) 기준 60일 이내만(종전 365일 → 지난 시즌 기사가 경기 화면에 노출)
-     ※ 경기 화면의 종목 일반(ESPN) 대체 기사(‘이 경기·팀 기사 아님’ 표기, v688 기능)는 기존 기능이라 이번에 끄지 않음 — 유지/제거는 운영 결정 사항으로 보고. */
+  /* v718: 모든 섹션 응답 직전 공통 기사 검증(수집 경로·캐시·이전 기사 무관): 기사 아닌 데이터 페이지·잘못된/미래 발행일 제외.
+     경기 화면(match·overview)은 현재 기준 30일 이내만 허용, 7일 이내 기사를 먼저(개수 채우려고 오래된 기사 넣지 않음).
+     경기 화면에는 팀·리그와 무관한 종목 일반(ESPN) 대체 기사를 넣지 않음(12/3 승인). 뉴스 탭·리그·팀 화면의 ESPN 공급은 유지. */
   const _isMatchMode = (mode === 'match' || mode === 'overview');
-  const _refTs = matchTs || Date.now();
-  const _commonOk = (it, k) => { if (!_isMatchMode) return true; if (k === 'home' || k === 'away' || k === 'league') return _fresh(it, _refTs, 60); return true; };
-  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k))); }); const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
+  const _nowTs = Date.now();
+  const _commonOk = (it, k) => { if (!_newsItemOk(it)) return false; if (_isMatchMode) return (_nowTs - it.ts) <= 30 * 86400000; return true; };
+  const _recentFirst = arr => { if (!_isMatchMode) return arr; const a = arr.filter(it => _nowTs - it.ts <= 7 * 86400000), b = arr.filter(it => _nowTs - it.ts > 7 * 86400000); return a.concat(b); };
+  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(_recentFirst(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k)))); }); if (_isMatchMode) { o.general = []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
   try {
     if (mode === 'match' || mode === 'overview') {
       if (!teamTerms.length || !oppTerms.length) return res.json({ ok: false, mode, reason: 'need both teams', h2h: [], thisMatch: [], home: [], away: [], league: [], general: [] });
@@ -1524,7 +1540,7 @@ app.get('/api/footballnews', async (req, res) => {
       if (mode === 'match') {
         await Promise.all([_resolveList(thisMatch), _resolveList(home), _resolveList(away)]);
         let generalM = [];
-        if (!thisMatch.length && !home.length && !away.length) { const g = await _sportGeneral('soccer', [], 5); generalM = g.items; stM.general = g.st; }
+        /* v718: 경기 화면은 종목 일반(ESPN) 대체 기사를 조회하지 않음 */
         return send({ ok: true, mode, homeName: lang === 'ko' ? (teamKo || team) : team, awayName: lang === 'ko' ? (oppKo || opp) : opp, lang, h2h: linkFirst(thisMatch), thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), general: generalM, status: stM, fetchedAt: atM });
       }
       // overview: 이번 경기 → 팀 → 리그 → 전체 축구(보조). 뒤 섹션에서 앞 섹션 스토리 중복 제거.
@@ -1537,9 +1553,7 @@ app.get('/api/footballnews', async (req, res) => {
       stM.league = rawLO ? _secSt([rawLO], leagueItems) : 'skipped'; atM.league = rawLO ? _secAt([rawLO]) : '';
       let general = [];
       const total = thisMatch.length + home.length + away.length + leagueItems.length;
-      if (total === 0) {   // 이번경기·팀·리그 기사가 전혀 없을 때만 종목 일반(ESPN 축구) 별도 영역. v688: 종전 seenO 미정의 ReferenceError로 항상 0건이던 원인 제거.
-        const g = await _sportGeneral('soccer', [], 5); general = g.items; stM.general = g.st;
-      }
+      void total;   /* v718: 경기 화면은 종목 일반(ESPN) 대체 기사를 조회·표시하지 않음(무관 기사 노출 원인, 12/3 승인) */
       await Promise.all([_resolveList(thisMatch), _resolveList(home), _resolveList(away), _resolveList(leagueItems)]);
       return send({ ok: true, mode, homeName: lang === 'ko' ? (teamKo || team) : team, awayName: lang === 'ko' ? (oppKo || opp) : opp, lang, leagueName: lang === 'ko' ? (leagueKo || league) : league, thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), league: linkFirst(leagueItems), general, status: stM, fetchedAt: atM });
     }
