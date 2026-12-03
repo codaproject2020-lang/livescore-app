@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v714';
+const APP_VERSION = 'v716';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -437,7 +437,7 @@ async function initDB() {
       try { bskSnapCol = db.collection('bsk_snap'); await bskSnapCol.createIndex({ at: 1 }, { expireAfterSeconds: 172800 }).catch(() => {}).catch(_idxErr); const cnt = await bskSnapCol.estimatedDocumentCount().catch(() => 0); console.log(`[DB] 농구 스냅샷 컬렉션 준비(보존 ${cnt}건)`); } catch (e) { console.error('[DB] bsk_snap 초기화 실패:', e.message); }
       try { fbPStatsCol = db.collection('fb_pstats'); await fbPStatsCol.createIndex({ at: 1 }, { expireAfterSeconds: 259200 }).catch(() => {}).catch(_idxErr); const docs = await fbPStatsCol.find({}).limit(5000).toArray().catch(() => []); for (const d of docs) { if (d._id && d.ps) _fbPStats.set(d._id, { ps: d.ps, t: d.at ? +new Date(d.at) : Date.now() }); } console.log(`[DB] 축구 선수스탯 캐시 로드 ${docs.length}건`); } catch (e) { console.error('[DB] fb_pstats 초기화 실패:', e.message); }
       // 🌐 TheSports 한국어 번역(팀/리그) 영속 캐시 — 재시작 후에도 유지, 24h마다 갱신
-      try { langCol = db.collection('ts_lang'); for (const sp of Object.keys(TS_LANG_SPORTS)) { const d = await langCol.findOne({ _id: sp }).catch(() => null); if (d && d.team) { TS_LANG[sp] = { team: d.team, comp: d.comp || {}, at: d.at || 0, loading: false }; } } console.log('[DB] TheSports 한국어 번역 캐시 로드'); } catch (e) { console.error('[DB] ts_lang 초기화 실패:', e.message); }
+      try { langCol = db.collection('ts_lang'); for (const sp of Object.keys(TS_LANG_SPORTS)) { const d = await langCol.findOne({ _id: sp }).catch(() => null); if (d && d.team) { const _ct = _koMapClean(d.team), _cc = _koMapClean(d.comp || {}); TS_LANG[sp] = { team: _ct.map, comp: _cc.map, at: d.at || 0, loading: false }; if (_ct.drop || _cc.drop) console.log(`[lang] ${sp} 저장된 번역 중 잘못된 값 제외: 팀 ${_ct.drop} · 리그 ${_cc.drop}`); } } console.log('[DB] TheSports 한국어 번역 캐시 로드'); } catch (e) { console.error('[DB] ts_lang 초기화 실패:', e.message); }
     } catch (e) { console.error('[DB] 운영 컬렉션 초기화 실패:', e.message); }
     const _memUsers = [...USERS.values()];   // v695: DB 연결 전(메모리 모드) 가입 회원 — 연결 후 DB에 저장
     const all = await usersCol.find({}).toArray();   // 기존 회원 메모리에 로드
@@ -6507,6 +6507,10 @@ async function tsVolleyballGames(date, tz) {
   for (const [k, f] of _vbFin) { if (Date.now() - f.at > 24 * 3600e3) _vbFin.delete(k); }
   return out;
 }
+/* v716: 공급사 한글 번역값 검사 — 실측 12/1~3 Kansai University(팀 dj2ryohk7leq1zp) name_ko = "한국어로 번역하면 다음과 같습니다:"
+   (번역 도구의 안내 문구가 이름으로 저장된 공급사 데이터 오류). 이런 값은 버리고 영문 원명을 그대로 표시(임의 번역 생성 안 함). */
+function _koNameOk(v) { const t = String(v || '').trim(); if (!t) return false; if (/번역|다음과\s*같습니다|translat/i.test(t)) return false; if (/[:：]\s*$/.test(t)) return false; return true; }
+function _koMapClean(m) { const o = {}; let drop = 0; for (const k of Object.keys(m || {})) { if (_koNameOk(m[k])) o[k] = m[k]; else drop++; } return { map: o, drop }; }
 // 🌐 TheSports 한국어 번역 로더 — type=4(팀)·type=3(리그) 페이지 순회. 하루 1회, 백그라운드.
 async function tsLangFetchType(slug, type) {
   const out = {};
@@ -6514,7 +6518,7 @@ async function tsLangFetchType(slug, type) {
     const r = await tsFetch('/' + slug + '/language/list', { type, page }, 24 * 3600 * 1000, 15000).catch(() => null);
     const arr = (r && r.results) || [];
     if (!Array.isArray(arr) || !arr.length) break;
-    for (const e of arr) { if (e && e.id && e.name_ko) out[e.id] = e.name_ko; }
+    for (const e of arr) { if (e && e.id && e.name_ko && _koNameOk(e.name_ko)) out[e.id] = e.name_ko; }
     if (arr.length < 1000) break;
   }
   return out;
@@ -6542,6 +6546,7 @@ async function tsLoadLang(sport) {
 function attachKo(sport, games) {
   if (!games || !games.length) return;
   if (TS_LANG_SPORTS[sport]) tsLoadLang(sport).catch(() => {});   // 백그라운드 적재/갱신
+  for (const g of games) { if (g && g.homeKo && !_koNameOk(g.homeKo)) delete g.homeKo; if (g && g.awayKo && !_koNameOk(g.awayKo)) delete g.awayKo; if (g && g.leagueKo && !_koNameOk(g.leagueKo)) delete g.leagueKo; }   // v716: 캐시에 남은 잘못된 번역 제거
   const L = TS_LANG[sport]; if (!L || !L.team) return;
   for (const g of games) {
     if (g.homeTid && L.team[g.homeTid]) g.homeKo = L.team[g.homeTid];

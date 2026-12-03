@@ -1644,7 +1644,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(sp&&sp!=="all"){ var v=KN_TEAM_SP[sp+"|"+k]; if(v)return v; }
     if(sp==="volleyball"){ var vk=vbKoName(name); if(vk)return vk; }   // 공급사 영문명 변형(도시 접두사·Women/Co 접미사) 대응
     return KN_TEAM[k]||name; }
-  function regKoTeam(sp,en,ko){ if(!sp||!en||!ko)return; KN_TEAM_SP[sp+"|"+knorm(en)]=ko; }
+  function regKoTeam(sp,en,ko){ if(!sp||!en||!ko)return; if(/번역|다음과\s*같습니다|translat|[:：]\s*$/i.test(String(ko)))return; KN_TEAM_SP[sp+"|"+knorm(en)]=ko; }   /* v716: 공급사 번역 오류값(예: Kansai University="한국어로 번역하면 다음과 같습니다:")은 등록 안 함 → 영문 원명 표시 */
   /* v694 (6차 R13): 서버 표시명이 한글인 리그(언어 중립 키로도 쓰임)를 화면 언어별로 표시 — 표시만 바꾸고 관심 리그 키·경기 연결(g.league)은 그대로 */
   var LEAGUE_DISP_I18N={"V리그 남자부":{en:"V-League (Men)",ja:"Vリーグ 男子",zh:"韩国排球V联赛 男子"},"V리그 여자부":{en:"V-League (Women)",ja:"Vリーグ 女子",zh:"韩国排球V联赛 女子"},"NBA G리그":{en:"NBA G League",ja:"NBA Gリーグ",zh:"NBA发展联盟"}};
   function tnLeague(name){ if(!name)return name; if(LANG!=="ko"){ var m=LEAGUE_DISP_I18N[String(name).trim()]; return m?(m[LANG]||m.en):name; } return KN_LEAGUE[knorm(name)]||name; }
