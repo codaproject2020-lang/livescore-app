@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v720';
+const APP_VERSION = 'v721';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1241,7 +1241,8 @@ function _isArticle(it) {
   const SP = /^[^|()]{2,60}\s[-–—]\s[^|()]{2,60}\s\(\d{1,2}\s?[-–:]\s?\d{1,2}\)\s*(,|$|[-–—|])/;   // "팀 - 팀 (3-0), 대회 2026, …" 결과 페이지
   let host = ''; try { host = new URL(it.link).hostname; } catch (e) {}
   const t = String(it.title || ''); const src = String(it.source || '') + ' ' + host;
-  return !(_NOTARTICLE_RE.test(t) || _NOTARTICLE_SRC.test(src) || DS.test(src) || DT.test(t) || SP.test(t)); }
+  const PRED = /(축구|승부|경기)\s?예측\s*$|\s대\s.{2,40}\s예측\s*$|예상\s?배당|베팅\s?팁|betting\s?tips?/i;   // v721: 경기 예측(배팅 정보) 페이지 — 운영 12/3 '브렌트포드 대 아스날 축구 예측'
+  return !(_NOTARTICLE_RE.test(t) || _NOTARTICLE_SRC.test(src) || DS.test(src) || DT.test(t) || SP.test(t) || PRED.test(t)); }
 /* v718: 발행일 검증 — 날짜 없음·숫자 아님·2000년 이전·현재보다 1일 넘게 미래면 신뢰 불가 */
 function _tsValid(it) { const ts = it && it.ts; return typeof ts === 'number' && isFinite(ts) && ts > 946684800000 && ts <= Date.now() + 86400000; }
 function _newsItemOk(it) { return !!it && _isArticle(it) && _tsValid(it); }
@@ -1251,7 +1252,8 @@ function _newsItemOk(it) { return !!it && _isArticle(it) && _tsValid(it); }
    ③ 팀 섹션은 게시일 상한이 없어 2013년 동명 구단 기사 통과. → 종목 단서·기사 유형·게시 시기를 별도 판정. */
 const _FB_STRICT_RE = /축구|풋볼|football|soccer|fútbol|futbol|futebol|fussball|fußball|calcio|サッカー|足球|\bFC\b|\bF\.C\.|K리그|J리그|Jリーグ|中超|프리미어리그|라리가|분데스리가|세리에\s?A|리그앙|챔피언스리그|유로파리그|컨퍼런스리그|premier league|la ?liga|bundesliga|serie a\b|ligue 1|champions league|europa league|conference league|\bMLS\b|eredivisie|s[üu]per lig|liga mx|brasileir|k ?league|j\.? ?league|a-league|fa cup|\bEFL\b|copa del rey|dfb-pokal|coppa italia|coupe de france|t[üu]rkiye kupas|ziraat|골키퍼|해트트릭|페널티킥|프리킥|코너킥|오프사이드|공격수|미드필더|수비수|스트라이커|윙어|센터백|풀백|선제골|결승골|동점골|멀티골|추가골|자책골|goalkeeper|striker|midfielder|defender|hat-?trick|clean sheet|futbolcu|teknik direkt[öo]r|\bgol(ü|e|es|s)?\b/i;
 const _OTHER_SPORT_RE = /배구|volleyball|voleybol|vôlei|농구|basketball|basketbol|\bNBA\b|\bKBL\b|WKBL|야구|baseball|\bKBO\b|\bMLB\b|핸드볼|handball|하키|hockey|\bNHL\b|e스포츠|esports|테니스|tennis|골프|golf|배드민턴|badminton|탁구|당구|족구|풋살|futsal|럭비|rugby|크리켓|cricket/i;
-function _sportOk(it) { if (it && it._feedSport === 'soccer') return true;   // v720: ESPN '축구' 피드에서 온 기사는 종목이 이미 축구로 확정('handball'=핸드볼 반칙 등 축구 용어로 오판 방지, 운영 12/3 'Gyökeres handball vs. Man City' 제외 재현). 다른 경로는 그대로
+function _sportOk(it) { if (it && it._feedSport === 'soccer') return true;
+  if (/e-?sports?\b|esport|게이밍|gaming/i.test(String((it && it.source) || ''))) return false;   // v721: e스포츠 매체 기사(운영 12/3 첼시–팰리스 리그 뉴스 'Sheep Esports · Vengeance Esports 0–3 HydraCor') — 요약에 'Premier League'가 있어 축구로 오판   // v720: ESPN '축구' 피드에서 온 기사는 종목이 이미 축구로 확정('handball'=핸드볼 반칙 등 축구 용어로 오판 방지, 운영 12/3 'Gyökeres handball vs. Man City' 제외 재현). 다른 경로는 그대로
   const tx = (it.title || '') + ' ' + (it.desc || ''); return !(_OTHER_SPORT_RE.test(tx) && !_FB_STRICT_RE.test(tx.replace(_OTHER_SPORT_RE, ' '))); }
 // 리그 섹션: 대회명이 종목 공용('컵'·'리그')일 수 있어 축구 단서가 있는 기사만(종목 오분류 방지). 여자 대회를 이유로 일괄 배제하지 않음(여자 제외는 기존 _EXCL_RE 정책 그대로).
 /* v711: EPL 리그 뉴스에 'Canadian Premier League' 기사가 섞인 경로 — 리그 검색어가 'Premier League'(국가명 제거)라 _relevant가 부분 일치로 통과.
@@ -1360,7 +1362,7 @@ function _gnewsCanon(id, origLink) {
   const path = /\/read\//.test(origLink || '') ? 'read' : 'rss/articles';
   return 'https://news.google.com/' + path + '/' + id + '?oc=5&hl=ko&gl=KR&ceid=KR:ko';
 }
-let _gn429Until = 0;
+let _gn429Until = 0; let _gnResolveLevel = 0;   // v721: 원문 주소 변환(resolve) 전용 대기 단계(10→20→40→60분)
 // v706 (후속 §1B): batchexecute 응답에서 발행사 URL 추출 — JSON 해석 우선(이스케이프 복원 포함), 정규식은 보조.
 function _gnUnesc(u) { let x = String(u || ''); for (let i = 0; i < 3; i++) { const y = x.replace(/\\+u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\+\//g, '/'); if (y === x) break; x = y; } return x; }
 function _gnExtractUrl(txt) {
@@ -1402,7 +1404,10 @@ async function _resolveGNews(link) {
     const ctrl1 = new AbortController(); const to1 = setTimeout(() => ctrl1.abort(), 5000);
     const r1 = await fetch('https://news.google.com/articles/' + id, { headers: _GHDR, signal: ctrl1.signal });
     const html = await r1.text(); clearTimeout(to1);
-    if (r1.status === 429 || r1.status === 503) { _gn429Until = Date.now() + 10 * 60e3; out.via = 'gnews-' + r1.status; _gnDiagPush({ q: 'resolve', status: 'resolve-blocked-' + r1.status, items: 0, origin: _gOrigin() }); _gnTrip('resolve-blocked-' + r1.status); }   // v688: 원문해석 차단도 공통 보호 상태로. v719 검토: 운영 12/3 14:31:06Z 검색(RSS) 자체도 10분 휴지 뒤 2번째 요청에서 429 → 검색·변환 모두 같은 서버 IP 제한으로 판단, 분리하지 않고 기존 보호 유지
+    if (r1.status === 429 || r1.status === 503) { const _rm = Math.min(60, 10 * Math.pow(2, _gnResolveLevel)); _gnResolveLevel = Math.min(_gnResolveLevel + 1, 3); _gn429Until = Date.now() + _rm * 60e3; out.via = 'gnews-' + r1.status; _gnDiagPush({ q: 'resolve', status: 'resolve-blocked-' + r1.status, items: 0, origin: _gOrigin() }); }
+    /* v721 (공급원 장애 격리, 12/3 지시 '가져올 수 있는 건 가져오고 못 가져오는 건 억지로 가져오지 말 것'):
+       운영 12/3 15:58:44Z 검색(RSS) 200 ×2 직후 15:58:45Z 원문 변환 429 ×5 → 종전(v688)엔 변환 429가 검색까지 10분 차단해 정상 응답하던 검색도 끊김.
+       → 원문 변환이 막히면 '변환만' 쉼(10→20→40→60분, 그동안 변환 호출 0). 검색은 검색 자체가 429/503일 때만 차단(기존 그대로). 우회 시도 없음. */
     const sg = html.match(/data-n-a-sg="([^"]+)"/); const ts = html.match(/data-n-a-ts="([^"]+)"/);
     if (sg && ts && _gTake('resolve-rpc')) {
       // 2) batchexecute RPC
@@ -1417,7 +1422,7 @@ async function _resolveGNews(link) {
       //   'articleView.html?idxno'(값 없음)로 잘렸다(KBS ncd·경남도민일보 idxno 등 '=' 가 있는 주소만 해당, 경로형 주소는 정상).
       //   → 응답을 JSON으로 해석해 garturlres 값을 그대로 꺼내고, 실패 시에만 이스케이프 포함 정규식으로 보조.
       let url = _gnExtractUrl(txt);
-      if (url && /^https?:/.test(url) && !/news\.google\.com/.test(url)) out = { url, ok: true, via: 'publisher' };
+      if (url && /^https?:/.test(url) && !/news\.google\.com/.test(url)) { out = { url, ok: true, via: 'publisher' }; _gnResolveLevel = 0; }
     }
   } catch (e) { /* 네트워크 실패 → Google URL 폴백 유지(ok:true) */ }
   _glResolveCache.set(ck, { t: Date.now(), v: out });
@@ -1505,7 +1510,7 @@ app.get('/api/footballnews', async (req, res) => {
   const _nowTs = Date.now();
   const _commonOk = (it, k) => { if (!_newsItemOk(it)) return false; if (_isMatchMode) return (_nowTs - it.ts) <= 30 * 86400000; return true; };
   const _recentFirst = arr => { if (!_isMatchMode) return arr; const a = arr.filter(it => _nowTs - it.ts <= 7 * 86400000), b = arr.filter(it => _nowTs - it.ts > 7 * 86400000); return a.concat(b); };
-  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(_recentFirst(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k)))); }); if (_isMatchMode) { o.general = []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
+  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(_recentFirst(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k)))); }); if (_isMatchMode) { /* v721: 경기 상세 뉴스는 대표사진이 확보된 기사만(12/3 지시 '사진 안 나오는 뉴스 절대 없어야 함'). 사진 없는 기사는 표시하지 않고 건수만 진단값(noPhoto)으로. 다른 화면은 그대로 */ const _np = {}; ['thisMatch', 'h2h', 'home', 'away', 'league'].forEach(k => { if (!Array.isArray(o[k])) return; const before = o[k].length; o[k] = o[k].filter(it => /^https:\/\//.test(String(it.image || ''))); if (before - o[k].length) _np[k] = before - o[k].length; }); if (Object.keys(_np).length) o.noPhoto = _np; o.general = []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
   try {
     if (mode === 'match' || mode === 'overview') {
       if (!teamTerms.length || !oppTerms.length) return res.json({ ok: false, mode, reason: 'need both teams', h2h: [], thisMatch: [], home: [], away: [], league: [], general: [] });

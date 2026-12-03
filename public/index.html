@@ -4063,13 +4063,14 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       fetch("/api/news?cat="+encodeURIComponent(cat)).then(function(r){return r.json()}).then(function(j){
         if(!live())return;
         var items=(j&&(j.items||j.news||j.articles))||(Array.isArray(j)?j:[]);
+        items=items.filter(function(n){ return /^https:\/\//.test(String((n&&(n.image||n.thumbnail))||"")); });   // v721: 경기 상세 뉴스는 사진 있는 기사만
         if(!items.length){
           if(j&&j.status==="failed"){ box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div>'+fbNewsRender({status:{x:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); }
           else box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div><div class="fbn-state" style="font-size:13px;color:var(--muted,#8a93a3)">📰 '+tl({en:"No "+(sp==="volleyball"?"volleyball ":"")+"news right now.",ko:(sp==="volleyball"?"배구 ":"")+"기사 없음",ja:(sp==="volleyball"?"バレーボールの":"")+"記事はありません",zh:"暂无"+(sp==="volleyball"?"排球":"")+"新闻"})+'</div>';
           return;
         }
         var srcTxt=tl({en:"Read original",ko:"원문 보기",ja:"原文を見る",zh:"查看原文",es:"Ver original",hi:"मूल देखें",vi:"Xem gốc",th:"อ่านต้นฉบับ",ru:"Оригинал",de:"Original lesen",fr:"Lire l'original",it:"Leggi originale"});
-        box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+(j.status==="stale"?' <span style="font-size:11px;color:var(--muted,#8a93a3)">· '+tl({en:"earlier articles",ko:"이전에 받은 기사"})+'</span>':'')+'</div>'+items.slice(0,5).map(function(n){ var u=n.url||n.link||"#"; var ti=n.title||n.headline||""; var img=n.image||n.thumbnail||""; var when=n.pubDate||n.published||n.date||""; if(!ti)return ''; return '<a class="sv-save" href="'+esc(u)+'" target="_blank" rel="noopener">'+(img?'<img src="'+esc(img)+'" onerror="this.outerHTML=\'<div style=&quot;width:92px;flex:0 0 auto;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:24px&quot;>📰</div>\'">':'<div style="width:92px;flex:0 0 auto;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:24px">📰</div>')+'<div class="sc"><div class="tt">'+esc(ti)+'</div><div class="mt">'+srcTxt+' <span style="font-size:11px">↗</span> <span style="color:var(--muted);font-weight:600">· '+esc(n.source||"ESPN")+(when?' · '+esc(String(when).slice(0,16)):'')+artLangTag({title:ti})+'</span></div></div></a>'; }).join("");
+        box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+(j.status==="stale"?' <span style="font-size:11px;color:var(--muted,#8a93a3)">· '+tl({en:"earlier articles",ko:"이전에 받은 기사"})+'</span>':'')+'</div>'+items.slice(0,5).map(function(n){ var u=n.url||n.link||"#"; var ti=n.title||n.headline||""; var img=n.image||n.thumbnail||""; var when=n.pubDate||n.published||n.date||""; if(!ti)return ''; return '<a class="sv-save" href="'+esc(u)+'" target="_blank" rel="noopener">'+(img?'<img src="'+esc(img)+'" onerror="var a=this.closest(\'a\');if(a)a.remove();else this.remove();">':'<div style="width:92px;flex:0 0 auto;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:24px">📰</div>')+'<div class="sc"><div class="tt">'+esc(ti)+'</div><div class="mt">'+srcTxt+' <span style="font-size:11px">↗</span> <span style="color:var(--muted);font-weight:600">· '+esc(n.source||"ESPN")+(when?' · '+esc(String(when).slice(0,16)):'')+artLangTag({title:ti})+'</span></div></div></a>'; }).join("");
       }).catch(function(){ if(!live())return; box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div>'+fbNewsRender({status:{x:"failed"}},[],retry); fbNewsBindRetry(box,retry); });
       return;
     }
@@ -4080,6 +4081,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch("/api/footballnews?"+qs+fbnLang()).then(function(r){return r.json()}).then(function(j){
       if(!live())return;
       if(!j||!j.ok){ box.innerHTML=fbNewsRender({status:{thisMatch:"failed"}},[],retry); fbNewsBindRetry(box,retry); return; }
+      fbnPhotoOnly(j,["thisMatch","home","away","league","h2h"]); box.setAttribute("data-photo-req","1");
       box.innerHTML=fbNewsRender(j,[
         ["thisMatch","📰",tl({en:"This match",ko:"이번 경기 직접 기사",ja:"この試合の記事",zh:"本场比赛报道",es:"Este partido",hi:"यह मैच",vi:"Trận này",th:"นัดนี้",ru:"Этот матч",de:"Dieses Spiel",fr:"Ce match",it:"Questa partita"})],
         ["home","🏠",esc(tnTeam(hEn,"football")||hEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"})],
@@ -6025,6 +6027,16 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }).catch(function(){ if(!_btLive())return; var b=$("#btBody"); if(b)b.innerHTML='<div class="msg">⚠️ '+t("loadFailRetry")+'</div>'; if(!_bt.resolved){ _bt.resolved=true; if(_bt.pend[_bt.tab]) btShow(); } });
   }
   // 📰 축구 뉴스(직접 기사 우선) — Google News RSS 기반 서버 엔드포인트 사용. 출처·게시일·원문 링크 유지.
+  /* v721: 경기 상세 뉴스는 사진 확보 기사만(12/3 지시). 화면에서도 사진 없는 항목 제외 + 사진이 깨지면 그 기사 줄 자체를 제거(사진 없는 카드가 남지 않게).
+     다른 화면(팀·리그·뉴스 탭)은 종전대로 이미지 칸만 제거. */
+  function fbnPhotoOnly(j,keys){ if(!j)return j; keys.forEach(function(k){ if(Array.isArray(j[k])) j[k]=j[k].filter(function(it){ return /^https:\/\//.test(String((it&&(it.image||it.thumbnail))||"")); }); }); return j; }
+  window.fbnImgFail=function(im){ try{
+    var box=im&&im.closest?im.closest("[data-photo-req]"):null;
+    if(!box){ im.remove(); return; }
+    var row=im.closest(".fbn-row"); if(row) row.remove(); else im.remove();
+    var hs=box.querySelectorAll(".dt-sec-t"); for(var i=0;i<hs.length;i++){ var n=hs[i].nextElementSibling, has=false; while(n&&!n.classList.contains("dt-sec-t")){ if(n.classList.contains("fbn-row")){has=true;break;} n=n.nextElementSibling; } if(!has&&hs[i].getAttribute("data-keep")!=="1") hs[i].style.display="none"; }
+    if(!box.querySelector(".fbn-row")&&!box.querySelector(".fbn-state")){ var d=document.createElement("div"); d.className="fbn-state"; d.style.cssText="margin-top:14px;font-size:13px;color:var(--muted,#8a93a3)"; d.textContent="📰 "+tl({en:"No related articles.",ko:"관련 뉴스가 없습니다",ja:"関連記事はありません",zh:"暂无相关文章"}); box.appendChild(d); }
+  }catch(e){ try{ im.remove(); }catch(_){} } };
   function fbNewsCard(it){
     var d=it.date?esc(locDate(it.date)):"";
     var meta=[it.source?esc(it.source):"",d].filter(Boolean).join(" · ")+artLangTag(it);   // v694: 다른 언어 기사 표기
@@ -6035,7 +6047,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     // v688: 사진 없는 기사·깨진 이미지 → 기본 뉴스 이미지(다른 기사 이미지 사용 안 함). 제목·날짜·클릭은 유지.
     var img=it.image||it.thumbnail||"";
     /* v718: 사진을 확보하지 못한 기사·깨진 이미지는 빈 이미지 칸 없이 텍스트형 카드로(📰 자리표시 제거) */
-    var thumb=img?'<img class="fbn-th" src="'+esc(img)+'" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">':"";
+    var thumb=img?'<img class="fbn-th" src="'+esc(img)+'" loading="lazy" referrerpolicy="no-referrer" onerror="fbnImgFail(this)">':"";
     var inner=thumb+'<div class="fbn-tx"><div style="font-size:13px;font-weight:600;line-height:1.35">'+esc(it.title||"")+'</div>'+
       '<div style="font-size:11px;color:var(--muted,#8a93a3);margin-top:3px">'+(meta||"")+ind+'</div></div>';
     if(okLink) return '<a class="fbn-row" href="'+esc(it.link)+'" target="_blank" rel="noopener noreferrer">'+inner+'</a>';
@@ -6114,6 +6126,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch("/api/footballnews?"+qs+fbnLang()).then(function(r){return r.json();}).then(function(j){
       if(!live())return;
       if(!j||!j.ok){ sec.innerHTML=fbNewsRender({status:{h2h:"failed"}},[],retry); fbNewsBindRetry(sec,retry); return; }
+      fbnPhotoOnly(j,["h2h","thisMatch","home","away"]); sec.setAttribute("data-photo-req","1");
       sec.innerHTML=fbNewsRender(j,[["h2h","📰",tl({en:"Match news",ko:"맞대결 뉴스",ja:"対戦ニュース",zh:"对阵新闻",es:"Noticias del duelo",hi:"मुकाबला समाचार",vi:"Tin trận đấu",th:"ข่าวการพบกัน",ru:"Новости матча",de:"Spiel-News",fr:"Actus du match",it:"Notizie match"})],["home","🏠",esc(tnTeam(hEn,"football")||hEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"})],["away","🚌",esc(tnTeam(aEn,"football")||aEn)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"})]].map(function(x){ if(x[0]==="h2h"&&j.status)j.status.h2h=j.status.thisMatch; if(x[0]==="h2h"&&j.fetchedAt)j.fetchedAt.h2h=j.fetchedAt.thisMatch; return x; }),retry);
       fbNewsBindRetry(sec,retry);
     }).catch(function(){ if(!live())return; sec.innerHTML=fbNewsRender({status:{h2h:"failed"}},[],retry); fbNewsBindRetry(sec,retry); });
