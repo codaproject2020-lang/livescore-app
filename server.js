@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v716';
+const APP_VERSION = 'v717';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1480,7 +1480,13 @@ app.get('/api/footballnews', async (req, res) => {
   const _secSt = (raws, items) => { const sts = raws.map(r => (r && r._st) || 'ok'); if (items.length) return sts.indexOf('stale') >= 0 ? 'stale' : 'ok'; return sts.indexOf('failed') >= 0 ? 'failed' : 'empty'; };
   const _secAt = raws => { const st = raws.filter(r => r && r._st === 'stale' && r._at); return st.length ? new Date(Math.min.apply(null, st.map(r => r._at))).toISOString() : ''; };
   const _scope = (arr, sc) => arr.map(x => Object.assign(x, { scope: sc }));
-  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(o[k].filter(_articleHostOk)); }); const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
+  /* v717: 경기 화면(match·overview) 공통 최종 필터 — 수집 경로·캐시(이전 기사 포함)와 무관하게 응답 직전에 한 번 더 적용.
+     ① 팀·리그 섹션은 경기일(없으면 오늘) 기준 60일 이내만(종전 365일 → 지난 시즌 기사가 경기 화면에 노출)
+     ※ 경기 화면의 종목 일반(ESPN) 대체 기사(‘이 경기·팀 기사 아님’ 표기, v688 기능)는 기존 기능이라 이번에 끄지 않음 — 유지/제거는 운영 결정 사항으로 보고. */
+  const _isMatchMode = (mode === 'match' || mode === 'overview');
+  const _refTs = matchTs || Date.now();
+  const _commonOk = (it, k) => { if (!_isMatchMode) return true; if (k === 'home' || k === 'away' || k === 'league') return _fresh(it, _refTs, 60); return true; };
+  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k))); }); const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
   try {
     if (mode === 'match' || mode === 'overview') {
       if (!teamTerms.length || !oppTerms.length) return res.json({ ok: false, mode, reason: 'need both teams', h2h: [], thisMatch: [], home: [], away: [], league: [], general: [] });
@@ -6211,7 +6217,13 @@ app.get('/api/basketball/live', async (req, res) => {
     //   timer=[run, period, updatedAt(unix), remainingSec@updatedAt]. 벽시계 보간은 하지 않음(run 플래그가 타임아웃에도 1로 남는 문제, QA 12·13).
     const _tm = Array.isArray(item.timer) ? item.timer : null;
     const clock = _tm ? { sec: (_tm[3] != null ? +_tm[3] : null), upd: +_tm[2] || 0, run: +_tm[0] || 0, statusId: (item.score && item.score[1] != null) ? +item.score[1] : null } : null;
-    if (String(req.query.clock || '') === '1') return res.json({ found: true, clock });
+    /* v717: 상세 헤더 총점 = 목록과 같은 규칙(공급사 쿼터 점수 배열 합)을 시계와 '같은 detail_live 스냅샷'에서 전달.
+       실측(12/3 10:50:34Z 창원LG–정관장): 목록 응답은 공급사 갱신 10:49:48 스냅샷 43-40, 상세 흐름은 10:50:27 스냅샷 46-40 → 목록 캐시 나이 차이로 헤더·흐름이 어긋남.
+       쿼터 배열이 아예 없으면 score=null(0으로 채우지 않음). 쿼터·이벤트 값은 가공하지 않음. */
+    const _sc = Array.isArray(item.score) ? item.score : null, _hq = (_sc && Array.isArray(_sc[3])) ? _sc[3] : [], _aq = (_sc && Array.isArray(_sc[4])) ? _sc[4] : [];
+    const _sum = a => a.reduce((x, y) => x + (+y || 0), 0);
+    const score = (_hq.length || _aq.length) ? { home: _sum(_hq), away: _sum(_aq), hq: _hq.map(v => (v === '' || v == null) ? null : +v), aq: _aq.map(v => (v === '' || v == null) ? null : +v) } : null;
+    if (String(req.query.clock || '') === '1') return res.json({ found: true, clock, score });
     const info = tsBskLiveInfo(item);
     const sc = item.score || [];
     const statePer = TS_BSK_PER[sc[1]] || null;

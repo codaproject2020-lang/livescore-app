@@ -1614,6 +1614,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 🌐 종목별 한글 팀명(동적 등록) — 이름만으로 타 종목·성별 팀명이 섞이지 않도록 '종목' 스코프로 분리.
   //    예: 농구 여자 'KB 스타즈'의 한글명이 배구 남자 'KB'로 새어들던 문제 방지(종목 ID로 구분).
   var KN_TEAM_SP={};
+  /* v717: 공급사 한글 번역이 오류(안내 문구)인 팀의 확인된 한글명 — 서버가 오류값을 버린 뒤 이 사전값 사용 */
+  KN_TEAM_SP["football|"+knorm("Kansai University")]="간사이대학교";
   function _curSp(){ try{ return (_dt&&_dt.sport)||(S&&S.sport)||""; }catch(e){ return ""; } }
   // 🏐 KOVO(한국 배구) 남/여 큐레이션 — 공급사 영문명이 도시 접두사·'Women/Co' 접미사 등으로 달라져 정확 일치가 실패하는 문제 대응.
   //    고정 스폰서 팀이라 '구단 고유 토큰'으로 식별(남/여 스폰서가 서로 겹치지 않아 성별 혼동 없음). 임의 접미사 변경 아님.
@@ -9203,7 +9205,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&stateOf(g)==="live");
       var _bskOlder=(sport==="basketball"&&g.timerUpd&&fresh.timerUpd&&fresh.timerUpd<g.timerUpd);   // v692: 캐시된 목록 시계가 5초 시계보다 오래되면 덮어쓰지 않음
       if(sport==="football"&&fresh.cov&&(!g.cov||!!fresh.cov.lineup!==!!g.cov.lineup)){ var _luUp=!!fresh.cov.lineup&&!(g.cov&&g.cov.lineup); g.cov=fresh.cov; if(_luUp){ renderDetail(); } }   // v709: 라인업 수신 표시가 바뀌면 탭·바로가기 다시 계산
-      _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"))return; if(fresh[k]!==undefined) g[k]=fresh[k]; });
+      _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
       updateDetailHead();
       var sig=(g.hs==null?"-":g.hs)+":"+(g.as==null?"-":g.as)+":"+(g.state||"")+":"+(g.period||"")+":"+(g.status||"")+":"+((g.setScores||[]).map(function(p){return p.home+"/"+p.away;}).join(","));
       if(sig!==_dtLastSig){ _dtLastSig=sig; if(_dt.tab==="overview"){ if(sport==="volleyball")loadVolleyOverview(g); else renderOverview(g,sport); } }   // 점수/상태/세트 바뀌면 개요만 재렌더(종목별 라우팅)
@@ -9259,6 +9261,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
      ② 다른 경기로 전환하면 이전 요청 취소 후 새 경기 조회 시작(종전 전역 busy 가 전환 경기 조회를 막음) ③ 응답 없는 요청은 8초 후 취소·정리
      ④ 실패 대기는 경기별(전환 시 초기화) ⑤ 늦게 온 다른 경기 응답은 seq/경기 비교로 폐기 */
   function bskClkAbort(){ var q=_bskClkReq; _bskClkReq=null; if(q){ try{ clearTimeout(q.to); }catch(_){} try{ if(q.ctrl)q.ctrl.abort(); }catch(_){} } }
+  /* v717: 상세 헤더 총점 — 목록과 같은 규칙(공급사 쿼터 배열 합). 시계(timer)와 같은 detail_live 스냅샷 값이 목록 값과 다를 때만 반영.
+     쿼터 점수는 공급사 값 그대로(빈칸=null), 시작 안 한 기간 0:0은 기존처럼 만들지 않음(기존 칸 수 또는 득점 있는 마지막 기간까지). */
+  function bskClkScore(g,s){ if(!s||s.home==null||s.away==null)return false;
+    var ch=(+g.hs!==+s.home||+g.as!==+s.away); var hq=s.hq||[], aq=s.aq||[], n=(g.setScores&&g.setScores.length)||0;
+    for(var i=0;i<Math.max(hq.length,aq.length);i++){ if((+hq[i]||0)>0||(+aq[i]||0)>0) n=Math.max(n,i+1); }
+    var ss=[]; for(var k=0;k<n;k++){ var h=hq[k], a=aq[k]; ss.push({home:(h==null?null:h), away:(a==null?null:a)}); if(g.setScores&&g.setScores[k]&&(g.setScores[k].home!==ss[k].home||g.setScores[k].away!==ss[k].away))ch=true; }
+    if(!ch)return false; g.hs=s.home; g.as=s.away; if(ss.length)g.setScores=ss; return true; }
   function syncBskClock(g){
     if(!_dt||_dt.g!==g||_dt.sport!=="basketball"||String(g.id).indexOf("ts")!==0||stateOf(g)!=="live"){ if(!_dt)bskClkAbort(); return; }
     var gid=String(g.id), now=Date.now();
@@ -9277,7 +9286,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(_bskClkGid===gid){ _bskClkFails=0; _bskClkNextAt=0; }
       if(seq!==_bskClkSeq||!_dt||_dt.g!==g||!j.clock||j.clock.sec==null)return;
       var c=j.clock; if(g.timerUpd&&c.upd&&c.upd<g.timerUpd)return;   // 더 오래된 공식값이면 무시
-      if(c.sec!==g.timerSec||c.upd!==g.timerUpd){ g.timerSec=c.sec; g.timerUpd=c.upd; g.timerRun=c.run; updateDetailHead(); }
+      var _sc=(typeof bskClkScore==="function")?bskClkScore(g,j.score):false;   // v717: 같은 공식 스냅샷의 총점·쿼터 점수로 헤더 동기화(목록 캐시보다 최신일 때만)
+      if(_sc||c.sec!==g.timerSec||c.upd!==g.timerUpd){ g.timerSec=c.sec; g.timerUpd=c.upd; g.timerRun=c.run; updateDetailHead(); }
     }).catch(function(e){ var aborted=ctrl&&ctrl.signal&&ctrl.signal.aborted; done(); if(!aborted)fail(); });
   }
   setInterval(function(){ if(_dt&&$("#detail")&&document.visibilityState==="visible"&&_dt.sport==="basketball")syncBskClock(_dt.g); else if(_bskClkReq&&(!_dt||_dt.sport!=="basketball"))bskClkAbort(); },5000);   // v694: 상세 닫힘·종목 전환 시 진행 중 요청 취소
