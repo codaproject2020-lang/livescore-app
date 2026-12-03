@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v710';
+const APP_VERSION = 'v711';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1238,6 +1238,11 @@ const _FB_STRICT_RE = /축구|풋볼|football|soccer|fútbol|futbol|futebol|fuss
 const _OTHER_SPORT_RE = /배구|volleyball|voleybol|vôlei|농구|basketball|basketbol|\bNBA\b|\bKBL\b|WKBL|야구|baseball|\bKBO\b|\bMLB\b|핸드볼|handball|하키|hockey|\bNHL\b|e스포츠|esports|테니스|tennis|골프|golf|배드민턴|badminton|탁구|당구|족구|풋살|futsal|럭비|rugby|크리켓|cricket/i;
 function _sportOk(it) { const tx = (it.title || '') + ' ' + (it.desc || ''); return !(_OTHER_SPORT_RE.test(tx) && !_FB_STRICT_RE.test(tx.replace(_OTHER_SPORT_RE, ' '))); }
 // 리그 섹션: 대회명이 종목 공용('컵'·'리그')일 수 있어 축구 단서가 있는 기사만(종목 오분류 방지). 여자 대회를 이유로 일괄 배제하지 않음(여자 제외는 기존 _EXCL_RE 정책 그대로).
+/* v711: EPL 리그 뉴스에 'Canadian Premier League' 기사가 섞인 경로 — 리그 검색어가 'Premier League'(국가명 제거)라 _relevant가 부분 일치로 통과.
+   → 선택 리그가 잉글랜드 프리미어 리그일 때만, 'Premier League' 앞에 다른 나라 수식어가 붙은 기사(캐나다·러시아·이집트 등)를 제외. 다른 리그·다른 판정은 그대로. */
+const _EPL_SEL_RE = /english\s*premier\s*league|잉글랜드\s*프리미어\s*리그|^premier\s*league$|\bEPL\b/i;
+const _FOREIGN_PL_RE = /\b(canadian|canada|russian|egyptian|ukrainian|israeli|kuwaiti|lebanese|bangladesh(?:i)?|welsh|cymru|northern\s+irish|nifl|hong\s*kong|maltese|armenian|belarusian|belarus|kazakh(?:stan)?|ghana(?:ian)?|nigeria(?:n)?|npfl|jamaica(?:n)?|barbados|bahrain(?:i)?|syrian|tanzanian|kenyan|zambian|zimbabwe(?:an)?|ugandan|ethiopian|mauritian|malawi(?:an)?|pakistan(?:i)?|indian|iraqi|iranian|jordanian|palestinian|libyan|singapore|scottish|south\s+african|australian\s+npl|caribbean|gibraltar|bhutan(?:ese)?|nepal(?:i)?|sri\s+lankan|afghan|tajik|kyrgyz|uzbek|cambodian|myanmar|solomon|fiji(?:an)?|vanuatu|samoa(?:n)?|tonga(?:n)?|papua)\s+premier\s+league\b|(?:캐나다|러시아|이집트|우크라이나|이스라엘|쿠웨이트|레바논|방글라데시|웨일스|북아일랜드|홍콩|몰타|아르메니아|벨라루스|카자흐스탄|가나|나이지리아|자메이카|바레인|시리아|탄자니아|케냐|잠비아|짐바브웨|우간다|에티오피아|인도|파키스탄|이라크|이란|요르단|팔레스타인|리비아|싱가포르|스코틀랜드|남아공|지브롤터)\s*프리미어\s*리그|\bCanPL\b/i;
+function _lgForeignOk(it, league) { if (!_EPL_SEL_RE.test(String(league || ''))) return true; const tx = (it.title || '') + ' ' + (it.desc || ''); return !_FOREIGN_PL_RE.test(tx); }
 function _leagueArticleOk(it) { const tx = (it.title || '') + ' ' + (it.desc || ''); return _isArticle(it) && _sportOk(it) && _FB_STRICT_RE.test(tx); }
 // 시기: 기준일(경기일 또는 오늘)에서 365일 넘은 기사는 팀·리그 섹션에 넣지 않음(동명 구단 과거 기사·지난 시즌 통계 방지).
 function _fresh(it, refTs, days) { if (!it || !it.ts) return true; const ref = refTs || Date.now(); return (ref - it.ts) <= (days || 365) * 86400000; }
@@ -1519,7 +1524,7 @@ app.get('/api/footballnews', async (req, res) => {
       // overview: 이번 경기 → 팀 → 리그 → 전체 축구(보조). 뒤 섹션에서 앞 섹션 스토리 중복 제거.
       const lgTermsO = _fbTermsForLang(Array.from(new Set([...leagueTerms, FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(league))] || '', FBNEWS_LEAGUE_KO[_fbNorm(_lgClean(leagueKo))] || ''].filter(Boolean))), lang);
       let leagueItems = [], rawLO = null;
-      if (lgTermsO.length) { const rawL = rawLO = await _gnewsSearch(_orPhrase(lgTermsO), gl); const BLK = /족구|풋살|당구/i; leagueItems = _dedupStory(rawL.filter(it => _relevant(it, [lgTermsO]) && !BLK.test((it.title || '') + ' ' + (it.desc || '')) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')) && _leagueArticleOk(it) && _fresh(it, matchTs, 365))).slice(0, 6).map(map); }
+      if (lgTermsO.length) { const rawL = rawLO = await _gnewsSearch(_orPhrase(lgTermsO), gl); const BLK = /족구|풋살|당구/i; leagueItems = _dedupStory(rawL.filter(it => _relevant(it, [lgTermsO]) && !BLK.test((it.title || '') + ' ' + (it.desc || '')) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')) && _leagueArticleOk(it) && _lgForeignOk(it, league) && _fresh(it, matchTs, 365))).slice(0, 6).map(map); }
       const seenToks = [...thisMatch, ...home, ...away].map(_tokset);
       leagueItems = leagueItems.filter(x => { const tk = _tokset(x); if (_simTo(tk, seenToks, 0.5)) return false; seenToks.push(tk); return true; });
       _scope(leagueItems, 'league');
@@ -1540,7 +1545,7 @@ app.get('/api/footballnews', async (req, res) => {
       const rawL = await _gnewsSearch(_orPhrase(lgTerms), gl);
       // 동일 문자열 타 종목 제거: 'J1리그'는 족구 리그와 문자열 충돌 → 명백한 비축구 도메인어 블록.
       const BLOCK = /족구|풋살|당구|e스?포츠|배구리그|농구리그/i;
-      const leagueItems = _dedupStory(rawL.filter(it => { const tx = (it.title || '') + ' ' + (it.desc || ''); return _relevant(it, [lgTerms]) && !BLOCK.test(tx) && !_EXCL_RE.test(tx) && _leagueArticleOk(it) && _fresh(it, 0, 365); })).slice(0, 10).map(map);
+      const leagueItems = _dedupStory(rawL.filter(it => { const tx = (it.title || '') + ' ' + (it.desc || ''); return _relevant(it, [lgTerms]) && !BLOCK.test(tx) && !_EXCL_RE.test(tx) && _leagueArticleOk(it) && _lgForeignOk(it, league) && _fresh(it, 0, 365); })).slice(0, 10).map(map);
       _scope(leagueItems, 'league');
       const stL = { league: _secSt([rawL], leagueItems) }, atL = { league: _secAt([rawL]) };
       let general = [];
@@ -1557,7 +1562,7 @@ app.get('/api/footballnews', async (req, res) => {
     let leagueNews = [], rawLT = null;
     if (direct.length < 3 && leagueTerms.length) {
       const rawL = rawLT = await _gnewsSearch(_orPhrase(leagueTerms), gl);
-      leagueNews = _scope(_dedupStory(rawL.filter(it => _relevant(it, [leagueTerms]) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')) && _leagueArticleOk(it) && _fresh(it, 0, 365))).slice(0, 6).map(map), 'league');
+      leagueNews = _scope(_dedupStory(rawL.filter(it => _relevant(it, [leagueTerms]) && !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')) && _leagueArticleOk(it) && _lgForeignOk(it, league) && _fresh(it, 0, 365))).slice(0, 6).map(map), 'league');
     }
     const stT = { direct: _secSt([rawT], direct), league: rawLT ? _secSt([rawLT], leagueNews) : 'skipped' }, atT = { direct: _secAt([rawT]), league: rawLT ? _secAt([rawLT]) : '' };
     let generalT = [];
