@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v721';
+const APP_VERSION = 'v722';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1510,7 +1510,10 @@ app.get('/api/footballnews', async (req, res) => {
   const _nowTs = Date.now();
   const _commonOk = (it, k) => { if (!_newsItemOk(it)) return false; if (_isMatchMode) return (_nowTs - it.ts) <= 30 * 86400000; return true; };
   const _recentFirst = arr => { if (!_isMatchMode) return arr; const a = arr.filter(it => _nowTs - it.ts <= 7 * 86400000), b = arr.filter(it => _nowTs - it.ts > 7 * 86400000); return a.concat(b); };
-  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(_recentFirst(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k)))); }); if (_isMatchMode) { /* v721: 경기 상세 뉴스는 대표사진이 확보된 기사만(12/3 지시 '사진 안 나오는 뉴스 절대 없어야 함'). 사진 없는 기사는 표시하지 않고 건수만 진단값(noPhoto)으로. 다른 화면은 그대로 */ const _np = {}; ['thisMatch', 'h2h', 'home', 'away', 'league'].forEach(k => { if (!Array.isArray(o[k])) return; const before = o[k].length; o[k] = o[k].filter(it => /^https:\/\//.test(String(it.image || ''))); if (before - o[k].length) _np[k] = before - o[k].length; }); if (Object.keys(_np).length) o.noPhoto = _np; o.general = []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
+  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(_recentFirst(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k)))); }); if (_isMatchMode) { /* v721: 경기 상세 뉴스는 대표사진이 확보된 기사만(12/3 지시 '사진 안 나오는 뉴스 절대 없어야 함'). 사진 없는 기사는 표시하지 않고 건수만 진단값(noPhoto)으로. 다른 화면은 그대로 */ /* v722 (12/4 지시 '엠블럼+전체뉴스'): 사진 없는 관련 기사는 빼지 않고 화면에서 해당 팀·리그 엠블럼을 대표이미지로 표시(noPhoto=그 건수, 진단용).
+         http 사진은 화면에서 깨지므로 비움. 전체 축구 뉴스(general)는 관련 기사가 0건일 때만, 사진 있는 기사만. */
+      const _np = {}; ['thisMatch', 'h2h', 'home', 'away', 'league'].forEach(k => { if (!Array.isArray(o[k])) return; o[k].forEach(it => { if (!/^https:\/\//.test(String(it.image || ''))) { it.image = ''; _np[k] = (_np[k] || 0) + 1; } }); }); if (Object.keys(_np).length) o.noPhoto = _np;
+      o.general = Array.isArray(o.general) ? o.general.filter(it => /^https:\/\//.test(String(it.image || ''))).slice(0, 8) : []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
   try {
     if (mode === 'match' || mode === 'overview') {
       if (!teamTerms.length || !oppTerms.length) return res.json({ ok: false, mode, reason: 'need both teams', h2h: [], thisMatch: [], home: [], away: [], league: [], general: [] });
@@ -1558,7 +1561,8 @@ app.get('/api/footballnews', async (req, res) => {
       if (mode === 'match') {
         await Promise.all([_resolveList(thisMatch), _resolveList(home), _resolveList(away)]);
         let generalM = [];
-        /* v718: 경기 화면은 종목 일반(ESPN) 대체 기사를 조회하지 않음 */
+        /* v722 (12/4 지시): 관련 기사가 하나도 없을 때만 '전체 축구 뉴스'(ESPN, 사진 있는 기사) — 화면에 '이 경기·팀 기사 아님' 표기. Google 호출 없음 */
+        try { const g = await _sportGeneral('soccer', [...thisMatch, ...home, ...away].map(x => x.title), 8); generalM = g.items; stM.general = g.st; } catch (e) {}   // v722: ESPN 축구 뉴스 항상 함께(12/4 지시)
         return send({ ok: true, mode, homeName: lang === 'ko' ? (teamKo || team) : team, awayName: lang === 'ko' ? (oppKo || opp) : opp, lang, h2h: linkFirst(thisMatch), thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), general: generalM, status: stM, fetchedAt: atM });
       }
       // overview: 이번 경기 → 팀 → 리그 → 전체 축구(보조). 뒤 섹션에서 앞 섹션 스토리 중복 제거.
@@ -1571,7 +1575,9 @@ app.get('/api/footballnews', async (req, res) => {
       stM.league = rawLO ? _secSt([rawLO], leagueItems) : 'skipped'; atM.league = rawLO ? _secAt([rawLO]) : '';
       let general = [];
       const total = thisMatch.length + home.length + away.length + leagueItems.length;
-      void total;   /* v718: 경기 화면은 종목 일반(ESPN) 대체 기사를 조회·표시하지 않음(무관 기사 노출 원인, 12/3 승인) */
+      /* v722 (12/4 지시): 관련 기사 0건일 때만 '전체 축구 뉴스'(ESPN·사진) 보조 표시 — v718에서 뺀 것을 사용자 지시로 이 조건에서만 복원. Google 호출 없음 */
+      /* v722 (12/4 추가 지시 'ESPN으로 가져올 수 있는 뉴스 다 가져와'): 관련 기사 유무와 관계없이 ESPN 축구 뉴스(사진)를 '전체 축구 뉴스'로 아래에 함께 — 위 섹션과 같은 기사는 제외. ESPN 피드 10분 캐시, Google 호출 없음 */
+      try { const g = await _sportGeneral('soccer', [...thisMatch, ...home, ...away, ...leagueItems].map(x => x.title), 8); general = g.items; stM.general = g.st; } catch (e) {}   /* v718: 경기 화면은 종목 일반(ESPN) 대체 기사를 조회·표시하지 않음(무관 기사 노출 원인, 12/3 승인) */
       await Promise.all([_resolveList(thisMatch), _resolveList(home), _resolveList(away), _resolveList(leagueItems)]);
       return send({ ok: true, mode, homeName: lang === 'ko' ? (teamKo || team) : team, awayName: lang === 'ko' ? (oppKo || opp) : opp, lang, leagueName: lang === 'ko' ? (leagueKo || league) : league, thisMatch: linkFirst(thisMatch), home: linkFirst(home), away: linkFirst(away), league: linkFirst(leagueItems), general, status: stM, fetchedAt: atM });
     }
