@@ -1417,6 +1417,20 @@ html[data-theme="dark"] .hm-tm .hm-tl{background:#232f46}
 .unilive{padding-top:6.5px;padding-bottom:6.5px}
 .bmcar .bmc.bmc-next{padding-top:9px;padding-bottom:10px}
 .league > .lg-h.lg-h-mls{background:#e3f0fd}
+/* v714: 진행 경기 수 배지 */
+.hm-sphead .hm-spcnt{font-size:11.5px;font-weight:700;color:var(--red);background:rgba(225,29,72,.08);border-radius:10px;padding:1px 7px;white-space:nowrap}
+/* v714: 상단 로고 잘림 방지(로그인 이름·언어 버튼이 길거나 폭이 좁은 기기) — 로고는 줄지 않고, 줄어드는 쪽은 언어·로그인 글자(말줄임) */
+.topbar .brand{flex:0 0 auto;overflow:visible}
+.topbar .brand .logo{white-space:nowrap}
+.topbar .brand .tagline{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .sp{flex:1 1 0;min-width:0}
+.topbar .langbtn{flex:0 1 auto;min-width:0}
+.topbar .loginbtn{flex:0 1 auto;min-width:0;overflow:hidden}
+.topbar #btnLoginTx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .iconbtn{flex:none}
+@media (max-width:440px){ .topbar{gap:6px} }
+@media (max-width:400px){ .topbar .langbtn .lnm{display:none} }   /* 좁은 폰: 언어 버튼은 국기+▼만(‘한…’ 잘림 대신) */
+@media (max-width:374px){ .topbar{padding-left:12px;padding-right:12px} .topbar .iconbtn{width:34px;height:34px} }
 </style>
 </head>
 <body>
@@ -2272,19 +2286,28 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var viewAll=tl({en:"View all",ko:"전체 보기",ja:"すべて見る",zh:"查看全部",es:"Ver todo",hi:"सभी देखें",vi:"Xem tất cả",th:"ดูทั้งหมด",ru:"Все",de:"Alle ansehen",fr:"Voir tout",it:"Vedi tutto"});
     var anySport=false;
     SPORTS.forEach(function(sp){
-      var sl=(games||[]).filter(function(g){ if((g.sport||"")!==sp.k)return false; if(isYouthGame(g)||isDeadGame(g))return false; var st=stateOf(g); if(st==="finished")return false; if(st==="live")return !isStaleLive(g); return true; });
-      if(eff==="live") sl=sl.filter(function(g){ return stateOf(g)==="live"; });
+      var sl;
+      if(eff==="live"){
+        /* v714 (A): 홈 '진행 중' 종목별 목록 = '전체 경기 → 진행 중'과 같은 기준(stateOf==="live", 같은 날짜 데이터).
+           운영 v712 실측(12/3 08:58Z): 축구 진행 3경기(웨일스 여 U19–스페인 여 U19, THA U21 2경기)·농구 U22 1경기가 isYouthGame 필터로 빠져 홈엔 농구 1경기만 보였음.
+           유스·연령별은 목록에서 빼지 않고 정렬(heroCmp)에서만 뒤로. 공급사 종료·연기·취소(isDeadGame)는 라이브로 넣지 않음. 오래된 0:0 의심 경기는 맨 뒤. */
+        sl=(games||[]).filter(function(g){ return (g.sport||"")===sp.k&&stateOf(g)==="live"&&!isDeadGame(g); });
+        if(!sl.length) return;
+        anySport=true; sl.sort(heroCmp); sl.sort(function(a,b){ return (isStaleLive(a)?1:0)-(isStaleLive(b)?1:0); });
+      } else {
+      sl=(games||[]).filter(function(g){ if((g.sport||"")!==sp.k)return false; if(isYouthGame(g)||isDeadGame(g))return false; var st=stateOf(g); if(st==="finished")return false; if(st==="live")return !isStaleLive(g); return true; });
       if(!sl.length) return;
       anySport=true; sl.sort(heroCmp);
+      }
       var wrap=el("div","hm-spwrap");
-      var hd=el("div","hm-sphead"); hd.innerHTML='<span class="hm-spic">'+sp.ic+'</span><span class="hm-spnm">'+esc(t(sp.k))+'</span>';
+      var hd=el("div","hm-sphead"); hd.innerHTML='<span class="hm-spic">'+sp.ic+'</span><span class="hm-spnm">'+esc(t(sp.k))+'</span>'+(eff==="live"?'<span class="hm-spcnt" data-n="'+sl.length+'">● '+sl.length+'</span>':'');   /* v714: 카드 12개 제한과 별개로 실제 진행 경기 수 */
       var more=el("button","hm-more",viewAll+' ›');
-      more.onclick=(function(k){ return function(){ S.sport=k; S.filter="all"; S.leagueF=""; S.country=""; S.screen="home"; S.base="home"; render(); }; })(sp.k);
+      more.onclick=(function(k,f){ return function(){ S.sport=k; S.filter=f; S.leagueF=""; S.country=""; S.screen="home"; S.base="home"; render(); }; })(sp.k, eff==="live"?"live":"all");   /* v714: 진행 중에서 누르면 같은 종목·진행 중으로 */
       hd.appendChild(more); wrap.appendChild(hd);
       var track=el("div","hm-track"); sl.slice(0,12).forEach(function(g){ track.appendChild(hmFixture(g,true)); }); hsBind(track,"hmtrk:"+sp.k); wrap.appendChild(track);
       v.appendChild(wrap);
     });
-    if(!anySport){ v.appendChild(el("div","hm-empty",'<span class="e-ic">📭</span>'+t("m_noSched"))); }
+    if(!anySport){ v.appendChild(el("div","hm-empty",'<span class="e-ic">📭</span>'+(eff==="live"?t("noLiveNow"):t("m_noSched")))); }   /* v714: 진행 0경기는 '진행 중인 경기 없음' */
     if(S.scroll){ window.scrollTo(0,S.scroll); S.scroll=0; }
   }
   function renderAllHome(){
