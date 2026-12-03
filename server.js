@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v718';
+const APP_VERSION = 'v719';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1399,7 +1399,7 @@ async function _resolveGNews(link) {
     const ctrl1 = new AbortController(); const to1 = setTimeout(() => ctrl1.abort(), 5000);
     const r1 = await fetch('https://news.google.com/articles/' + id, { headers: _GHDR, signal: ctrl1.signal });
     const html = await r1.text(); clearTimeout(to1);
-    if (r1.status === 429 || r1.status === 503) { _gn429Until = Date.now() + 10 * 60e3; out.via = 'gnews-' + r1.status; _gnDiagPush({ q: 'resolve', status: 'resolve-blocked-' + r1.status, items: 0, origin: _gOrigin() }); _gnTrip('resolve-blocked-' + r1.status); }   // v688: 원문해석 차단도 공통 보호 상태로   // v680: 운영 실측 원인 — 일본어 기사 원문 해결 단계에서 429 → 원문 주소·이미지 미취득
+    if (r1.status === 429 || r1.status === 503) { _gn429Until = Date.now() + 10 * 60e3; out.via = 'gnews-' + r1.status; _gnDiagPush({ q: 'resolve', status: 'resolve-blocked-' + r1.status, items: 0, origin: _gOrigin() }); _gnTrip('resolve-blocked-' + r1.status); }   // v688: 원문해석 차단도 공통 보호 상태로. v719 검토: 운영 12/3 14:31:06Z 검색(RSS) 자체도 10분 휴지 뒤 2번째 요청에서 429 → 검색·변환 모두 같은 서버 IP 제한으로 판단, 분리하지 않고 기존 보호 유지
     const sg = html.match(/data-n-a-sg="([^"]+)"/); const ts = html.match(/data-n-a-ts="([^"]+)"/);
     if (sg && ts && _gTake('resolve-rpc')) {
       // 2) batchexecute RPC
@@ -1532,8 +1532,13 @@ app.get('/api/footballnews', async (req, res) => {
       const tmToks = thisMatch.map(_tokset); const tmKeys = thisMatch.map(_keyset);
       const inTm = it => { const a = _tokset(it), k = _keyset(it); return tmToks.some((t, i) => _jac(a, t) >= 0.5 || _sharedKeys(k, tmKeys[i]) >= 2); };
       // 3) 팀 뉴스(성인팀, 도시 동명이의 제거) — 이번 경기 기사(유사·같은 소식 포함)는 제외.
-      const home = _dedupStory(_teamNews(_dedup(rawH), teamTerms, matchTs)).filter(it => !inTm(it)).slice(0, 5).map(map);
-      const away = _dedupStory(_teamNews(_dedup(rawA), oppTerms, matchTs)).filter(it => !inTm(it)).slice(0, 5).map(map);
+      /* v719: 공급원 장애 격리 — Google 검색이 막혀도 ESPN 축구 피드(구글과 무관, 10분 캐시)에서 '해당 팀명이 제목·요약에 있는' 기사만 팀 섹션에 함께 사용.
+         팀과 무관한 ESPN 일반 기사 대체 표시는 계속 하지 않음(v718). 언어 표기(외국어 기사)는 기존 규칙 그대로. */
+      let espnRel = [];
+      try { const ef = await _newsFeedItems('soccer'); espnRel = (ef.items || []).map(it => Object.assign({}, it, { source: it.source || 'ESPN' })); } catch (e) { espnRel = []; }
+      const _espnFor = terms => _teamNews(espnRel.filter(it => _relevant(it, [terms.filter(t => /[a-z]/i.test(t))])), terms, matchTs);
+      const home = _dedupStory(_teamNews(_dedup([...rawH, ..._espnFor(teamTerms)]), teamTerms, matchTs)).filter(it => !inTm(it)).slice(0, 5).map(map);
+      const away = _dedupStory(_teamNews(_dedup([...rawA, ..._espnFor(oppTerms)]), oppTerms, matchTs)).filter(it => !inTm(it)).slice(0, 5).map(map);
       _scope(thisMatch, 'match'); _scope(home, 'team'); _scope(away, 'team');
       const stM = { thisMatch: _secSt([rawVs, rawH, rawA], thisMatch), home: _secSt([rawH], home), away: _secSt([rawA], away) };
       const atM = { thisMatch: _secAt([rawVs, rawH, rawA]), home: _secAt([rawH]), away: _secAt([rawA]) };
