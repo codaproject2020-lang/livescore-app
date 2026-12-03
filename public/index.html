@@ -2202,11 +2202,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var isDemo=!!S.demo[key()];
     if(isDemo) v.appendChild(el("div","demo",tl({en:"Sample data for preview — real data shown when live.",ko:"예시 데이터 (서버 연결 시 실데이터로 표시)",ja:"サンプルデータ（本番では実データ）",zh:"示例数据（上线后显示实时数据）",es:"Datos de ejemplo (reales al conectar)",hi:"नमूना डेटा (लाइव पर असली)",vi:"Dữ liệu mẫu (thật khi phát trực tiếp)",th:"ข้อมูลตัวอย่าง (จริงเมื่อออนไลน์)",ru:"Пример данных (реальные онлайн)",de:"Beispieldaten (live echt)",fr:"Données d'exemple (réelles en direct)",it:"Dati di esempio (reali in diretta)"})));
     // 1) 오늘의 빅매치(대형 군청 카드 1개) — 기존 선정·클릭 그대로
-    var hero=games?pickHero(games):null;
+    var eff=S.filter; if(!["all","live","fav"].includes(eff)){ eff="all"; S.filter="all"; }   // v708: 필터를 먼저 정해 대표 카드에도 적용
+    var hero=games?pickHero(games,eff==="live"):null;
     if(hero) v.appendChild(allBig(hero));
     var heroId=hero?((hero.sport||"")+":"+hero.id):"";
     // 2) 필터칩: 진행 중 / 전체 / 관심 경기
-    var eff=S.filter; if(!["all","live","fav"].includes(eff)){ eff="all"; S.filter="all"; }
     var f=el("div","filters hm-filters");
     [["live",t("inplay")],["all",t("all")],["fav",t("favGames")]].forEach(function(x){
       var b=el("button","fbtn"+(S.filter===x[0]?" on":""),x[1]);
@@ -2235,8 +2235,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(st==="scheduled"){ var kt=g.date?new Date(g.date).getTime():0; return kt&&kt<=nowT+6*3600e3&&kt>=nowT-10*60e3; }
       return false; });
     if(eff==="live") feat=feat.filter(function(g){ return stateOf(g)==="live"; });
-    feat.sort(heroCmp);
-    var featList=feat.filter(function(g){ return gidOf(g)!==heroId; }).slice(0,8);
+    feat.sort(uniCmp);                                              // v708: 통합 홈 전용 우선순위(정렬 → 대표 카드와 중복 제거 → 8개 제한)
+    var _seenF={}; var featList=feat.filter(function(g){ var k=gidOf(g); if(k===heroId||_seenF[k])return false; _seenF[k]=1; return true; }).slice(0,8);
     var anyLive=(games||[]).some(function(g){ return stateOf(g)==="live"&&allIsMain(g)&&!isStaleLive(g); });
     // 주요 경기 조건에 맞는 경기가 없으면 섹션(제목+안내박스+여백)을 통째로 숨기고 '종목별 경기'가 바로 이어지게 한다.
     //   (로딩·조회 실패·연결 끊김은 위에서 이미 분기 처리됨 → 이 숨김과 구분. 선정·필터·데이터 로직은 그대로.)
@@ -2687,6 +2687,30 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(pa===1)return (ta||1e15)-(tb||1e15);                         // 예정은 임박순
     return (tb||0)-(ta||0);                                         // 진행은 최신
   }
+  /* v708 (v707 후속 §1, 사용자 승인 2026-12-03 "축구 우선으로 변경"): 통합 홈 '오늘의 빅매치'·'주요 경기' 전용 우선순위.
+     원인 — 두 곳 모두 heroCmp(종목 '내부' 순번 → 결승 → 관심 팀 → 진행 상태)를 종목 '사이'에도 그대로 써서
+       NBA(0)·NHL(0) 예정이 EPL(3) 진행 중보다 앞섰고, 대표 카드는 '진행 중' 필터 전에 뽑혀 예정 NBA가 남음.
+     조치 — 통합 홈에서만 단계 비교 후 기존 heroCmp로 동률 정렬:
+       0 주요 축구(5대 리그·UCL·주요 성인 공식 A매치) 진행 중 → 1 주요 축구 60분 이내 시작 → 2 그 밖의 진행 중 → 3 그 밖의 예정.
+     종목 탭(농구 NBA 1순위 등)·리그 순번 표·6시간 후보 범위·여자/U23 규칙은 그대로(이 함수는 통합 홈 두 곳에서만 사용). */
+  var UNI_SOON_MS=60*60*1000;
+  function isMajorFb(g){
+    if(!g||(g.sport||S.sport)!=="football") return false;
+    if(isWomenGame(g)||isYouthGame(g)) return false;
+    var r=heroCompRank(g);
+    if(r===0) return isSeniorIntlGame(g)&&!FRIENDLY_RE.test(String(g.league||""));   // 주요 성인 공식 A매치
+    return r===1||(r>=3&&r<=7);                                                         // UCL(1)·EPL·라리가·세리에A·분데스리가·리그1(3~7)
+  }
+  function uniTier(g){
+    var live=stateOf(g)==="live";
+    if(isMajorFb(g)){
+      if(live) return 0;
+      var ts=g.date?new Date(g.date).getTime():0;
+      if(ts&&ts-Date.now()<=UNI_SOON_MS) return 1;
+    }
+    return live?2:3;
+  }
+  function uniCmp(a,b){ var ta=uniTier(a), tb=uniTier(b); if(ta!==tb) return ta-tb; return heroCmp(a,b); }
   // ✅ 빅매치·주요경기 공통 자격검사(모든 선정 함수 앞단 동일 적용) — 시간만 보고 상태를 만들지 않는다.
   //    진행: 최신 상태가 확인된(오래된 0:0 의심 아님) 라이브만. 예정: 지금부터 6시간 이내 '시작 전'만.
   //    종료·취소·연기·중단은 제외. 시작시각이 지났는데도 예정으로 남으면 상태 미확인 → 확인 전까지 추천 제외
@@ -2715,14 +2739,15 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 운영자 수동 지정 핀(sport:id) — /api/config.bigPin 또는 localStorage(lu_bigpin)
   function heroPinId(){ try{ return String(window.__bigPin||localStorage.getItem("lu_bigpin")||"").trim(); }catch(e){ return ""; } }
   // 🏅 대표 경기 1개 선정(운영자 핀 우선 → 중요도 최상위). 종료·취소 핀은 무시하고 다음 후보로 교체.
-  function pickHero(games){
+  function pickHero(games,liveOnly){
     if(!games||!games.length)return null;
+    var ok=function(g){ return heroEligible(g)&&(!liveOnly||stateOf(g)==="live"); };   // v708: '진행 중' 필터면 대표 카드도 진행 중만(수동 지정 예정 카드 포함 제외)
     var pin=heroPinId();
     if(pin){ var pg=games.filter(function(g){ return ((g.sport||"")+":"+g.id)===pin; })[0];
-      if(pg && heroEligible(pg)) return pg; }
-    var cand=games.filter(heroEligible);
+      if(pg && ok(pg)) return pg; }                                // 운영자 수동 지정(유효할 때만) — 자동 선정보다 우선
+    var cand=games.filter(ok);
     if(!cand.length)return null;
-    cand.sort(heroCmp);
+    cand.sort(uniCmp);                                             // v708: 통합 홈 전용 우선순위
     return cand[0];
   }
   // 빅매치 선정: 진행 중 주요 국제경기 → 주요 프로리그 → 곧 시작할 주요 경기.
@@ -4047,7 +4072,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       h+='<div id="ovEvents"></div>';   // ⚽ 이벤트(주요 기록 다음)
       h+='<div id="ovInjury"></div>';   // 🩹 부상·결장 정보(실데이터 있을 때만)
     } else if(sport==="football"){
-      h+='<div class="ov-jump"><button class="ovj" data-go="lineup">👥 '+t("lineup")+' ›</button></div>';
+      /* v708 (§2 예정 라인업 바로가기 무반응): 예정 경기 바로가기는 조건 없이 그렸지만 라인업 탭은 cov.lineup(공급사 라인업 수신 표시, 예정 경기 대부분 0)일 때만 생겨
+         버튼을 눌러도 computeTabs가 없는 탭을 개요로 되돌림. → 탭이 실제로 있을 때만 버튼, 없으면 '아직 발표 전' 안내(확정 선수로 표시하지 않음). */
+      var _covS=g.cov, _luS=(!_covS||_covS.lineup), _avS=(_dt&&_dt.avail)||{};
+      if(_luS&&_avS.lineup!==false) h+='<div class="ov-jump"><button class="ovj" data-go="lineup">👥 '+t("lineup")+' ›</button></div>';
+      else h+='<div class="ov-jump"><span class="ovj-off" style="display:inline-block;padding:6px 10px;border-radius:14px;background:#f1f3f6;color:#6b7380;font-size:13px">👥 '+tl({en:"Lineups not announced yet",ko:"선발 라인업 아직 발표 전",ja:"スタメン未発表",zh:"首发尚未公布",es:"Alineaciones aún no anunciadas",hi:"लाइनअप अभी घोषित नहीं",vi:"Chưa công bố đội hình",th:"ยังไม่ประกาศรายชื่อตัวจริง",ru:"Составы ещё не объявлены",de:"Aufstellungen noch nicht bekannt",fr:"Compositions pas encore annoncées",it:"Formazioni non ancora annunciate"})+'</span></div>';
     }
     // 농구 개요: 쿼터 표 + 팀 통계 게이지(경쟁사 구성) + 데이터 탭 바로가기
     if(sport==="basketball"){
@@ -6243,6 +6272,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   }
   function loadVolleyOverview(g){
     var live=stateOf(g)==="live"; var ss=g.setScores||[];
+    /* v708 (§2 과거 배구 개요 세트 공란): 팀 최근 전적에서 연 종료 경기는 teamgames 행에 세트별 점수가 없고(구 API-Sports periods 전용 경로),
+       종료 경기는 상세 동기화(syncDetailScore)도 건너뛰어 기록 탭과 같은 원본(/api/volleyball/live score p1..p5)을 읽지 않았음.
+       → 세트 점수가 비어 있는 TheSports 종료 경기는 같은 경기 ID로 1회만 그 원본을 읽어 채움(제공된 세트만, 임의 숫자 없음). */
+    if(!ss.length&&stateOf(g)==="finished"&&String(g.id).indexOf("ts")===0&&!g._vbSetTried){ g._vbSetTried=1; syncVolleyLive(g); }
     var h='<div class="dt-sec-t">'+tl({en:"Set scores",ko:"세트별 점수",ja:"セット別スコア",zh:"各局比分",es:"Puntos por set",hi:"सेट स्कोर",vi:"Điểm từng set",th:"คะแนนแต่ละเซต",ru:"Счёт по сетам",de:"Satzergebnisse",fr:"Scores par set",it:"Punteggi set"})+'</div>'+vbSetsTable(g);
     // 완료/진행 경기인데 세트별 점수 데이터가 비어 있으면 '미제공'으로 안내(임의 숫자로 채우지 않음)
     if(!ss.length && (live||stateOf(g)==="finished")){ h+='<div class="dt-empty" style="padding:10px 2px;color:var(--muted,#888);font-size:13px">'+tl({en:"Per-set scores not provided",ko:"세트별 점수 미제공",ja:"セット別スコア未提供",zh:"未提供各局比分",es:"Puntos por set no disponibles",hi:"सेट स्कोर उपलब्ध नहीं",vi:"Không có điểm từng set",th:"ไม่มีคะแนนแต่ละเซต",ru:"Счёт по сетам недоступен",de:"Satzergebnisse nicht verfügbar",fr:"Scores par set indisponibles",it:"Punteggi per set non disponibili"})+'</div>'; }
@@ -6290,8 +6323,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var segs='<div class="st-seg"><button class="'+(_vbStatSel===0?"on":"")+'" data-s="0">'+t("filterAll")+'</button>';
     for(var i=1;i<=nSets;i++){ segs+='<button class="'+(_vbStatSel===i?"on":"")+'" data-s="'+i+'">'+i+'S</button>'; }
     segs+='</div>';
-    // TheSports 배구 스탯 id: 1=에이스,2=서브범실,3=총득점,4=최다연속,5=타임아웃,6=서브득점,7=서브시도,8=서브%,9=리시브득점,10=리시브시도,11=리시브%
-    var tp=pr(3), sv=pr(6), svA=pr(7), svR=pr(8), rc=pr(9), rcA=pr(10), rcR=pr(11), ace=pr(1), serr=pr(2), mx=pr(4), to=pr(5);
+    // v708: id 2·4 정의 정정 — 운영 원본 13경기 대조에서 id2 전체값=세트별 최댓값(26/26), id4 전체값=세트별 합(26/26), id4=0인데 그 세트 득점 있음 5건 → 2=최다 연속 득점, 4=서브 범실.
+    //   (Omsk 0–3 Dynamo: AiScore 서브 범실 2–10·최다 연속 4–8과 일치)
+    // TheSports 배구 스탯 id: 1=에이스,2=최다연속,3=총득점,4=서브범실,5=타임아웃,6=서브득점,7=서브시도,8=서브%,9=리시브득점,10=리시브시도,11=리시브%
+    var tp=pr(3), sv=pr(6), svA=pr(7), svR=pr(8), rc=pr(9), rcA=pr(10), rcR=pr(11), ace=pr(1), serr=pr(4), mx=pr(2), to=pr(5);
     var L={ace:tl({en:"Aces",ko:"에이스",ja:"エース",zh:"发球得分",es:"Aces",hi:"ऐस",vi:"Ace",th:"เอซ",ru:"Эйсы",de:"Asse",fr:"Aces",it:"Ace"}),
       serr:tl({en:"Service errors",ko:"서브 범실",ja:"サーブミス",zh:"发球失误",es:"Errores de saque",hi:"सर्विस त्रुटि",vi:"Lỗi giao bóng",th:"เสิร์ฟเสีย",ru:"Ошибки подачи",de:"Aufschlagfehler",fr:"Fautes au service",it:"Errori al servizio"}),
       to:tl({en:"Timeouts",ko:"타임아웃",ja:"タイムアウト",zh:"暂停",es:"Tiempos muertos",hi:"टाइमआउट",vi:"Hội ý",th:"ไทม์เอาต์",ru:"Тайм-ауты",de:"Auszeiten",fr:"Temps morts",it:"Timeout"}) };

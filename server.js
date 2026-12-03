@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v707';
+const APP_VERSION = 'v708';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -839,7 +839,12 @@ function _pageStatus(url) { const c = ogCache.get(url); return c ? (c.st || '') 
 async function fetchOgImage(url) {
   if (!url) return '';
   const c = ogCache.get(url);
-  if (c && Date.now() - c.t < 86400000) return c.img;   // 1일 캐시
+  /* v708 (후속 §3): 일시 실패(403·429·5xx·시간초과 = 'unverified')로 빈 이미지가 1일 캐시되어 사진이 하루 동안 복구되지 않았고,
+     만료 뒤 재조회가 일시 실패하면 이미 확보했던 같은 기사 이미지가 ''로 덮였음.
+     → 일시 실패는 15분만 캐시, 같은 주소의 이전 정상 이미지가 있으면 유지(다른 기사·팀 사진으로 대체하지 않음). */
+  if (c && Date.now() - c.t < ((c.st === 'unverified' && !c.img) ? 900000 : 86400000)) return c.img;
+  const _prevImg = (c && c.img) || '';
+  const _soft = () => { _ogSet(url, _prevImg, 'unverified'); return _prevImg; };
   try {
     const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4500);
     let cur = url, r = null;
@@ -851,9 +856,9 @@ async function fetchOgImage(url) {
       cur = new URL(loc, cur).href; r = null;
     }
     clearTimeout(to);
-    if (!r) { _ogSet(url, '', 'unverified'); return ''; }
+    if (!r) return _soft();
     if (r.status === 404 || r.status === 410) { _ogSet(url, '', 'notfound'); return ''; }
-    if (r.status === 403 || r.status === 429 || r.status >= 500) { _ogSet(url, '', 'unverified'); return ''; }
+    if (r.status === 403 || r.status === 429 || r.status >= 500) return _soft();
     const html = (await r.text()).slice(0, 60000);   // head 영역만 보면 충분
     let _st = 'ok';
     const _tt = (html.match(/<title[^>]*>([\s\S]{0,300}?)<\/title>/i) || [])[1] || '';
@@ -868,7 +873,7 @@ async function fetchOgImage(url) {
     if (img) { try { img = new URL(img, r.url || url).href; if (!/^https?:\/\//.test(img)) img = ''; } catch (e) { img = ''; } }
     _ogSet(url, img, _st);
     return img;
-  } catch (e) { _ogSet(url, '', 'unverified'); return ''; }
+  } catch (e) { return _soft(); }
 }
 // 축구 메인 편중 완화: 제목으로 대회를 추정해 상단 N개에 여러 대회가 보이도록 재정렬(동일 대회 ≤cap).
 //   기사·출처·링크는 그대로 두고 순서만 조정. 다른 대회 기사가 부족하면 확보된 기사로 채움(중복 없음).
