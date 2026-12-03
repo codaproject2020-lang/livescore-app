@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v719';
+const APP_VERSION = 'v720';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1251,7 +1251,8 @@ function _newsItemOk(it) { return !!it && _isArticle(it) && _tsValid(it); }
    ③ 팀 섹션은 게시일 상한이 없어 2013년 동명 구단 기사 통과. → 종목 단서·기사 유형·게시 시기를 별도 판정. */
 const _FB_STRICT_RE = /축구|풋볼|football|soccer|fútbol|futbol|futebol|fussball|fußball|calcio|サッカー|足球|\bFC\b|\bF\.C\.|K리그|J리그|Jリーグ|中超|프리미어리그|라리가|분데스리가|세리에\s?A|리그앙|챔피언스리그|유로파리그|컨퍼런스리그|premier league|la ?liga|bundesliga|serie a\b|ligue 1|champions league|europa league|conference league|\bMLS\b|eredivisie|s[üu]per lig|liga mx|brasileir|k ?league|j\.? ?league|a-league|fa cup|\bEFL\b|copa del rey|dfb-pokal|coppa italia|coupe de france|t[üu]rkiye kupas|ziraat|골키퍼|해트트릭|페널티킥|프리킥|코너킥|오프사이드|공격수|미드필더|수비수|스트라이커|윙어|센터백|풀백|선제골|결승골|동점골|멀티골|추가골|자책골|goalkeeper|striker|midfielder|defender|hat-?trick|clean sheet|futbolcu|teknik direkt[öo]r|\bgol(ü|e|es|s)?\b/i;
 const _OTHER_SPORT_RE = /배구|volleyball|voleybol|vôlei|농구|basketball|basketbol|\bNBA\b|\bKBL\b|WKBL|야구|baseball|\bKBO\b|\bMLB\b|핸드볼|handball|하키|hockey|\bNHL\b|e스포츠|esports|테니스|tennis|골프|golf|배드민턴|badminton|탁구|당구|족구|풋살|futsal|럭비|rugby|크리켓|cricket/i;
-function _sportOk(it) { const tx = (it.title || '') + ' ' + (it.desc || ''); return !(_OTHER_SPORT_RE.test(tx) && !_FB_STRICT_RE.test(tx.replace(_OTHER_SPORT_RE, ' '))); }
+function _sportOk(it) { if (it && it._feedSport === 'soccer') return true;   // v720: ESPN '축구' 피드에서 온 기사는 종목이 이미 축구로 확정('handball'=핸드볼 반칙 등 축구 용어로 오판 방지, 운영 12/3 'Gyökeres handball vs. Man City' 제외 재현). 다른 경로는 그대로
+  const tx = (it.title || '') + ' ' + (it.desc || ''); return !(_OTHER_SPORT_RE.test(tx) && !_FB_STRICT_RE.test(tx.replace(_OTHER_SPORT_RE, ' '))); }
 // 리그 섹션: 대회명이 종목 공용('컵'·'리그')일 수 있어 축구 단서가 있는 기사만(종목 오분류 방지). 여자 대회를 이유로 일괄 배제하지 않음(여자 제외는 기존 _EXCL_RE 정책 그대로).
 /* v711: EPL 리그 뉴스에 'Canadian Premier League' 기사가 섞인 경로 — 리그 검색어가 'Premier League'(국가명 제거)라 _relevant가 부분 일치로 통과.
    → 선택 리그가 잉글랜드 프리미어 리그일 때만, 'Premier League' 앞에 다른 나라 수식어가 붙은 기사(캐나다·러시아·이집트 등)를 제외. 다른 리그·다른 판정은 그대로. */
@@ -1296,10 +1297,12 @@ function _keyset(it) { return new Set(String(it.title || '').toLowerCase().repla
 function _jac(a, b) { if (!a.size || !b.size) return 0; let inter = 0; a.forEach(x => { if (b.has(x)) inter++; }); return inter / (a.size + b.size - inter); }
 function _sharedKeys(a, b) { let n = 0; a.forEach(x => { if (b.has(x)) n++; }); return n; }
 function _simTo(tok, keptToks, thr) { return keptToks.some(kt => _jac(tok, kt) >= (thr || 0.5)); }
-function _dedupStory(list) {
+// v720: ign = 이 섹션 양 팀 이름 단어. 팀 이름은 모든 기사에 들어가므로 '같은 소식' 핵심어로 세지 않음
+//   (운영 12/3: 'Liverpool…Iraola' 기사가 'Liverpool win late'와 liverpool+win 2개 공유로 같은 소식 처리돼 빠짐). 자카드 규칙은 그대로.
+function _dedupStory(list, ign) {
   const kept = [], toks = [], keys = [];
   for (const it of list) {
-    const tk = _tokset(it), ky = _keyset(it);
+    const tk = _tokset(it), ky = _keyset(it); if (ign && ign.size) ign.forEach(w => ky.delete(w));
     // 자카드 유사 OR 핵심어(인물+사건 등) 2개 이상 공유 → 같은 소식으로 간주.
     let dup = false;
     for (let i = 0; i < kept.length; i++) { if (_jac(tk, toks[i]) >= 0.5 || _sharedKeys(ky, keys[i]) >= 2) { dup = true; break; } }
@@ -1535,10 +1538,15 @@ app.get('/api/footballnews', async (req, res) => {
       /* v719: 공급원 장애 격리 — Google 검색이 막혀도 ESPN 축구 피드(구글과 무관, 10분 캐시)에서 '해당 팀명이 제목·요약에 있는' 기사만 팀 섹션에 함께 사용.
          팀과 무관한 ESPN 일반 기사 대체 표시는 계속 하지 않음(v718). 언어 표기(외국어 기사)는 기존 규칙 그대로. */
       let espnRel = [];
-      try { const ef = await _newsFeedItems('soccer'); espnRel = (ef.items || []).map(it => Object.assign({}, it, { source: it.source || 'ESPN' })); } catch (e) { espnRel = []; }
-      const _espnFor = terms => _teamNews(espnRel.filter(it => _relevant(it, [terms.filter(t => /[a-z]/i.test(t))])), terms, matchTs);
-      const home = _dedupStory(_teamNews(_dedup([...rawH, ..._espnFor(teamTerms)]), teamTerms, matchTs)).filter(it => !inTm(it)).slice(0, 5).map(map);
-      const away = _dedupStory(_teamNews(_dedup([...rawA, ..._espnFor(oppTerms)]), oppTerms, matchTs)).filter(it => !inTm(it)).slice(0, 5).map(map);
+      try { const ef = await _newsFeedItems('soccer'); espnRel = (ef.items || []).map(it => Object.assign({}, it, { source: it.source || 'ESPN', _feedSport: 'soccer' })); } catch (e) { espnRel = []; }
+      /* v720: ESPN 제목의 영문 약칭(예: 'Man City') — 검증된 별칭 사전(DISC_TEAM_ALIAS)의 영문 항목만 ESPN 대조에 추가. 구글 검색어는 바꾸지 않음(외부 호출 불변). */
+      const _enAl = name => { let a = []; try { a = (typeof DISC_TEAM_ALIAS === 'object' && DISC_TEAM_ALIAS[_fbNorm(name)]) || []; } catch (e) { a = []; } return a.filter(t => /^[a-z][a-z .'-]{3,}$/i.test(t)); };
+      const _espnFor = (terms, name) => { const t2 = Array.from(new Set([...terms, ..._enAl(name)])); return _teamNews(espnRel.filter(it => _relevant(it, [t2.filter(t => /[a-z]/i.test(t))])), t2, matchTs); };
+      const _ignW = new Set([...teamTerms, ...oppTerms, ..._enAl(team), ..._enAl(opp)].join(' ').toLowerCase().replace(/[^가-힣a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3));
+      const home = _dedupStory(_teamNews(_dedup([...rawH, ..._espnFor(teamTerms, team)]), Array.from(new Set([...teamTerms, ..._enAl(team)])), matchTs), _ignW).filter(it => !inTm(it)).slice(0, 5).map(map);
+      /* v720: 홈·원정 섹션 같은 기사 중복 제거(운영 12/3 첼시–팰리스: 두 팀을 모두 언급한 같은 ESPN 기사가 두 섹션에 표시). 홈 섹션에 이미 있는 기사(제목·원문 주소 동일)는 원정 섹션에서 제외. */
+      const _hk = new Set(home.map(x => _fbNorm(x.title).slice(0, 48))), _hl = new Set(home.map(x => x.link).filter(Boolean));
+      const away = _dedupStory(_teamNews(_dedup([...rawA, ..._espnFor(oppTerms, opp)]), Array.from(new Set([...oppTerms, ..._enAl(opp)])), matchTs), _ignW).filter(it => !inTm(it) && !_hk.has(_fbNorm(it.title).slice(0, 48)) && !(it.link && _hl.has(it.link))).slice(0, 5).map(map);
       _scope(thisMatch, 'match'); _scope(home, 'team'); _scope(away, 'team');
       const stM = { thisMatch: _secSt([rawVs, rawH, rawA], thisMatch), home: _secSt([rawH], home), away: _secSt([rawA], away) };
       const atM = { thisMatch: _secAt([rawVs, rawH, rawA]), home: _secAt([rawH]), away: _secAt([rawA]) };
