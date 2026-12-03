@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v711';
+const APP_VERSION = 'v712';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -3628,6 +3628,7 @@ async function tsFootballGames(date) {
       homeTid: m.home_team_id, awayTid: m.away_team_id,
       league: cp.name || '', leagueLogo: cp.logo || '', leagueId: m.competition_id || '', country: cp.country || '',
       hs, as, state: _state, status: _status, statusLong: _statusLong,
+      abnStatus: ({ 9: 'postponed', 10: 'interrupted', 11: 'interrupted', 12: 'canceled', 0: 'unknown' })[Number(sid)] || null,   // v712: 축구도 공급사 공식 비정상 상태를 다른 종목과 같은 필드로 전달(화면이 '결과 미수신' 대신 '연기' 등 표시)
       date: m.match_time ? new Date(m.match_time * 1000).toISOString() : null,
       elapsed, ftTs, ftBase, ftRun, ftCap,
       stage: (m.round && m.round.stage_id && stages[m.round.stage_id]) || '', roundNum: (m.round && m.round.round_num) || null,
@@ -8664,7 +8665,29 @@ app.get('/api/football/tsstanding', async (req, res) => {
         promo: (rw.promotion_id && promos[rw.promotion_id]) ? promos[rw.promotion_id] : null, form: ''
       }))
     }));
-    res.json({ found: true, seasonId, seasonName, groups, promotions: Object.values(promos), splits: true, formNa: true });
+    /* v712 (최근5 공란): 원인 — 순위표 원본(season/recent/table/detail)에 최근 경기 필드가 없고 팀별 최근경기 경로는 권한 없음 → form:'' 고정.
+       조치 — 같은 시즌 전 경기 목록(/football/match/season/recent, 계약 허용·10분 캐시)에서 '종료(status 8)' 경기만 골라 팀별 최신순 최대 5경기 W/D/L 계산.
+       전체·홈·원정을 따로 계산(hForm=홈 경기만, aForm=원정 경기만). 5경기 미만이면 있는 결과만. 시즌 경기 목록을 못 받으면 기존처럼 미제공 표시. */
+    let formOk = false;
+    try {
+      const all = await _fbSeasonMatches(seasonId);
+      if (all.length) {
+        const fin = all.filter(m => Number(m.status_id) === 8).sort((x, y) => (Number(y.match_time) || 0) - (Number(x.match_time) || 0));
+        const F = {};
+        fin.forEach(m => { const hs = _fbScore(m.home_scores), as = _fbScore(m.away_scores); if (hs == null || as == null) return;
+          const rh = hs > as ? 'W' : (hs < as ? 'L' : 'D'), ra = hs < as ? 'W' : (hs > as ? 'L' : 'D');
+          const H = F[m.home_team_id] = F[m.home_team_id] || { all: '', home: '', away: '' }; const A = F[m.away_team_id] = F[m.away_team_id] || { all: '', home: '', away: '' };
+          if (H.all.length < 5) H.all += rh; if (H.home.length < 5) H.home += rh; if (A.all.length < 5) A.all += ra; if (A.away.length < 5) A.away += ra; });
+        groups.forEach(gr => gr.rows.forEach(rw => { const f = F[rw.teamId]; if (f) { rw.form = f.all; rw.hForm = f.home; rw.aForm = f.away; formOk = true; } }));
+        /* v712 (다음 상대): 같은 시즌 경기 목록에서 아직 시작 전(status 1)이고 지금 이후인 가장 이른 경기의 상대 — 팀 ID로만 연결, 순위표 팀 이름·로고 사용 */
+        const nowS = Date.now() / 1000; const NX = {};
+        all.filter(m => Number(m.status_id) === 1 && Number(m.match_time) > nowS).sort((x, y) => Number(x.match_time) - Number(y.match_time)).forEach(m => {
+          if (!NX[m.home_team_id]) NX[m.home_team_id] = { teamId: m.away_team_id, home: true, time: Number(m.match_time) };
+          if (!NX[m.away_team_id]) NX[m.away_team_id] = { teamId: m.home_team_id, home: false, time: Number(m.match_time) }; });
+        groups.forEach(gr => gr.rows.forEach(rw => { const n = NX[rw.teamId]; if (n && nm[n.teamId]) rw.next = { teamId: n.teamId, team: nm[n.teamId].name || '', logo: nm[n.teamId].logo || '', home: n.home, date: new Date(n.time * 1000).toISOString() }; }));
+      }
+    } catch (e) {}
+    res.json({ found: true, seasonId, seasonName, groups, promotions: Object.values(promos), splits: true, formNa: !formOk, formOrder: 'newest-first' });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 // ⚽ 팀 상세(TheSports) — 팀정보(team/additional) + 그 팀의 최근/다음 경기(match/analysis history[side]) + 폼.
