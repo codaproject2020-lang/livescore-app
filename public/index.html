@@ -3741,7 +3741,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
           '<div class="tcol">'+(g.homeLogo?'<img src="'+esc(g.homeLogo)+'" onerror="this.outerHTML=\'<div class=ph>🛡️</div>\'">':'<div class="ph">🛡️</div>')+'<div class="nm">'+esc(tnTeam(g.home||""))+'</div>'+haBadge(false,g.neutral)+'</div>'+
           '<div class="mid">'+(stateOf(g)==="scheduled"?('<div class="big t">'+hhmm(g.date)+'</div><div class="stt">'+schLabel(g)+'</div>'):('<div class="big">'+fmtScore(g)+'</div><div class="stt'+(live?" live":"")+'">'+statusText(g)+'</div>'))+'</div>'+
           '<div class="tcol">'+(g.awayLogo?'<img src="'+esc(g.awayLogo)+'" onerror="this.outerHTML=\'<div class=ph>🛡️</div>\'">':'<div class="ph">🛡️</div>')+'<div class="nm">'+esc(tnTeam(g.away||""))+'</div>'+haBadge(true,g.neutral)+'</div>'+
-        '</div></div>'+(pinTrk?'<div id="dtTrk" class="dt-trkpin"><div class="trk-ph">🎥 '+t("loading")+'</div></div>':'');
+        '</div></div>'+(pinTrk?'<div id="dtTrk" class="dt-trkpin" data-mid="'+esc(String(g.id||""))+'"><div class="trk-ph">🎥 '+t("loading")+'</div></div>':'');
     }
     var _tabs=computeTabs();
     // 🎬 공식 하이라이트 카드: 트래커 바로 아래 · 주요 기록(탭) 위. 전 종목 종료 경기.
@@ -3757,14 +3757,16 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 상단 고정 경기장(트래커) — 1회 로드, 탭 전환에도 유지
   function loadTrackerPinned(g,sport){
     var box=$("#dtTrk"); if(!box)return; var tk=_dtTok;
+    // v727: 응답이 도착했을 때 화면의 경기(제목·점수)와 이 요청의 경기가 같을 때만 그린다. 늦게 온 이전 경기 응답은 버림.
+    var _mid=String(g.id||""); var _own=function(){ var b=$("#dtTrk"); return (b&&_dt&&_dt.g&&String(_dt.g.id||"")===_mid&&b.getAttribute("data-mid")===_mid)?b:null; };
     var uuid=trkUuid(g,sport);
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
-      var b=$("#dtTrk"); if(!b)return;
+      var b=_own(); if(!b)return;
       if(j&&(j.note==="provider-unavailable"||j.note==="policy-hidden")){ b.classList.add("na"); b.style.aspectRatio="auto"; b.style.height="auto"; b.style.minHeight="0"; b.innerHTML='<div class="trk-na" style="padding:8px 12px;font-size:12px;color:var(--muted,#8a93a3);background:var(--soft,#f3f5f8)">🎥 '+tl({en:"The pitch graphic isn't available right now.",ko:"경기장 그래픽은 현재 제공되지 않습니다.",ja:"試合グラフィックは現在提供されていません。",zh:"比赛动画暂不提供。"})+'</div>'; return; }   // v690 H03: 위젯 상품 종료 종목 — 빈 '평가판 종료' 화면 대신 한 줄 안내
       if(!j||!j.url){ b.remove(); return; }   // 트래커 없으면 고정영역 제거(상세 본문은 그대로)
       b.innerHTML='<iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe>';
-    }).catch(function(){ var b=$("#dtTrk"); if(b)b.remove(); });
+    }).catch(function(){ var b=_own(); if(b)b.remove(); });
   }
   function dtBody(h){ var b=$("#dtBody"); if(b)b.innerHTML=h; }
   function dtLoading(){ dtBody('<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>'); }
@@ -6666,7 +6668,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     fetch("/api/volleyball/h2h?home="+encodeURIComponent(g.vbHomeId)+"&away="+encodeURIComponent(g.vbAwayId)+"&season="+encodeURIComponent(g.vbSeason||"")+(g.date?"&before="+encodeURIComponent(g.date):"")+(g.id?"&exclude="+encodeURIComponent(String(g.id)):"")).then(function(r){ if(!r.ok)throw 0; return r.json(); }).then(function(j){
       if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return;   // 이전 경기의 늦은 응답이 현재 탭을 덮어쓰지 않도록
       var gs=(j&&j.games)||[];
-      if(!gs.length&&j&&j.windowFrom){ vbH2HMsg('🤝',tl({en:"No meeting in the period the data provider currently supplies (from "+j.windowFrom+"). Earlier meetings are not provided.",ko:"공급사가 제공하는 기간("+j.windowFrom+" 이후)에는 두 팀 맞대결이 없습니다. 그 이전 기록은 제공되지 않습니다.",ja:"提供期間（"+j.windowFrom+"以降）に対戦はありません。それ以前は未提供です。",zh:"数据提供期（"+j.windowFrom+"起）内无交锋，更早记录未提供。"}),false); return; }   // v726 (3차 통합): 조회 가능 기간 안 0건을 '미제공'과 구분(탭 유지·외부 기록 복사 없음)
+      // v727: 조회 제한과 기록 0건 구분(날짜 고정 없음). restricted=공급사 권한 밖 기간이 있어 이전 기록 조회 불가 / no-meeting=조회한 기간 안 0건.
+      if(!gs.length&&j&&j.note==="restricted"){ vbH2HMsg('🔒',tl({en:"Earlier head-to-head records can't be retrieved right now.",ko:"이전 맞대결 기록은 현재 조회할 수 없습니다.",ja:"以前の対戦記録は現在照会できません。",zh:"目前无法查询以往交锋记录。",es:"Por ahora no se pueden consultar enfrentamientos anteriores.",hi:"पिछले आमने-सामने रिकॉर्ड अभी उपलब्ध नहीं।",vi:"Hiện chưa thể tra cứu lịch sử đối đầu trước đó.",th:"ยังไม่สามารถดูสถิติเจอกันก่อนหน้าได้ในขณะนี้",ru:"Прежние очные встречи сейчас недоступны.",de:"Frühere direkte Duelle sind derzeit nicht abrufbar.",fr:"Les confrontations précédentes ne sont pas consultables pour le moment.",it:"I precedenti scontri diretti non sono consultabili al momento."}),false); return; }
+      if(!gs.length&&j&&j.note==="no-meeting"){ var _wd=+j.windowDays||90; vbH2HMsg('🤝',tl({en:"No meeting between these teams in the last "+_wd+" days.",ko:"최근 "+_wd+"일 동안 두 팀의 맞대결 기록이 없습니다.",ja:"直近"+_wd+"日間に両チームの対戦はありません。",zh:"近"+_wd+"天内两队无交锋记录。"}),false); return; }
       if(!gs.length){ vbH2HMsg('🤝',tl({en:"No head-to-head record is available.",ko:"맞대결 기록이 제공되지 않습니다.",ja:"対戦記録は未提供です。",zh:"暂无交锋记录。",es:"Sin historial de enfrentamientos.",hi:"आमना-सामना रिकॉर्ड नहीं।",vi:"Chưa có lịch sử đối đầu.",th:"ไม่มีสถิติเจอกัน",ru:"Нет данных об очных встречах.",de:"Keine direkten Duelle.",fr:"Pas de confrontations directes.",it:"Nessun precedente."}),false); return; }
       var fin=gs.filter(function(x){return x.finished&&x.setsH!=null&&x.setsH!==x.setsA;});
       var w=0,l=0; fin.forEach(function(x){ var homeMine=String(x.homeId)===String(g.vbHomeId); var mineWon=homeMine?(x.setsH>x.setsA):(x.setsA>x.setsH); if(mineWon)w++; else l++; });
@@ -7032,7 +7036,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function paint(){
       // v726 (3차 통합 2단계): 공식 단계·그룹 표가 여러 개면(서버 group=공식 단계명) 표를 나눠 이름과 함께 표시. 1개면 종전과 같음.
       var _grps=[]; tb.forEach(function(r){ var g=r.group||""; if(_grps.indexOf(g)<0)_grps.push(g); });
-      var _gKo={"League":"정규 라운드","Regular Season":"정규 라운드","Championship Playoffs":"챔피언십 라운드(파이널 A)","Relegation Playoffs":"강등 라운드(파이널 B)"};
+      var _gKo={"League":"정규 라운드","Regular Season":"정규 라운드","Championship Playoffs":"챔피언십 라운드(파이널 A)","Relegation Playoffs":"강등 라운드(파이널 B)","Relegation Quarter":"강등 라운드(파이널 B)"};   /* v727: 12/4 운영 실응답의 K리그1 셋째 단계명 = Relegation Quarter(하위 6팀) */
       var _tblHtml=(_grps.length>1)?_grps.map(function(g){ var nm=(LANG==="ko"&&_gKo[g])?(_gKo[g]+" · "+g):g; return '<div class="dt-sec-t rk-grp" style="margin-top:12px">'+esc(nm)+'</div><div class="rk-scroll">'+fbStandTableHtml(tb.filter(function(r){ return (r.group||"")===g; }),mode,hiNames)+'</div>'; }).join(""):('<div class="rk-scroll">'+fbStandTableHtml(tb,mode,hiNames)+'</div>');
       host.innerHTML=(titleHtml||'')+(hasSplit?fbSplitToggle(mode):'')+_tblHtml+fbPromoLegend(meta.promotions)+naNote;
       host.querySelectorAll("[data-fbmode]").forEach(function(b){ b.onclick=function(){ mode=b.dataset.fbmode; paint(); }; });
@@ -7113,7 +7117,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         if(!tb.length){
           // 선택 시즌 데이터 없음(과거 시즌 미보유) → 현재 시즌으로 대체하지 않고 '미제공' 표시.
           if(j&&j.note==="season-na"){
-            $("#rkBody").innerHTML='<div class="msg"><div class="big">📅</div>'+tl({en:"Standings for the selected season are not provided.",ko:"선택한 시즌의 순위 데이터는 제공되지 않습니다.",ja:"選択したシーズンの順位は提供されていません。",zh:"未提供所选赛季的排名。",es:"No hay clasificación para la temporada seleccionada.",hi:"चयनित सीज़न की स्टैंडिंग उपलब्ध नहीं।",vi:"Không có BXH cho mùa đã chọn.",th:"ไม่มีอันดับของฤดูกาลที่เลือก",ru:"Таблица за выбранный сезон не предоставляется.",de:"Für die gewählte Saison ist keine Tabelle verfügbar.",fr:"Classement indisponible pour la saison choisie.",it:"Classifica non disponibile per la stagione scelta."})+'</div>'; return;
+            $("#rkBody").innerHTML='<div class="msg"><div class="big">📅</div>'+(st.sport==="basketball"&&/^(KBL|WKBL)$/i.test(String(st.league||""))?tl({en:"Standings for this season are not provided.",ko:"해당 시즌 순위 미제공",ja:"このシーズンの順位は提供されていません。",zh:"未提供该赛季排名。"}):tl({en:"Standings for the selected season are not provided.",ko:"선택한 시즌의 순위 데이터는 제공되지 않습니다.",ja:"選択したシーズンの順位は提供されていません。",zh:"未提供所选赛季的排名。",es:"No hay clasificación para la temporada seleccionada.",hi:"चयनित सीज़न की स्टैंडिंग उपलब्ध नहीं।",vi:"Không có BXH cho mùa đã chọn.",th:"ไม่มีอันดับของฤดูกาลที่เลือก",ru:"Таблица за выбранный сезон не предоставляется.",de:"Für die gewählte Saison ist keine Tabelle verfügbar.",fr:"Classement indisponible pour la saison choisie.",it:"Classifica non disponibile per la stagione scelta."}))+'</div>'; return;
           }
           var _curYr=String(new Date().getFullYear());
           var _pastSeason=(st.season&&st.season!==_curYr);
