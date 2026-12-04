@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v725';
+const APP_VERSION = 'v726';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -2202,6 +2202,12 @@ app.get('/api/rank', async (req, res) => {
         }
       } catch (e) { }
       if (!out || !out.table || !out.table.length) { out = await rankBasketball(league, season); if (out && out.table && out.table.length) { out.src = 'apisports'; out.idNs = 'apisports'; } }
+      /* v726 (3차 통합 2단계): 선택 시즌과 응답 시즌이 다르면 표시 금지. 실측(12/4 운영 v725): KBL·WKBL season=2025·2024 요청 →
+         TheSports 경로는 현재 시즌만이라 건너뛰고, 다른 공급사 폴백이 2026-2027 표를 그대로 반환(선택 2025인데 현재 시즌 표 표시).
+         TheSports 계정은 KBL season/list 0건·diary 최근 30일만 허용 → 이전 시즌 공식 표 없음 → '선택 시즌 미제공'(season-na). 현재 시즌 동작은 그대로. */
+      { const reqY2 = (String(season || '').match(/\d{4}/) || [])[0];
+        const gotY = (String((out && out.season) || '').match(/\d{4}/) || [])[0];
+        if (reqY2 && reqY2 !== hoopSeason().slice(0, 4) && (!gotY || gotY !== reqY2)) out = { table: [], note: 'season-na', kind: 'basketball', reqSeason: String(season), gotSeason: (out && out.season) || '' }; }
     }
     else if (sport === 'volleyball') out = await rankVolleyball(league, season);
     else if (sport === 'hockey') out = await rankHockey(league, season);
@@ -3372,9 +3378,17 @@ app.get('/api/volleyball/h2h', async (req,res)=>{ res.set('Cache-Control','no-st
   // v680: TheSports 팀 ID(운영 목록의 ID)면 TheSports diary 경로로 맞대결 계산 — 종전엔 다른 공급사 경로에 TheSports ID를 넣어 0건(운영 실측: 흥국생명-GS칼텍스 0건)
   { const hq=String(req.query.home||''), aq=String(req.query.away||''); if(/^[a-z0-9]{12,}$/i.test(hq)&&/^[a-z0-9]{12,}$/i.test(aq)){ try{
     const tg=await tsTeamDiaryGames('volleyball', hq, new Date().toISOString().slice(0,10)).catch(()=>null);
+    /* v726 (3차 통합 1단계): 경기 상세 맞대결 = '이 경기 전' 기록만. before(경기 시작 시각)·exclude(이 경기 ID)가 오면
+       해당 경기·이후 결과를 집계하지 않음(예정 경기는 원래 미포함). 팀 화면 등 기존 호출(파라미터 없음)은 종전과 같음.
+       공급사 조회 가능 범위: 12/4 운영 실측 — /volleyball/match/diary 가 11/04 이전 날짜에 'Beyond the scope of account permissions' →
+       11/1 정규리그·10/15 컵 맞대결은 원본에서 받을 수 없음. 0건이면 조회 가능 시작일(windowFrom)을 함께 전달해 화면이 '기간 안 0건'으로 구분. */
+    const _bf=Date.parse(String(req.query.before||''))||0, _ex=String(req.query.exclude||'').replace(/^ts/,'');
     const games=((tg&&tg.events)||[]).filter(e=>(String(e.homeId)===hq&&String(e.awayId)===aq)||(String(e.homeId)===aq&&String(e.awayId)===hq))
+      .filter(e=>!(_ex&&String(e.id)===_ex)&&!(_bf&&e.date&&Date.parse(e.date)>=_bf))
       .map(e=>({ id:'ts'+e.id, date:e.date, ts:e.date?Math.floor(Date.parse(e.date)/1000):null, league:e.league||'', homeId:e.homeId, awayId:e.awayId, home:e.home, away:e.away, homeLogo:e.hLogo||'', awayLogo:e.aLogo||'', setsH:e.hs, setsA:e.as, finished:true, scheduled:false, status:'FT' }));
-    return res.json({ games, src:'thesports', window:'diary-recent', note: games.length?'':'no-meeting-in-window' }); }catch(e){ return res.json({ games:[], src:'thesports', error:String(e.message||e) }); } } }
+    const _fl=(globalThis.__tsDiaryFloor&&globalThis.__tsDiaryFloor.get('/volleyball/match/diary'))||'';
+    const windowFrom=/^\d{8}$/.test(_fl)?(_fl.slice(0,4)+'-'+_fl.slice(4,6)+'-'+_fl.slice(6,8)):'';
+    return res.json({ games, src:'thesports', window:'diary-recent', windowFrom, note: games.length?'':'no-meeting-in-window' }); }catch(e){ return res.json({ games:[], src:'thesports', error:String(e.message||e) }); } } }
   if(!APISPORTS_KEY) return res.json({needKey:true, games:[]});
   const homeId=req.query.home, awayId=req.query.away; let season=+String(req.query.season||new Date().getFullYear()).slice(0,4);
   if(!homeId||!awayId) return res.status(400).json({error:'home/away required', games:[]});
@@ -5621,6 +5635,17 @@ async function rankFootballTS(league, season) {
   const r = await tsFetch('/football/season/recent/table/detail', { uuid: seasonId }, 600000, 9000).catch(() => null);
   const tables = (r && r.results && r.results.tables) || [];
   if (!tables.length) return (reqY && +reqY[0] !== _fbCurYear()) ? { table: [], note: 'season-na', kind: 'football', season: reqY[0] } : null;
+  /* v726 (3차 통합 2단계): 한 시즌에 공식 단계 표가 여러 개(K리그1 = League 33R 12팀 + Championship/Relegation Playoffs 각 6팀)면
+     종전엔 한 표로 합쳐 순위 번호로 정렬 → 정규·파이널 혼합(12/4 운영: 24행·12팀). 표마다 공식 단계명(/football/stage/list?uuid=stage_id)·그룹 번호를 붙여 분리.
+     행은 삭제하지 않음(같은 팀이 정규·파이널 표에 각각 나옴). 표가 1개면 종전과 같음. */
+  if (tables.length > 1) {
+    const _stCache = (globalThis.__fbStageName = globalThis.__fbStageName || new Map());
+    const sids = [...new Set(tables.map(t => t.stage_id).filter(Boolean))];
+    await Promise.all(sids.map(async sid => { if (_stCache.has(sid)) return; const sl = await tsFetch('/football/stage/list', { uuid: sid }, 6 * 3600e3, 8000).catch(() => null);
+      const st = ((sl && sl.results) || []).find(x => x && String(x.id) === String(sid)); if (st) _stCache.set(sid, { name: st.name || '', order: +st.order || 0 }); }));
+    tables.forEach((t, ti) => { const st = _stCache.get(t.stage_id) || null; const gname = (st && st.name) || ('Stage ' + (ti + 1)); const gl = (+t.group > 0) ? (gname + ' · Group ' + t.group) : gname;
+      (t.rows || []).forEach(rw => { rw.__grp = gl; rw.__go = (st ? st.order : 50) * 100 + (+t.group || 0); rw.__ti = ti; }); });
+  }
   const rows0 = (tables.length === 1) ? (tables[0].rows || []) : [].concat(...tables.map(t => t.rows || []));
   const _srcUpd = rows0.reduce((m, rw) => Math.max(m, +rw.updated_at || 0), 0);
   if (r && !_tsFetchedAt.has(r)) _tsFetchedAt.set(r, Date.now());   // v680b: 우리 서버가 이 원본을 실제로 받아온 시각(캐시 객체 기준) — 공급사 updated_at과 구분   // v680: 공급사 순위표 갱신 시각(원본 그대로 전달 — 최신성 판단은 화면에서 '공급사 기준'으로만 표기)
@@ -5629,8 +5654,8 @@ async function rankFootballTS(league, season) {
   const promos = (r.results.promotions || []).reduce((o, p) => { if (p && p.id) o[p.id] = { name: p.name || '', color: p.color || '' }; return o; }, {});
   const nm = await tsNames(rows0.map(rw => rw.team_id));
   const num = v => (v == null ? null : +v);
-  const table = rows0.slice().sort((a, b) => (a.position || 99) - (b.position || 99)).map(rw => ({
-    rank: rw.position, teamId: rw.team_id,
+  const table = rows0.slice().sort((a, b) => ((a.__go || 0) - (b.__go || 0)) || ((a.__ti || 0) - (b.__ti || 0)) || ((a.position || 99) - (b.position || 99))).map(rw => ({
+    rank: rw.position, teamId: rw.team_id, group: rw.__grp || '',
     team: (nm[rw.team_id] && nm[rw.team_id].name) || '',
     logo: (nm[rw.team_id] && nm[rw.team_id].logo) || '',
     // 전체(all)

@@ -4082,8 +4082,14 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function nmnKbWomen(t){ return /여자\s*프로농구|여자농구|WKBL/i.test(t); }
   function nmnKbMen(t){ return /남자\s*프로농구|(^|[^A-Za-z])KBL(?![A-Za-z])/.test(t); }
   // 국내 농구 기사 1건이 팀(tid)에 해당하는지: 한글 별칭 + 남녀 리그 일치 + 배구 기사 제외
+  /* v726 (3차 통합 1단계, 실자료 12/4 12:3xZ): 국내 기사는 'kt 85-69 현대모비스', 'KCC-삼성전', 'LG, 정관장 제압', 'SK 연장서'처럼 구단 약칭을 씀 →
+     지역+구단명 별칭만으로는 kt·삼성·LG·SK 쪽이 빠짐(실측: KT–현대모비스 기사 2건이 현대모비스 기사로만 분류).
+     약칭은 다른 구단·다른 종목과 겹치지 않게 경계·제외어를 둔 정규식으로만 추가(삼성생명·삼성화재·KT 위즈·LG 트윈스·KB손해보험 제외). 피드는 농구 기사만 수신. */
+  var NMN_KB_RE={ gx7lm73tdzlr2wd:/(^|[^A-Za-z])kt(?![A-Za-z]|\s*위즈)/i, gy0or5gtdn7qwzv:/삼성(?!생명|화재|전자|라이온즈|블루)/,
+    d23xmv1tz63mg8n:/(^|[^A-Za-z])LG(?![A-Za-z]|\s*트윈스|전자)/, e4wyrn1t1yoq86p:/(^|[^A-Za-z])SK(?![A-Za-z]|\s*(와이번스|텔레콤|하이닉스|랜더스))/,
+    e4wyrn1t1woq86p:/(^|[^A-Za-z])DB(?![A-Za-z])/, jednm9kty6dryox:/(^|[^A-Za-z])KB(?![A-Za-z]|\s*(손해보험|손보|국민))/ };
   function nmnKbHit(t,tid){ var K=NMN_KB[String(tid||"")]; if(!K||/배구/.test(t))return false;
-    if(K.w? (nmnKbMen(t)&&!nmnKbWomen(t)) : (nmnKbWomen(t)&&!nmnKbMen(t))) return false; return nmnHitKo(t,K.a); }
+    if(K.w? (nmnKbMen(t)&&!nmnKbWomen(t)) : (nmnKbWomen(t)&&!nmnKbMen(t))) return false; var R=NMN_KB_RE[String(tid||"")]; return nmnHitKo(t,K.a)||!!(R&&R.test(t)); }
   function nmnFeedCat(ctx){ return (ctx==="kbl"||ctx==="wkbl")?"kbasket":ctx; }
   function nmnCtx(g,sp){ var lg=String((g&&g.league)||"");
     if(sp==="basketball"&&/^NBA$|National Basketball Association/i.test(lg)) return "nba";
@@ -6657,9 +6663,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       vbResolveTeams(g); return dtLoading();
     }
     dtLoading(); var tk=_dtTok; var reqG=g;
-    fetch("/api/volleyball/h2h?home="+encodeURIComponent(g.vbHomeId)+"&away="+encodeURIComponent(g.vbAwayId)+"&season="+encodeURIComponent(g.vbSeason||"")).then(function(r){ if(!r.ok)throw 0; return r.json(); }).then(function(j){
+    fetch("/api/volleyball/h2h?home="+encodeURIComponent(g.vbHomeId)+"&away="+encodeURIComponent(g.vbAwayId)+"&season="+encodeURIComponent(g.vbSeason||"")+(g.date?"&before="+encodeURIComponent(g.date):"")+(g.id?"&exclude="+encodeURIComponent(String(g.id)):"")).then(function(r){ if(!r.ok)throw 0; return r.json(); }).then(function(j){
       if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return;   // 이전 경기의 늦은 응답이 현재 탭을 덮어쓰지 않도록
       var gs=(j&&j.games)||[];
+      if(!gs.length&&j&&j.windowFrom){ vbH2HMsg('🤝',tl({en:"No meeting in the period the data provider currently supplies (from "+j.windowFrom+"). Earlier meetings are not provided.",ko:"공급사가 제공하는 기간("+j.windowFrom+" 이후)에는 두 팀 맞대결이 없습니다. 그 이전 기록은 제공되지 않습니다.",ja:"提供期間（"+j.windowFrom+"以降）に対戦はありません。それ以前は未提供です。",zh:"数据提供期（"+j.windowFrom+"起）内无交锋，更早记录未提供。"}),false); return; }   // v726 (3차 통합): 조회 가능 기간 안 0건을 '미제공'과 구분(탭 유지·외부 기록 복사 없음)
       if(!gs.length){ vbH2HMsg('🤝',tl({en:"No head-to-head record is available.",ko:"맞대결 기록이 제공되지 않습니다.",ja:"対戦記録は未提供です。",zh:"暂无交锋记录。",es:"Sin historial de enfrentamientos.",hi:"आमना-सामना रिकॉर्ड नहीं।",vi:"Chưa có lịch sử đối đầu.",th:"ไม่มีสถิติเจอกัน",ru:"Нет данных об очных встречах.",de:"Keine direkten Duelle.",fr:"Pas de confrontations directes.",it:"Nessun precedente."}),false); return; }
       var fin=gs.filter(function(x){return x.finished&&x.setsH!=null&&x.setsH!==x.setsA;});
       var w=0,l=0; fin.forEach(function(x){ var homeMine=String(x.homeId)===String(g.vbHomeId); var mineWon=homeMine?(x.setsH>x.setsA):(x.setsA>x.setsH); if(mineWon)w++; else l++; });
@@ -7023,7 +7030,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(meta.pending>0) updNote='<p class="st-pend" style="color:#b7791f;background:#fff7e6;border:1px solid #f6d38a;border-radius:8px;padding:6px 9px;font-size:11.5px;margin-top:6px">⚠ '+esc(tl({en:"The provider's table has not yet counted ",ko:"제공처 순위표에 아직 반영되지 않은 종료 경기 "}))+'<b>'+meta.pending+'</b>'+esc(tl({en:" finished match(es).",ko:"건이 있습니다. 반영되면 자동 갱신됩니다."}))+'</p>'+updNote;   // v684: 공급사 순위 지연을 숨기지 않고 알림(임의 보정 없음)   // v680b: 공급사 갱신 시각과 우리 서버 조회 시각 분리 표기
     var naNote=(meta.formNa?('<p style="color:#8a93a3;font-size:11px;margin-top:6px">'+tl({en:"Last 5 is not provided for this competition by our data provider.",ko:"최근5는 데이터 제공처에서 제공되지 않습니다.",ja:"直近5は提供元で未提供です。",zh:"数据提供方未提供近5。",es:"Últimos 5 no disponible.",hi:"अंतिम5 उपलब्ध नहीं।",vi:"Không có 5 trận gần.",th:"ไม่มี 5 ล่าสุด",ru:"Посл.5 недоступно.",de:"Letzte 5 nicht verfügbar.",fr:"5 derniers indisponibles.",it:"Ultime 5 non disponibili."})+'</p>'):'')+updNote;
     function paint(){
-      host.innerHTML=(titleHtml||'')+(hasSplit?fbSplitToggle(mode):'')+'<div class="rk-scroll">'+fbStandTableHtml(tb,mode,hiNames)+'</div>'+fbPromoLegend(meta.promotions)+naNote;
+      // v726 (3차 통합 2단계): 공식 단계·그룹 표가 여러 개면(서버 group=공식 단계명) 표를 나눠 이름과 함께 표시. 1개면 종전과 같음.
+      var _grps=[]; tb.forEach(function(r){ var g=r.group||""; if(_grps.indexOf(g)<0)_grps.push(g); });
+      var _gKo={"League":"정규 라운드","Regular Season":"정규 라운드","Championship Playoffs":"챔피언십 라운드(파이널 A)","Relegation Playoffs":"강등 라운드(파이널 B)"};
+      var _tblHtml=(_grps.length>1)?_grps.map(function(g){ var nm=(LANG==="ko"&&_gKo[g])?(_gKo[g]+" · "+g):g; return '<div class="dt-sec-t rk-grp" style="margin-top:12px">'+esc(nm)+'</div><div class="rk-scroll">'+fbStandTableHtml(tb.filter(function(r){ return (r.group||"")===g; }),mode,hiNames)+'</div>'; }).join(""):('<div class="rk-scroll">'+fbStandTableHtml(tb,mode,hiNames)+'</div>');
+      host.innerHTML=(titleHtml||'')+(hasSplit?fbSplitToggle(mode):'')+_tblHtml+fbPromoLegend(meta.promotions)+naNote;
       host.querySelectorAll("[data-fbmode]").forEach(function(b){ b.onclick=function(){ mode=b.dataset.fbmode; paint(); }; });
       host.querySelectorAll(".rkrow").forEach(function(row){ row.style.cursor="pointer"; row.onclick=function(){ if(onTeamClick)onTeamClick(row); }; });
       if(meta.scrollHi){ var hiRow=host.querySelector(".rkhi"); if(hiRow)hiRow.scrollIntoView({block:"center"}); }
