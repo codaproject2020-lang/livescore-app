@@ -4102,6 +4102,53 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       out[sec].push({ title:it.title, source:it.source||(ctx==="volleyball"?"":"ESPN"), link:it.link||it.url||"", ts:ts, date:it.pubDate||(ts?new Date(ts).toISOString():""),
         linkOk:it.linkOk!==false, linkVia:it.linkVia, image: okI?img:(okM?mark:""), _crest: (!okI&&okM)?1:0, _fb: (okI&&okM)?mark:"", _keep:1 }); });
     return out; }
+  /* ═══ v724 (2차 명령서): 농구·배구·하키 팀 상세 뉴스 ═══
+     - 1차와 같은 기존 종목 피드·같은 판정 규칙(정식 팀명·애칭 / V리그 팀 ID별 한글 구단명, 성별, 판타지 다팀 기사 제외). 선수 이름만으로 판정하지 않음.
+     - 대회 문맥: NBA 30팀·NHL 32팀(운영 경기 목록에서 확인한 정식 팀명) 또는 V리그 팀 ID일 때만 조회. 그 외 팀은 0건.
+     - 최근 10일 기사, 중복 제거. 0건이면 뉴스 제목·빈 공간까지 숨김(종목 일반 기사로 채우지 않음). 조회 실패는 기존 실패 안내+재시도(대기 시각) 유지.
+     - 사진: 기사 사진 → 팀 로고 → 리그 로고 → 텍스트 카드. 이미지가 깨져도 기사 카드 유지. */
+  var NMN_NBA=["Atlanta Hawks","Boston Celtics","Brooklyn Nets","Charlotte Hornets","Chicago Bulls","Cleveland Cavaliers","Dallas Mavericks","Denver Nuggets","Detroit Pistons","Golden State Warriors","Houston Rockets","Indiana Pacers","Los Angeles Clippers","Los Angeles Lakers","Memphis Grizzlies","Miami Heat","Milwaukee Bucks","Minnesota Timberwolves","New Orleans Pelicans","New York Knicks","Oklahoma City Thunder","Orlando Magic","Philadelphia 76ers","Phoenix Suns","Portland Trail Blazers","Sacramento Kings","San Antonio Spurs","Toronto Raptors","Utah Jazz","Washington Wizards"];
+  var NMN_NHL=["Anaheim Ducks","Boston Bruins","Buffalo Sabres","Calgary Flames","Carolina Hurricanes","Chicago Blackhawks","Colorado Avalanche","Columbus Blue Jackets","Dallas Stars","Detroit Red Wings","Edmonton Oilers","Florida Panthers","Los Angeles Kings","Minnesota Wild","Montreal Canadiens","Nashville Predators","New Jersey Devils","New York Islanders","New York Rangers","Ottawa Senators","Philadelphia Flyers","Pittsburgh Penguins","San Jose Sharks","Seattle Kraken","St. Louis Blues","Tampa Bay Lightning","Toronto Maple Leafs","Utah Mammoth","Vancouver Canucks","Vegas Golden Knights","Washington Capitals","Winnipeg Jets"];
+  function nmnTeamCtx(sp,name,tid){ var n=String(name||"").replace(/\s+/g," ").trim().toLowerCase(); var inL=function(L){ return L.some(function(x){ return x.toLowerCase()===n; }); };
+    if(sp==="basketball"&&inL(NMN_NBA)) return "nba";
+    if(sp==="hockey"&&inL(NMN_NHL)) return "nhl";
+    if(sp==="volleyball"&&NMN_VB[String(tid||"")]) return "volleyball";
+    return ""; }
+  function nmnTeamHit(it,ctx,name,tid){
+    var t=String((it&&it.title)||"")+" "+String((it&&it.desc)||"").replace(/&nbsp;/g," ");
+    if(/\/fantasy\//i.test(String((it&&(it.link||it.url))||""))||/^\s*fantasy\b/i.test(String((it&&it.title)||""))) return false;
+    if(ctx==="volleyball"){ var V=NMN_VB[String(tid||"")]; if(!V)return false; if(V.w? (nmnMenTxt(t)&&!nmnWomenTxt(t)) : (nmnWomenTxt(t)&&!nmnMenTxt(t))) return false; return nmnHitKo(t,V.a); }
+    if(nmnWomenTxt(t)) return false; return nmnHitEn(t,nmnEnAliases(name)); }
+  function nmnTeamPick(items,ctx,name,tid,max){ var lo=Date.now()-10*864e5, hi=Date.now()+864e5, out=[], seen={};
+    (items||[]).forEach(function(it){ if(!it||!it.title||out.length>=(max||5))return; var ts=Number(it.ts)||Date.parse(it.pubDate||it.date||"")||0; if(!ts||ts<lo||ts>hi)return;
+      var k=String(it.link||it.url||"")||it.title, kt=String(it.title).replace(/\s+/g,"").slice(0,40); if(seen[k]||seen[kt])return;
+      if(!nmnTeamHit(it,ctx,name,tid))return; seen[k]=seen[kt]=1; out.push(it); });
+    return out; }
+  // 팀 로고·리그 로고: 화면에 전달된 값 우선, 없으면 이미 불러온 경기 목록에서 같은 팀 ID의 경기로 찾음(추가 호출 없음)
+  function nmnTeamLogos(sp,tid,teamLogo){ var tl0=teamLogo||"", ll=""; try{ Object.keys(S.data||{}).forEach(function(k){ ((S.data[k]&&S.data[k].games)||[]).forEach(function(g){ if(!g||(g.sport&&g.sport!==sp))return; if(tid&&String(g.homeTid)===String(tid)){ tl0=tl0||g.homeLogo||""; ll=ll||g.leagueLogo||""; } else if(tid&&String(g.awayTid)===String(tid)){ tl0=tl0||g.awayLogo||""; ll=ll||g.leagueLogo||""; } }); }); }catch(e){}
+    try{ if(_dt&&_dt.g&&tid&&(String(_dt.g.homeTid)===String(tid)||String(_dt.g.awayTid)===String(tid))){ ll=ll||_dt.g.leagueLogo||""; tl0=tl0||(String(_dt.g.homeTid)===String(tid)?_dt.g.homeLogo:_dt.g.awayLogo)||""; } }catch(e){}
+    return {team:tl0,league:ll}; }
+  function nmnTeamCards(items,ctx,logos){ var ok=function(u){ return /^https:\/\//.test(String(u||"")); };
+    return items.map(function(it){ var img=String(it.image||it.thumbnail||""); var chain=[logos.team,logos.league].filter(ok);
+      var c={ title:it.title, source:it.source||(ctx==="volleyball"?"":"ESPN"), link:it.link||it.url||"", date:it.pubDate||(it.ts?new Date(Number(it.ts)).toISOString():""), linkOk:it.linkOk!==false, linkVia:it.linkVia, _keep:1 };
+      if(ok(img)){ c.image=img; c._fb=chain.join(" "); } else if(chain.length){ c.image=chain[0]; c._crest=1; c._fb=chain.slice(1).join(" "); }
+      return fbNewsCard(c); }).join(""); }
+  function nmnTeamTitle(ctx,name,tid,sp){ var V=(ctx==="volleyball"&&LANG==="ko")?NMN_VB[String(tid||"")]:null; return esc((V&&V.a[0])||tnTeam(name,sp)||name)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}); }
+  // box: 표시 영역. opt={sp,name,tid,teamLogo,max,isLive,onResult}. 0건이면 box 숨김.
+  function loadTeamNewsNF(box,opt){ if(!box)return; var ctx=nmnTeamCtx(opt.sp,opt.name,opt.tid);
+    var live=opt.isLive||function(){ return box.isConnected; };
+    var retry=function(){ if(live()) loadTeamNewsNF(box,opt); };
+    var hide=function(){ box.innerHTML=""; box.style.display="none"; if(opt.onResult)opt.onResult(0); };
+    if(!ctx){ hide(); return; }
+    fetch("/api/news?cat="+encodeURIComponent(ctx)+"&limit=30").then(function(r){return r.json()}).then(function(j){ if(!live())return;
+      var items=(j&&(j.items||j.news||j.articles))||[];
+      if(!items.length&&j&&j.status==="failed"){ box.style.display=""; box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+nmnTeamTitle(ctx,opt.name,opt.tid,opt.sp)+'</div>'+fbNewsRender({status:{x:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); if(opt.onResult)opt.onResult(-1); return; }
+      var hit=nmnTeamPick(items,ctx,opt.name,opt.tid,opt.max||5); if(!hit.length){ hide(); return; }
+      var logos=nmnTeamLogos(opt.sp,opt.tid,opt.teamLogo);
+      box.style.display=""; box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+nmnTeamTitle(ctx,opt.name,opt.tid,opt.sp)+'</div>'+nmnTeamCards(hit,ctx,logos);
+      if(opt.onResult)opt.onResult(hit.length);
+    }).catch(function(){ if(!live())return; box.style.display=""; box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+nmnTeamTitle(ctx,opt.name,opt.tid,opt.sp)+'</div>'+fbNewsRender({status:{x:"failed"}},[],retry); fbNewsBindRetry(box,retry); if(opt.onResult)opt.onResult(-1); });
+  }
   function loadMatchNewsNF(g,sp){
     var box=$("#ovNews"); if(!box)return; var tk=_dtTok; var ctx=nmnCtx(g,sp);
     var gkey="nmn|"+sp+"|"+String((g&&g.id)||"")+"|"+LANG; box.setAttribute("data-news-key",gkey);
@@ -6061,9 +6108,11 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     // v671: 최근 경기 · 시즌 기록 · 선수단(공식) 탭 — 같은 TheSports 팀 ID·시즌 ID로 연결
     var _bt={tab:ctx.tab||"recent", tsTid:_tsId(tid)?String(tid):"", seasonDone:false, squadDone:false, resolved:_tsId(tid), pend:{}};
     var tabsH='<div class="news-seg" id="btTabs" style="padding:0 0 10px">'+[["recent",t("recentMatches")],["season",tl(SEA_L.season)],["squad",tl({en:"Squad",ko:"선수단",ja:"選手",zh:"阵容",es:"Plantilla",hi:"दस्ता",vi:"Đội hình",th:"ผู้เล่น",ru:"Состав",de:"Kader",fr:"Effectif",it:"Rosa"})]].map(function(x){return '<button class="cchip'+(_bt.tab===x[0]?" on":"")+'" data-bt2="'+x[0]+'"><span>'+esc(x[1])+'</span></button>';}).join("")+'</div>';
-    o.innerHTML='<div class="dt-bar"><button class="bk" id="btBack">‹</button><div class="ti">'+esc(tnTeam(name||""))+'</div>'+shareBtnHtml("btShare")+'</div><div class="dt-body" id="btWrap" style="padding:14px 14px 40px">'+tabsH+'<div id="btBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div><div id="btSeason" style="display:none"></div><div id="btSquad" style="display:none"></div><div id="btAdv"></div></div>';
+    o.innerHTML='<div class="dt-bar"><button class="bk" id="btBack">‹</button><div class="ti">'+esc(tnTeam(name||""))+'</div>'+shareBtnHtml("btShare")+'</div><div class="dt-body" id="btWrap" style="padding:14px 14px 40px">'+tabsH+'<div id="btBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div><div id="btSeason" style="display:none"></div><div id="btSquad" style="display:none"></div><div id="btAdv"></div><div id="btNewsW"'+(_bt.tab==="recent"?"":' style="display:none"')+'><div id="btNews" style="display:none"></div></div></div>';
     setTimeout(function(){ try{ loadBskTeamAdv(_bt.tsTid||tid,_btLive); }catch(e){} },0);   // v698: 감독·경력·FIBA 랭킹
-    function btShow(){ ["recent","season","squad"].forEach(function(k){ var el2=$(k==="recent"?"#btBody":(k==="season"?"#btSeason":"#btSquad")); if(el2)el2.style.display=(k===_bt.tab)?"":"none"; });
+    setTimeout(function(){ try{ loadTeamNewsNF($("#btNews"),{sp:"basketball",name:name||"",tid:tid,teamLogo:logo||"",isLive:function(){ return _btLive()&&!!$("#btNews"); }}); }catch(e){} },0);   // v724 (2차): 팀 뉴스(관련 기사만, 0건이면 숨김)
+    function btShow(){ var _bnw=$("#btNewsW"); if(_bnw)_bnw.style.display=(_bt.tab==="recent")?"":"none";   // v724 (2차): 팀 뉴스는 최근 경기 탭에만(시즌 기록·선수단 탭 불변)
+      ["recent","season","squad"].forEach(function(k){ var el2=$(k==="recent"?"#btBody":(k==="season"?"#btSeason":"#btSquad")); if(el2)el2.style.display=(k===_bt.tab)?"":"none"; });
       o.querySelectorAll("[data-bt2]").forEach(function(b){ b.classList.toggle("on",b.dataset.bt2===_bt.tab); });
       if(!_bt.resolved&&(_bt.tab==="season"||_bt.tab==="squad")){ _bt.pend[_bt.tab]=1; var _pb=$(_bt.tab==="season"?"#btSeason":"#btSquad"); if(_pb&&!_pb.innerHTML)_pb.innerHTML='<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>'; return; }   // v676: 팀 ID 확인 전에는 '확인 불가'로 단정하지 않고 대기(첫 진입 실패 원인)
       if(_bt.tab==="season"&&!_bt.seasonDone){ _bt.seasonDone=true; loadTeamSeason("basketball",_bt.tsTid||tid,{seasonId:ctx.seasonId||"",league:ctx.league||"",teamName:name||""},$("#btSeason")); }
@@ -6127,7 +6176,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return j; }
   window.fbnImgFail=function(im){ try{
     var _fb=im&&im.getAttribute&&im.getAttribute("data-fb");   // v723 (1차): 기사 사진 실패 → 기사 대상 팀/리그 마크 → 그것도 실패면 이미지 칸만 제거(텍스트 카드 유지)
-    if(_fb){ im.removeAttribute("data-fb"); im.classList.add("fbn-crest"); im.src=_fb; return; }
+    if(_fb){ var _fl=_fb.split(" ").filter(Boolean); var _nx=_fl.shift(); if(_fl.length) im.setAttribute("data-fb",_fl.join(" ")); else im.removeAttribute("data-fb"); im.classList.add("fbn-crest"); im.src=_nx; return; }   // v724: 여러 단계(팀 로고 → 리그 로고)
     if(im&&im.getAttribute&&im.getAttribute("data-keepcard")==="1"){ im.remove(); return; }
     var box=im&&im.closest?im.closest("[data-photo-req]"):null;
     if(!box){ im.remove(); return; }
@@ -6640,7 +6689,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function render(){
       var head='<div class="sv-prof" style="align-items:center;margin-bottom:8px"><div style="font-size:30px">🏐</div><div style="flex:1;min-width:0"><h3 style="margin:0;font-size:17px;color:var(--navy)">'+esc(name||"")+'</h3></div><button class="sv-editb" id="vtFav" style="'+(fav?"background:var(--navyFill);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済",zh:"已关注",es:"Siguiendo",hi:"फॉलो",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow",ko:"관심 등록",ja:"登録",zh:"关注",es:"Seguir",hi:"फॉलो",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div>';
       var tabs='<div class="dt-tabs"><button class="dt-tab'+(tab==="games"?" on":"")+'" data-t="games">'+t("gamesTab")+'</button><button class="dt-tab'+(tab==="rank"?" on":"")+'" data-t="rank">'+t("standings")+'</button></div>';
-      $("#vtMain").innerHTML=head+tabs+'<div id="vtBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
+      $("#vtMain").innerHTML=head+tabs+'<div id="vtBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div><div id="vtNews" style="display:none"></div>';
+      if(tab==="games"){ try{ loadTeamNewsNF($("#vtNews"),{sp:"volleyball",name:name||"",tid:teamId,isLive:function(){ return tab==="games"&&!!$("#vtNews"); }}); }catch(e){} }   // v724 (2차): 팀 뉴스는 경기 탭에만(순위표 탭 불변). 관련 기사만, 0건이면 숨김
       var fb=$("#vtFav"); if(fb)fb.onclick=function(){ fav=toggleTeamFav(name,"","volleyball",(typeof teamId!=="undefined"?teamId:"")); render(); };
       o.querySelectorAll(".dt-tab").forEach(function(b){ b.onclick=function(){ tab=b.dataset.t; render(); }; });
       if(tab==="games")loadG(); else loadR();
@@ -7692,7 +7742,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(canSquad)TAB.push(["squad",tl({en:"Squad",ko:"선수단",ja:"選手",zh:"阵容",es:"Plantilla",hi:"दस्ता",vi:"Đội hình",th:"ผู้เล่น",ru:"Состав",de:"Kader",fr:"Effectif",it:"Rosa"})]);
       if(canStats)TAB.push(["stats",tl({en:"Stats",ko:"통계",ja:"統計",zh:"数据",es:"Estadísticas",hi:"आँकड़े",vi:"Thống kê",th:"สถิติ",ru:"Статистика",de:"Statistik",fr:"Stats",it:"Statistiche"})]);
       // 분석 탭 제거(사용자 요청) — 분석 지표는 통계 탭으로 통합. (paintAnalysis는 미사용으로 남겨두되 탭 없음.)
-      TAB.push(["news",t("news")]);
+      if(!NMN_SPORTS[sp]||dt.nfN>0) TAB.push(["news",t("news")]);   // v724 (2차): 농구·배구·하키는 팀 기사가 있을 때만 뉴스 탭
       var h='<div class="sv-wrap">';
       h+='<div class="sv-prof" style="align-items:center"><div class="sv-av" style="background:#fff">'+badge+'</div><div style="min-width:0;flex:1"><h3 style="margin:0 0 4px;font-size:18px;color:var(--navy)">'+esc(tm.name||name)+'</h3><div style="font-size:12.5px;color:var(--muted)">'+(tm.country?cFlag(tm.country)+" "+esc(tm.country):"")+(tm.league?(tm.country?" · ":"")+esc(tm.league):"")+'</div><button class="sv-editb" id="tmFav" style="margin-top:8px;'+(fav?"background:var(--navyFill);color:#fff;border-color:var(--navy)":"")+'">'+(fav?"★ "+tl({en:"Following",ko:"관심 등록됨",ja:"登録済み",zh:"已关注",es:"Siguiendo",hi:"फॉलो किया",vi:"Đang theo",th:"ติดตามแล้ว",ru:"В избранном",de:"Folgt",fr:"Suivi",it:"Seguito"}):"☆ "+tl({en:"Follow team",ko:"관심 등록",ja:"お気に入り",zh:"关注球队",es:"Seguir",hi:"फॉलो करें",vi:"Theo dõi",th:"ติดตาม",ru:"В избранное",de:"Folgen",fr:"Suivre",it:"Segui"}))+'</button></div></div>';
       h+='<div class="news-seg" style="padding:4px 0 2px">'+TAB.map(function(x){return '<button class="cchip'+(dt.tab===x[0]?" on":"")+'" data-tt="'+x[0]+'"><span>'+esc(x[1])+'</span></button>';}).join("")+'</div>';
@@ -7861,6 +7911,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }
     function loadNewsPrev(tm){
       var sec=$("#tmNewsPrev"); if(!sec)return;
+      if(NMN_SPORTS[sp]){ var _myTok=_tok;   // v724 (2차): 농구·배구·하키 팀 — 팀 관련 기사만, 0건이면 숨김, 실패는 재시도 안내
+        loadTeamNewsNF(sec,{sp:sp,name:tm.name||name,tid:(tm.id||teamId||""),teamLogo:(tm.badge||ctx.logo||""),isLive:function(){ return _myTok===window.__tmTok&&!!$("#tmNewsPrev"); },
+          onResult:function(n){ var had=dt.nfN>0; dt.nfN=n; if(n>0&&!had){ var seg=o.querySelector(".news-seg"); if(seg&&!seg.querySelector('[data-tt="news"]')){ var b=document.createElement("button"); b.className="cchip"; b.setAttribute("data-tt","news"); b.innerHTML="<span>"+esc(t("news"))+"</span>"; b.onclick=function(){ dt.tab="news"; paint(); }; seg.appendChild(b); } } } });
+        return; }
       fetch("/api/news?cat="+encodeURIComponent(tmNewsCat(sp))).then(function(r){return r.json()}).then(function(j){
         if(!$("#tmNewsPrev"))return;
         var items=(j&&(j.items||j.news||j.articles))||(Array.isArray(j)?j:[]);
@@ -7967,6 +8021,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }
     function paintNews(tm){
       var box=$("#tmTab"); if(!box)return;
+      if(NMN_SPORTS[sp]){ var _myTok2=_tok; loadTeamNewsNF(box,{sp:sp,name:tm.name||name,tid:(tm.id||teamId||""),teamLogo:(tm.badge||ctx.logo||""),max:10,isLive:function(){ return _myTok2===window.__tmTok&&dt.tab==="news"&&!!$("#tmTab"); }}); return; }   // v724 (2차)
       if(dt.news===undefined){ box.innerHTML='<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>';
         fetch("/api/news?cat="+encodeURIComponent(tmNewsCat(sp))).then(function(r){return r.json()}).then(function(j){ dt.news=(j&&(j.items||j.news||j.articles))||(Array.isArray(j)?j:[]); if(dt.tab==="news")paintNews(tm); }).catch(function(){ dt.news=null; if(dt.tab==="news")paintNews(tm); });
         return;
