@@ -1403,6 +1403,8 @@ html[data-theme="dark"] .hm-tm .hm-tl{background:#232f46}
    축구 탭 '전체 라이브 보기' 45→32px(70%), '다음 주요 경기' 카드 위·아래 내부 여백 12/13→9/10px(75%).
    색상·글자 크기·정렬·버튼 동작은 그대로. 긴 팀명·점수·세트 정보는 높이를 고정하지 않아 필요한 만큼 늘어남. */
 .hm-vlist{gap:5px}
+/* v725 (3차 04): 홈 '주요 경기' 카드 사이·좌우 배경만 #F5F5F5(승인 캡처 기준). 카드 내부·테두리·제목·다크 테마 불변 */
+html:not([data-theme="dark"]) .hm-vlist{background:#F5F5F5}
 .hm-vlist .hm-card{padding-top:6.4px;padding-bottom:6.4px}
 .hm-vlist .hm-card .hm-lgh{margin-bottom:3px}
 .hm-vlist .hm-card .hm-rt{line-height:1}
@@ -4067,8 +4069,26 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     n54qldh3k5orvy9:{a:["페퍼저축은행","AI페퍼스"],w:1}, p3glrwjh8z9qdyj:{a:["정관장","레드스파크스"],w:1}, e4wyrn3hj9nm86p:{a:["한국도로공사","도로공사"],w:1},
     kn54qldhgg8rvy9:{a:["GS칼텍스"],w:1}, "8y39mpwhx9dqojx":{a:["현대건설","힐스테이트"],w:1}, "9k82redh51eqepz":{a:["IBK기업은행","IBK"],w:1}, p3glrwjh808qdyj:{a:["흥국생명","핑크스파이더스"],w:1} };
   var NMN_GENERIC={Wings:1,Jackets:1,Knights:1,City:1,United:1,Club:1,Stars:1,Women:1};
+  /* v725 (3차 02): 국내 농구 — TheSports 팀 ID(운영 경기 목록 12/4 확인: KBL 대회 9d23xmv1t4mg8ny 10팀, WKBL kn54ql7t28rvy9d 6팀) → 한글 구단명·애칭, 성별.
+     별칭은 지역+구단·정식 애칭만(‘삼성’처럼 다른 구단과 겹치는 짧은 이름은 쓰지 않음). 피드: /api/news?cat=kbasket(기존 Google 뉴스 검색, 리그 단위 1개). */
+  var NMN_KB={
+    gx7lm73tdzlr2wd:{a:["수원 KT","수원KT","KT 소닉붐","KT소닉붐","소닉붐"],w:0}, kn54ql7tyn5rvy9:{a:["현대모비스","울산 현대모비스"],w:0},
+    yl5ergytjdwr8k0:{a:["부산 KCC","KCC 이지스","KCC이지스","KCC"],w:0}, gy0or5gtdn7qwzv:{a:["서울 삼성","삼성 썬더스","삼성썬더스"],w:0},
+    d23xmv1tz63mg8n:{a:["창원 LG","LG 세이커스","LG세이커스"],w:0}, kn54ql7t0xlrvy9:{a:["안양 정관장","정관장 레드부스터스","정관장"],w:0},
+    "9dn1m17tdx0moep":{a:["고양 소노","소노 스카이거너스","소노"],w:0}, e4wyrn1t1yoq86p:{a:["서울 SK","SK 나이츠","SK나이츠"],w:0},
+    e4wyrn1t1woq86p:{a:["원주 DB","DB 프로미","DB프로미"],w:0}, z318q6ntd12mo9j:{a:["한국가스공사","가스공사"],w:0},
+    "4zp5rzktv0pr82w":{a:["신한은행"],w:1}, "56ypq3ktyg9md7o":{a:["삼성생명"],w:1}, "9k82re8t7z8repz":{a:["하나은행","부천 하나"],w:1},
+    gpxwrx5t49wqyk0:{a:["BNK 썸","BNK썸","BNK"],w:1}, gpxwrx5t87kqyk0:{a:["우리은행"],w:1}, jednm9kty6dryox:{a:["KB스타즈","KB 스타즈","청주 KB"],w:1} };
+  function nmnKbWomen(t){ return /여자\s*프로농구|여자농구|WKBL/i.test(t); }
+  function nmnKbMen(t){ return /남자\s*프로농구|(^|[^A-Za-z])KBL(?![A-Za-z])/.test(t); }
+  // 국내 농구 기사 1건이 팀(tid)에 해당하는지: 한글 별칭 + 남녀 리그 일치 + 배구 기사 제외
+  function nmnKbHit(t,tid){ var K=NMN_KB[String(tid||"")]; if(!K||/배구/.test(t))return false;
+    if(K.w? (nmnKbMen(t)&&!nmnKbWomen(t)) : (nmnKbWomen(t)&&!nmnKbMen(t))) return false; return nmnHitKo(t,K.a); }
+  function nmnFeedCat(ctx){ return (ctx==="kbl"||ctx==="wkbl")?"kbasket":ctx; }
   function nmnCtx(g,sp){ var lg=String((g&&g.league)||"");
     if(sp==="basketball"&&/^NBA$|National Basketball Association/i.test(lg)) return "nba";
+    if(sp==="basketball"&&/^Korean Basketball League$|^KBL$|한국농구연맹/i.test(lg)&&NMN_KB[String(g.homeTid||"")]&&NMN_KB[String(g.awayTid||"")]) return "kbl";   // v725
+    if(sp==="basketball"&&/^Women's Korean Basketball League$|^WKBL$|한국여자농구연맹/i.test(lg)&&NMN_KB[String(g.homeTid||"")]&&NMN_KB[String(g.awayTid||"")]) return "wkbl";   // v725
     if(sp==="hockey"&&/^NHL$|National Hockey League/i.test(lg)) return "nhl";
     if(sp==="volleyball"&&/V리그|V-League|V League/i.test(lg)) return "volleyball";
     return ""; }
@@ -4088,6 +4108,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(ctx==="volleyball"){ var H=NMN_VB[String(g.homeTid||"")], A=NMN_VB[String(g.awayTid||"")]; if(!H||!A) return "";
       hw=H.w; aw=A.w; h=nmnHitKo(t,H.a); a=nmnHitKo(t,A.a);
       var teamW=hw; if(teamW? (nmnMenTxt(t)&&!nmnWomenTxt(t)) : (nmnWomenTxt(t)&&!nmnMenTxt(t))) return "";
+    } else if(ctx==="kbl"||ctx==="wkbl"){ h=nmnKbHit(t,g.homeTid); a=nmnKbHit(t,g.awayTid);   // v725: 국내 농구(팀 ID별 한글 구단명·남녀 리그)
     } else { h=nmnHitEn(t,nmnEnAliases(g.home)); a=nmnHitEn(t,nmnEnAliases(g.away)); if(nmnWomenTxt(t)) return ""; }
     return (h&&a)?"match":(h?"home":(a?"away":"")); }
   function nmnPick(items,g,ctx){
@@ -4099,7 +4120,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       var sec=c==="match"?"thisMatch":c; if(out[sec].length>=5)return;
       var mark=c==="match"?(g.leagueLogo||""):(c==="home"?(g.homeLogo||""):(g.awayLogo||""));
       var okM=/^https:\/\//.test(mark), img=String(it.image||it.thumbnail||""), okI=/^https:\/\//.test(img);
-      out[sec].push({ title:it.title, source:it.source||(ctx==="volleyball"?"":"ESPN"), link:it.link||it.url||"", ts:ts, date:it.pubDate||(ts?new Date(ts).toISOString():""),
+      out[sec].push({ title:it.title, source:it.source||((ctx==="volleyball"||ctx==="kbl"||ctx==="wkbl")?"":"ESPN"), link:it.link||it.url||"", ts:ts, date:it.pubDate||(ts?new Date(ts).toISOString():""),
         linkOk:it.linkOk!==false, linkVia:it.linkVia, image: okI?img:(okM?mark:""), _crest: (!okI&&okM)?1:0, _fb: (okI&&okM)?mark:"", _keep:1 }); });
     return out; }
   /* ═══ v724 (2차 명령서): 농구·배구·하키 팀 상세 뉴스 ═══
@@ -4113,11 +4134,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(sp==="basketball"&&inL(NMN_NBA)) return "nba";
     if(sp==="hockey"&&inL(NMN_NHL)) return "nhl";
     if(sp==="volleyball"&&NMN_VB[String(tid||"")]) return "volleyball";
+    if(sp==="basketball"&&NMN_KB[String(tid||"")]) return NMN_KB[String(tid)].w?"wkbl":"kbl";   // v725: 국내 농구 팀 상세
     return ""; }
   function nmnTeamHit(it,ctx,name,tid){
     var t=String((it&&it.title)||"")+" "+String((it&&it.desc)||"").replace(/&nbsp;/g," ");
     if(/\/fantasy\//i.test(String((it&&(it.link||it.url))||""))||/^\s*fantasy\b/i.test(String((it&&it.title)||""))) return false;
     if(ctx==="volleyball"){ var V=NMN_VB[String(tid||"")]; if(!V)return false; if(V.w? (nmnMenTxt(t)&&!nmnWomenTxt(t)) : (nmnWomenTxt(t)&&!nmnMenTxt(t))) return false; return nmnHitKo(t,V.a); }
+    if(ctx==="kbl"||ctx==="wkbl") return nmnKbHit(t,tid);   // v725
     if(nmnWomenTxt(t)) return false; return nmnHitEn(t,nmnEnAliases(name)); }
   function nmnTeamPick(items,ctx,name,tid,max){ var lo=Date.now()-10*864e5, hi=Date.now()+864e5, out=[], seen={};
     (items||[]).forEach(function(it){ if(!it||!it.title||out.length>=(max||5))return; var ts=Number(it.ts)||Date.parse(it.pubDate||it.date||"")||0; if(!ts||ts<lo||ts>hi)return;
@@ -4130,17 +4153,17 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return {team:tl0,league:ll}; }
   function nmnTeamCards(items,ctx,logos){ var ok=function(u){ return /^https:\/\//.test(String(u||"")); };
     return items.map(function(it){ var img=String(it.image||it.thumbnail||""); var chain=[logos.team,logos.league].filter(ok);
-      var c={ title:it.title, source:it.source||(ctx==="volleyball"?"":"ESPN"), link:it.link||it.url||"", date:it.pubDate||(it.ts?new Date(Number(it.ts)).toISOString():""), linkOk:it.linkOk!==false, linkVia:it.linkVia, _keep:1 };
+      var c={ title:it.title, source:it.source||((ctx==="volleyball"||ctx==="kbl"||ctx==="wkbl")?"":"ESPN"), link:it.link||it.url||"", date:it.pubDate||(it.ts?new Date(Number(it.ts)).toISOString():""), linkOk:it.linkOk!==false, linkVia:it.linkVia, _keep:1 };
       if(ok(img)){ c.image=img; c._fb=chain.join(" "); } else if(chain.length){ c.image=chain[0]; c._crest=1; c._fb=chain.slice(1).join(" "); }
       return fbNewsCard(c); }).join(""); }
-  function nmnTeamTitle(ctx,name,tid,sp){ var V=(ctx==="volleyball"&&LANG==="ko")?NMN_VB[String(tid||"")]:null; return esc((V&&V.a[0])||tnTeam(name,sp)||name)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}); }
+  function nmnTeamTitle(ctx,name,tid,sp){ var V=(ctx==="volleyball"&&LANG==="ko")?NMN_VB[String(tid||"")]:((ctx==="kbl"||ctx==="wkbl")&&LANG==="ko")?NMN_KB[String(tid||"")]:null; return esc((V&&V.a[0])||tnTeam(name,sp)||name)+" "+tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"}); }
   // box: 표시 영역. opt={sp,name,tid,teamLogo,max,isLive,onResult}. 0건이면 box 숨김.
   function loadTeamNewsNF(box,opt){ if(!box)return; var ctx=nmnTeamCtx(opt.sp,opt.name,opt.tid);
     var live=opt.isLive||function(){ return box.isConnected; };
     var retry=function(){ if(live()) loadTeamNewsNF(box,opt); };
     var hide=function(){ box.innerHTML=""; box.style.display="none"; if(opt.onResult)opt.onResult(0); };
     if(!ctx){ hide(); return; }
-    fetch("/api/news?cat="+encodeURIComponent(ctx)+"&limit=30").then(function(r){return r.json()}).then(function(j){ if(!live())return;
+    fetch("/api/news?cat="+encodeURIComponent(nmnFeedCat(ctx))+"&limit=30").then(function(r){return r.json()}).then(function(j){ if(!live())return;
       var items=(j&&(j.items||j.news||j.articles))||[];
       if(!items.length&&j&&j.status==="failed"){ box.style.display=""; box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+nmnTeamTitle(ctx,opt.name,opt.tid,opt.sp)+'</div>'+fbNewsRender({status:{x:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); if(opt.onResult)opt.onResult(-1); return; }
       var hit=nmnTeamPick(items,ctx,opt.name,opt.tid,opt.max||5); if(!hit.length){ hide(); return; }
@@ -4155,13 +4178,14 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var live=function(){ var b=$("#ovNews"); return tk===_dtTok&&b===box&&box.isConnected&&box.getAttribute("data-news-key")===gkey; };
     var retry=function(){ if(live())loadMatchNewsNF(g,sp); };
     if(!ctx){ box.innerHTML=""; return; }   // 피드 문맥이 다른 대회 → 관련 기사 0건으로 비움(조회하지 않음)
-    fetch("/api/news?cat="+encodeURIComponent(ctx)+"&limit=30").then(function(r){return r.json()}).then(function(j){
+    fetch("/api/news?cat="+encodeURIComponent(nmnFeedCat(ctx))+"&limit=30").then(function(r){return r.json()}).then(function(j){
       if(!live())return;
       var items=(j&&(j.items||j.news||j.articles))||[];
       if(!items.length&&j&&j.status==="failed"){ box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div>'+fbNewsRender({status:{x:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); return; }
       var o=nmnPick(items,g,ctx);
       if(!o.thisMatch.length&&!o.home.length&&!o.away.length){ box.innerHTML=""; return; }   // 관련 기사 0건 → 비움
-      var _vh=(ctx==="volleyball"&&LANG==="ko")?NMN_VB[String(g.homeTid||"")]:null, _va=(ctx==="volleyball"&&LANG==="ko")?NMN_VB[String(g.awayTid||"")]:null;   // 배구 한국어 화면: 점수판과 같은 한글 구단명
+      var _NM=(LANG!=="ko")?null:(ctx==="volleyball"?NMN_VB:((ctx==="kbl"||ctx==="wkbl")?NMN_KB:null));   // v725: 국내 농구도 한글 구단명
+      var _vh=_NM?_NM[String(g.homeTid||"")]:null, _va=_NM?_NM[String(g.awayTid||"")]:null;   // 배구 한국어 화면: 점수판과 같은 한글 구단명
       var hn=esc((_vh&&_vh.a[0])||tnTeam(g.home,sp)||g.home), an=esc((_va&&_va.a[0])||tnTeam(g.away,sp)||g.away), nw=tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"});
       o.status={thisMatch:"ok",home:"ok",away:"ok"};
       box.innerHTML=fbNewsRender(o,[["thisMatch","📰",tl({en:"This match",ko:"이번 경기 기사",ja:"この試合の記事",zh:"本场比赛报道",es:"Este partido",hi:"यह मैच",vi:"Trận này",th:"นัดนี้",ru:"Этот матч",de:"Dieses Spiel",fr:"Ce match",it:"Questa partita"})],["home","🏠",hn+" "+nw],["away","🚌",an+" "+nw]],retry);
@@ -4283,8 +4307,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     // 최근 전적 / 상대전적 (축구=API-Sports 팀ID 기반) → 뉴스 → 순위 링크
     h+='<div id="ovForm"></div>';
     if(sport==="football") h+='<div id="ovNews"></div>';   // 📰 경기 맞춤 뉴스(예정 경기=프리뷰 포함, 최근경기 다음)
-    else if(NMN_SPORTS[sport]) h+='<div id="ovNews"></div>';   // v723 (1차): 농구·배구·하키 경기 상세 개요 뉴스 칸
+    else if(NMN_SPORTS[sport]&&!(sport==="basketball"&&stateOf(g)==="live")) h+='<div id="ovNews"></div>';   // v723 (1차): 농구·배구·하키 경기 상세 개요 뉴스 칸(경기 전·후 위치 그대로)
     h+='<div id="ovRankSec"><div class="dt-sec-t" style="margin-top:20px">🏆 '+t("leagueRank")+'</div><div id="ovRankTbl"><p style="color:#8a93a3;font-size:13px">'+t("loading")+'</p></div></div>';
+    if(sport==="basketball"&&stateOf(g)==="live") h+='<div id="ovNews"></div>';   // v725 (3차 02): 농구 진행 중에만 뉴스를 개요 맨 아래(기록·현재 플레이·흐름·순위 뒤)로
     dtBody(h);
     try{ renderHlCard(); }catch(_){}   // 🎬 개요 최상단 하이라이트 렌더(있을 때만)
     loadOverviewRank(g,sport);

@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v724';
+const APP_VERSION = 'v725';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -954,18 +954,30 @@ async function _volleyNews() {
     .map(it => ({ title: it.title, link: it.link, source: it.source, desc: it.desc || '', ts: it.ts, image: '', sport: 'volleyball' }));
   return { items, st: items.length ? (st === 'stale' ? 'stale' : 'ok') : (st === 'failed' ? 'failed' : 'empty'), at, retryAt: raw._retryAt || 0 };
 }
+/* v725 (3차 02): 국내 농구(KBL·WKBL) — ESPN 농구 피드에 국내 기사가 없어(NBA 전용) 배구와 같은 기존 Google 뉴스 검색(같은 15분 캐시·호출 제한·차단 대기)으로
+   리그 단위 1개 검색만 사용. 농구 단어가 없는 기사·3x3·대학/고교·국가대표 기사는 제외. 팀 판정(팀 ID별 한글 구단명·남녀 구분)은 화면에서 함. 실패/0건은 상태로 구분. */
+const _KB_Q = '"프로농구" OR "KBL" OR "WKBL" OR "여자프로농구"';
+const _KB_RE = /농구|KBL|WKBL/i;
+const _KB_EX = /3x3|3대3|대학농구|고교농구|중고농구|유소년|대표팀/i;
+async function _kbasketNews() {
+  const raw = await _gnewsSearch(_KB_Q);
+  const st = raw._st || 'ok', at = raw._at || 0;
+  const items = _dedupStory(_dedup(raw.filter(it => { const t = (it.title || '') + ' ' + (it.desc || ''); return _KB_RE.test(t) && !_KB_EX.test(it.title || ''); }))).slice(0, 40)
+    .map(it => ({ title: it.title, link: it.link, source: it.source, desc: it.desc || '', ts: it.ts, image: '', sport: 'basketball', scope: 'kbasket' }));
+  return { items, st: items.length ? (st === 'stale' ? 'stale' : 'ok') : (st === 'failed' ? 'failed' : 'empty'), at, retryAt: raw._retryAt || 0 };
+}
 app.get('/api/news', async (req, res) => {
   _gnAls.enterWith({ origin: 'news:' + String(req.query.cat || 'all').slice(0, 12) });
   let cat = String(req.query.cat || 'all').toLowerCase(); cat = NEWS_CAT_ALIAS[cat] || cat;
   if (cat === 'mlb' && !sportOn('baseball')) return res.json({ items: [], off: true, note: 'sport-paused' });   // v679
-  if (cat !== 'volleyball' && !NEWS_FEEDS[cat]) cat = 'all';
+  if (cat !== 'volleyball' && cat !== 'kbasket' && !NEWS_FEEDS[cat]) cat = 'all';   // v725: kbasket(국내 농구) 추가
   // 무한 스크롤: offset/limit 페이지. 전체 피드를 한 번 파싱·중복제거해 캐시하고, 요청 페이지만 og:image 보강.
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 15));
-  const fr = cat === 'volleyball' ? await _volleyNews() : await _newsFeedItems(cat);
+  const fr = cat === 'volleyball' ? await _volleyNews() : cat === 'kbasket' ? await _kbasketNews() : await _newsFeedItems(cat);
   const all = (fr.items || []).filter(_newsItemOk);   // v718: 공통 기사 검증(데이터 페이지·잘못된 날짜 제외), 캐시 항목 포함
   const page = all.slice(offset, offset + limit);
-  if (cat === 'volleyball') { await _resolveList(page.filter(it => !it._res)); page.forEach(it => { it._res = 1; }); }
+  if (cat === 'volleyball' || cat === 'kbasket') { await _resolveList(page.filter(it => !it._res)); page.forEach(it => { it._res = 1; }); }
   // 이미지 없는 항목은 기사 og:image로 보강(요청 페이지만, 최대 3개 동시·타임아웃·1일 캐시). 결과는 캐시 항목에 기록.
   const need = page.filter(it => !it.image && it.link && !it._ogTried && it.linkOk !== false);
   for (let i = 0; i < need.length; i += 3) await Promise.all(need.slice(i, i + 3).map(async it => { it.image = await fetchOgImage(it.link); it._ogTried = 1; }));
@@ -3338,6 +3350,16 @@ app.get('/api/volleyball/h2hdebug', async (req,res)=>{ res.set('Cache-Control','
       h2hCount:all.length, games:all.slice(0,8).map(g=>({ date:(g.date||'').slice(0,10), home:g.home, away:g.away, sets:(g.setsH!=null?g.setsH:'-')+':'+(g.setsA!=null?g.setsA:'-'), finished:g.finished })) });
   }catch(e){ res.json({ error:String(e.message||e) }); } });
 app.get('/api/volleyball/teamgames', async (req,res)=>{ res.set('Cache-Control','no-store');
+  /* v725 (3차 03): TheSports 팀 ID(운영 목록·순위표의 ID)면 TheSports diary(맞대결과 같은 경로)로 최근·예정 경기.
+     원인(12/4 운영 실측): 삼성화재 gpxwrxdh4zlmyk0 → 다른 공급사 경로(API-Sports, 구독 해지)에 TheSports ID를 넣어 0건 → '표시할 기록이 없습니다'. */
+  { const tq=String(req.query.team||''); if(/^[a-z0-9]{12,}$/i.test(tq)){ try{
+    const tg=await tsTeamDiaryGames('volleyball', tq, new Date().toISOString().slice(0,10)).catch(()=>null);
+    const past=((tg&&tg.events)||[]).map(e=>({ id:'ts'+e.id, date:e.date, ts:e.date?Math.floor(Date.parse(e.date)/1000):null, league:e.league||'', homeId:e.homeId, awayId:e.awayId, home:e.home, away:e.away, homeLogo:e.hLogo||'', awayLogo:e.aLogo||'',
+      setsH:(e.hs!=null?e.hs:null), setsA:(e.as!=null?e.as:null), periods:null, status:'FT', finished:true, scheduled:false }));
+    const next=((tg&&tg.next)||[]).map(e=>({ id:'ts'+e.id, date:e.date, ts:e.date?Math.floor(Date.parse(e.date)/1000):null, league:e.league||'', homeId:null, awayId:null, home:e.home, away:e.away, homeLogo:'', awayLogo:'',
+      setsH:null, setsA:null, periods:null, status:'NS', finished:false, scheduled:true }));
+    const games=past.concat(next).sort((x,y)=>(x.ts||0)-(y.ts||0));
+    return res.json({ games, src:'thesports', note: games.length?'':'no-games-in-window' }); }catch(e){ return res.json({ games:[], src:'thesports', error:String(e.message||e) }); } } }
   if(!APISPORTS_KEY) return res.json({needKey:true, games:[]});
   const team=req.query.team, season=req.query.season||new Date().getFullYear();
   if(!team) return res.status(400).json({error:'team required', games:[]});
@@ -4411,16 +4433,22 @@ async function tsBasketballGames(date, tz) {
         if (lv.score) { if (lv.score[1] != null) st = lv.score[1]; const hq = lv.score[3] || [], aq = lv.score[4] || []; if (hq.length) { hsArr = hq; asArr = aq; hs = _sumArr(hq); as = _sumArr(aq); } }
         if (lv.timer) { timerRun = lv.timer[0]; timerUpd = lv.timer[2]; timerSec = lv.timer[3]; }
       }
+      /* v725 (3차 03): 공식 농구 상태표(docs.thesports.com/basketball/status-code/match-status, 12/4 확인)에서 9=Overtime, 13=Extension(延期·연기)으로 서로 다른 코드.
+         종전 TS_BSK_PER[13]=5(연장)·tsBskState(13)='live' → 볼리비아 3경기가 진행 중·OT1로 남음(같은 ID의 TheSports 트래커는 '연기' 표시, 12/4 운영 확인).
+         코드 13만으로 단정하지 않고, 같은 ID의 최신 응답에 득점(쿼터 점수 합)과 시계 진행이 모두 없을 때만 '연기'로 판정 → 진행 중 목록·집계 제외, 상세·전체·관심은 연기 표시.
+         이후 응답이 진행 코드(2~9)로 바뀌면 그 갱신부터 원래대로 진행 중 표시(복원). 득점·시계가 있는 13은 기존 처리 그대로(판정 보류). */
+      const _pst13 = Number(st) === 13 && !((+hs || 0) > 0 || (+as || 0) > 0) && !timerRun;
+      const _bst = _pst13 ? 'scheduled' : tsBskState(st);
       // 진행 경기: detail_live 의 tlive(플레이바이플레이)로 현재기간·전후반/쿼터·현재기간 팀파울을 산출(추가 호출 없음)
-      const info = (lv && tsBskState(st) === 'live') ? tsBskLiveInfo(lv) : null;
-      const statePer = TS_BSK_PER[st] || null;            // status_id → 현재 기간(가장 신뢰, 쿼터제 기준)
+      const info = (lv && _bst === 'live') ? tsBskLiveInfo(lv) : null;
+      const statePer = _pst13 ? null : (TS_BSK_PER[st] || null);            // status_id → 현재 기간(가장 신뢰, 쿼터제 기준)
       const isHalves = info ? info.isHalves : false;
       // 기간 번호: 쿼터제는 status_id 우선, 하프제(대학 등)는 play-by-play 경계 우선
       const curPeriod = isHalves ? (info && info.curP != null ? info.curP : statePer) : (statePer || (info && info.curP != null ? info.curP : null));
       // 시작된 기간까지만 쿼터표시(미시작 기간의 0:0 제거). curPeriod 모르면 '득점 있는 마지막 기간'까지.
       let lastPlayed = 0;
       for (let i = 0; i < Math.max(hsArr.length, asArr.length); i++) { if ((+hsArr[i] || 0) > 0 || (+asArr[i] || 0) > 0) lastPlayed = i + 1; }
-      const showN = Math.max(lastPlayed, (tsBskState(st) === 'live' && curPeriod) ? curPeriod : 0);
+      const showN = Math.max(lastPlayed, (_bst === 'live' && curPeriod) ? curPeriod : 0);
       const setScores = [];
       // 쿼터 점수: 값이 명시돼 있으면(0 포함) 그대로, 누락(undefined/빈칸)은 null(대시). 0으로 날조하지 않음.
       for (let i = 0; i < showN; i++) { const h = hsArr[i], a = asArr[i]; setScores.push({ home: (h != null && h !== '') ? +h : null, away: (a != null && a !== '') ? +a : null }); }
@@ -4437,10 +4465,10 @@ async function tsBasketballGames(date, tz) {
         hs, as, status: periodLabel, statusLong: String(st),
         period: curPeriod, periodLabel, isHalves,
         homeFouls: foulsOk ? info.hf : null, awayFouls: foulsOk ? info.af : null,   // 현재 기간 팀파울(확인 가능할 때만, 아니면 null=미표시)
-        timer: (timerSec != null && tsBskState(st) === 'live') ? fmtClockSec(timerSec) : null,
-        timerSec: (tsBskState(st) === 'live') ? timerSec : null, timerRun, timerUpd,
+        timer: (timerSec != null && _bst === 'live') ? fmtClockSec(timerSec) : null,
+        timerSec: (_bst === 'live') ? timerSec : null, timerRun, timerUpd,
         livePts: null, setScores: setScores.length ? setScores : null, box: null, curInning: null, inningHalf: null,
-        date: iso, state: tsBskState(st), _src: 'thesports'
+        date: iso, state: _bst, abnStatus: _pst13 ? 'postponed' : null, _src: 'thesports'
       });
     }
   }
