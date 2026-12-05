@@ -2560,13 +2560,16 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   var STAR_TEAMS={ names:[
     {re:/al[\s-]?nassr|알[\s-]?나스르/i, player:"Cristiano Ronaldo", team:"Al-Nassr", alias:"호날두 크리스티아누 ronaldo cristiano"},
     {re:/inter\s*miami|인터\s*마이애미/i, player:"Lionel Messi", team:"Inter Miami", alias:"메시 리오넬 messi lionel"},
-    {re:/\bLAFC\b|los\s*angeles\s*fc|los\s*angeles\s*football\s*club|엘에이\s*에프씨|\bLA\s*FC\b/i, player:"Son Heung-min", team:"Los Angeles FC", alias:"손흥민 쏘니 son heungmin sonny", lgNot:/mexic|\btdp\b|tercera|expansi|liga\s*mx/i}   // v728 (1차 보완 05-③): 12/5 운영 실측 — 멕시코 4부(Mexican TDP League) 동명 팀 'Los Angeles FC'(팀 ID l5ergphvp5dr8k0)가 손흥민 검색·스타 팀으로 잡힘 → 그 리그는 제외
+    {re:/\bLAFC\b|los\s*angeles\s*fc|los\s*angeles\s*football\s*club|엘에이\s*에프씨|\bLA\s*FC\b/i, player:"Son Heung-min", team:"Los Angeles FC", alias:"손흥민 쏘니 son heungmin sonny", tid:"l5ergphvp5dr8k0", league:"Major League Soccer"}   // v729: 손흥민 소속팀 = TheSports 팀 ID l5ergphvp5dr8k0(MLS 팀 목록 실측). 같은 ID 경기는 대회와 관계없이 모두 포함, 이름만 같은 다른 ID 팀은 제외(v728의 리그 통째 제외 철회)
   ]};
   function _starIds(){ try{ return String(window.__starTeamIds||"").split(",").map(function(x){return x.trim();}).filter(Boolean); }catch(e){ return []; } }
   function starTeamOf(g){
     if(!g||g.sport!=="football")return null;
     var h=String(g.home||""),a=String(g.away||"");
-    for(var i=0;i<STAR_TEAMS.names.length;i++){ var d=STAR_TEAMS.names[i]; if((d.re.test(h)||d.re.test(a))&&!(d.lgNot&&d.lgNot.test(String(g.league||"")))) return d; }
+    var _ht=String(g.homeTid||""), _at=String(g.awayTid||"");
+    for(var i=0;i<STAR_TEAMS.names.length;i++){ var d=STAR_TEAMS.names[i];
+      if(d.tid&&(_ht||_at)){ if(_ht===d.tid||_at===d.tid) return d; continue; }   // v729: 팀 ID가 있으면 ID로만 판정(동명 팀 제외, 같은 팀은 모든 대회 포함)
+      if(d.re.test(h)||d.re.test(a)) return d; }
     var ids=_starIds();
     if(ids.length){ var ht=String(g.homeTid||""),at=String(g.awayTid||""); if((ht&&ids.indexOf(ht)>=0)||(at&&ids.indexOf(at)>=0)) return {player:"",team:""}; }
     return null;
@@ -6950,9 +6953,22 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(starHits.length){
         var sh=el("div"); sh.style.cssText="padding:4px 2px 8px";
         sh.innerHTML='<div class="sv-sh" style="margin:2px 0 6px">'+tl({en:"Players / teams",ko:"선수 · 팀",ja:"選手・チーム",zh:"球员·球队",es:"Jugadores · equipos",hi:"खिलाड़ी·टीम",vi:"Cầu thủ · đội",th:"ผู้เล่น·ทีม",ru:"Игроки · команды",de:"Spieler · Teams",fr:"Joueurs · équipes",it:"Giocatori · squadre"})+'</div>'+
-          starHits.map(function(dd){ return '<div class="star-sr" data-tm="'+esc(dd.team)+'" style="display:flex;align-items:center;gap:11px;padding:11px 6px;border-bottom:1px solid var(--line);cursor:pointer"><span style="font-size:20px">⭐</span><div style="flex:1;min-width:0"><div style="font-size:14.5px;font-weight:700;color:var(--navy)">'+esc(dd.player||dd.team)+'</div><div style="font-size:12px;color:var(--muted)">'+esc(dd.team)+'</div></div><span class="chev" style="color:var(--muted)">›</span></div>'; }).join("");
+          starHits.map(function(dd){ return '<div class="star-sr" data-tm="'+esc(dd.team)+'" data-tid="'+esc(dd.tid||"")+'" data-lg="'+esc(dd.league||"")+'" style="display:flex;align-items:center;gap:11px;padding:11px 6px;border-bottom:1px solid var(--line);cursor:pointer"><span style="font-size:20px">⭐</span><div style="flex:1;min-width:0"><div style="font-size:14.5px;font-weight:700;color:var(--navy)">'+esc(dd.player||dd.team)+'</div><div style="font-size:12px;color:var(--muted)">'+esc(dd.team)+'</div></div><span class="chev" style="color:var(--muted)">›</span></div>'; }).join("");
         body.appendChild(sh);
-        sh.querySelectorAll(".star-sr").forEach(function(row){ row.onclick=function(){ var nm=row.dataset.tm; closeOverlay("ovSearch"); if(typeof openTeam==="function")openTeam(nm,"football","",{}); else if(typeof openFind==="function")openFind("football"); }; });
+        sh.querySelectorAll(".star-sr").forEach(function(row){ row.onclick=function(){ var nm=row.dataset.tm, tid=row.dataset.tid; closeOverlay("ovSearch");
+          if(tid&&typeof openFbCanon==="function"){ openFbCanon(tid,nm,row.dataset.lg||""); return; }   // v729: 소속팀 화면을 팀 ID로 정확히 열기(경기·순위·선수단·뉴스)
+          if(typeof openTeam==="function")openTeam(nm,"football","",{}); else if(typeof openFind==="function")openFind("football"); }; });
+        // v729: 손흥민 등 스타 선수 검색 → 소속팀(팀 ID 기준)의 최근·예정 경기를 검색 결과에 함께 표시(오늘 경기 없어도). 행 클릭 → 경기 상세.
+        starHits.forEach(function(dd){ if(!dd.tid)return; var _stk=_scTok;
+          fetch("/api/football/teamgames?tid="+encodeURIComponent(dd.tid)+"&date="+encodeURIComponent(S.date)).then(function(r){return r.json();}).then(function(j){
+            if(_stk!==window.__scTok||!$("#scBody")||!j||!j.games||!j.games.length)return;
+            var sec=el("div"); sec.className="star-games"; sec.style.cssText="padding:4px 2px 8px";
+            sec.innerHTML='<div class="sv-sh" style="margin:6px 0 6px">📋 '+esc(tnTeam(dd.team)||dd.team)+' · '+t("recentMatches")+'</div><div class="brc-mlist">'+j.games.map(function(m){ return fbTeamGameRow(m,dd.tid); }).join("")+'</div>';
+            if(sh.nextSibling)sh.parentNode.insertBefore(sec,sh.nextSibling); else sh.parentNode.appendChild(sec);
+            sec.querySelectorAll(".brc-mrow.mrow-click").forEach(function(r2){ r2.onclick=function(){ var mid=r2.dataset.mid; if(!mid)return; var _md=r2.dataset.mdate, _di=_md?(/^\d+$/.test(String(_md))?new Date(+_md).toISOString():(isNaN(Date.parse(_md))?"":new Date(Date.parse(_md)).toISOString())):"";
+              closeOverlay("ovSearch"); try{ openDetail({ id:"ts"+mid, tsid:mid, sport:"football", home:r2.dataset.mh||"", away:r2.dataset.ma||"", hs:(r2.dataset.mhs!==""?+r2.dataset.mhs:null), as:(r2.dataset.mas!==""?+r2.dataset.mas:null), state:"finished", date:_di, league:r2.dataset.mlg||"", homeTid:r2.dataset.mhid||"", awayTid:r2.dataset.maid||"", homeLogo:r2.dataset.mhl||"", awayLogo:r2.dataset.mal||"" }); }catch(_){} }; });
+            sec.querySelectorAll(".brc-tm[data-ft]").forEach(function(tm){ tm.style.cursor="pointer"; tm.onclick=function(e){ if(e&&e.stopPropagation)e.stopPropagation(); var t2=tm.dataset.ft; if(t2){ closeOverlay("ovSearch"); openFbCanon(t2,tm.dataset.fn,""); } }; });
+          }).catch(function(){}); });
       }
       if(hits.length){ var box=el("div","league"); var bd=el("div","lg-body"); hits.forEach(function(g){ bd.appendChild(gameCard(g)); }); box.appendChild(bd); body.appendChild(box); }
     });
@@ -6976,11 +6992,16 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 리그 파라미터(야구 MLB는 빈 값으로 보내야 rankMLB가 동작)
   function rkLeagueParam(sport,name){ if(sport==="baseball"&&name==="MLB")return ""; return name; }
   // 시즌 후보(최신 우선). 서버가 자동 폴백하므로 프론트는 표기/선택만.
-  function rkSeasons(sport){
-    var y=new Date().getFullYear();
+  // v729: 축구는 리그별 실제 시즌 표기로 선택칩 표시 — 가을~봄 리그(사우디·유럽)는 "2026-27", 단일 연도 리그(K리그1·J1·MLS)는 "2026".
+  //   (이전: 모든 축구 리그를 "2026/2025"로 표시 → 사우디 2026 선택 시 표 제목 "2026-2027"로 선택값과 불일치. 1~6월엔 현재 시즌을 놓침)
+  var RK_FB_CAL=/^(K League 1|J1 League|Major League Soccer)$/i;
+  function rkSeasons(sport,league){
+    var d=new Date(), y=d.getFullYear();
     if(sport==="basketball"||sport==="volleyball")return [[y+"-"+(y+1),y+"-"+(y+1)],[(y-1)+"-"+y,(y-1)+"-"+y]];
+    if(sport==="football"&&league&&!RK_FB_CAL.test(String(league))){ var sy=(d.getMonth()+1>=7)?y:y-1; var lb=function(a){ return a+"-"+String(a+1).slice(2); }; return [[lb(sy),String(sy)],[lb(sy-1),String(sy-1)]]; }
     return [[String(y),String(y)],[String(y-1),String(y-1)]];
   }
+  function rkSeasonLabel(v){ var m=String(v==null?"":v).match(/^(\d{4})-(\d{4})$/); return m?(m[1]+"-"+m[2].slice(2)):String(v==null?"":v); }   // "2026-2027" → "2026-27"(선택칩과 같은 표기)
   // 🏐 배구 최근5 셀(공유): form은 서버에서 newest-first(최신=왼쪽). 5경기 미만은 오른쪽을 중립 대시로 채움. 빈값=미제공.
   function vbFormCells(form){
     var s=String(form||"").replace(/[^WLwl]/g,"").toUpperCase();
@@ -7113,7 +7134,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         var norm=function(s){return String(s||"").toLowerCase().replace(/[^a-z0-9가-힣]/g,"");};
         var nh=norm(g.home),na=norm(g.away);
         var matched=tb.some(function(r){var tn=norm(r.team||r.name);return tn&&(tn.indexOf(nh)>=0||nh.indexOf(tn)>=0||tn.indexOf(na)>=0||na.indexOf(tn)>=0);});
-        var seasonTag=(j&&j.season)?'<div class="rk-note">'+tl({en:"Season",ko:"시즌",ja:"シーズン",zh:"赛季",es:"Temporada",hi:"सीज़न",vi:"Mùa",th:"ฤดูกาล",ru:"Сезон",de:"Saison",fr:"Saison",it:"Stagione"})+': '+esc(String(j.season))+'</div>':'';
+        var seasonTag=(j&&j.season)?'<div class="rk-note">'+tl({en:"Season",ko:"시즌",ja:"シーズン",zh:"赛季",es:"Temporada",hi:"सीज़न",vi:"Mùa",th:"ฤดูกาล",ru:"Сезон",de:"Saison",fr:"Saison",it:"Stagione"})+': '+esc(rkSeasonLabel(j.season))+'</div>':'';
         var warn=matched?'':'<div class="rk-note" style="color:#b06a00">'+tl({en:"(Couldn't match the two teams in this table — showing the league table.)",ko:"(순위표에서 두 팀을 찾지 못해 리그 순위표를 표시합니다.)",ja:"(2チームを特定できず、リーグ順位を表示します。)",zh:"(未能匹配两队，显示联赛排名。)",es:"(No se emparejaron los equipos; se muestra la tabla.)",hi:"(दोनों टीमें नहीं मिलीं; तालिका दिखाई जा रही है।)",vi:"(Không khớp 2 đội; hiển thị BXH giải.)",th:"(จับคู่สองทีมไม่ได้ แสดงตารางลีก)",ru:"(Команды не сопоставлены; показана таблица лиги.)",de:"(Teams nicht zugeordnet; Liga-Tabelle wird gezeigt.)",fr:"(Équipes non appariées ; table affichée.)",it:"(Squadre non abbinate; mostrata la classifica.)"})+'</div>';
         var _ttlH='<div class="rk-ttl">'+esc(tnLeague(g.league||"")||t(sport))+'</div>'+seasonTag+warn;
         if(sport==="football"){
@@ -7133,13 +7154,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var st={ sport:_sp0, league:(league||""), season:"" };
     var cat=RK_CATALOG[st.sport]||[];
     if(!st.league&&cat.length)st.league=rkLeagueParam(st.sport,cat[0][0]);
-    var seasons=rkSeasons(st.sport); st.season=seasons[0][1];
+    var seasons=rkSeasons(st.sport,st.league); st.season=seasons[0][1];
     var curLeagueName=function(){ var c=RK_CATALOG[st.sport]||[]; var f=c.find(function(x){return rkLeagueParam(st.sport,x[0])===st.league;}); return f?f[0]:(st.league||(c[0]&&c[0][0])||""); };   // v676: 종목 전환 후에도 현재 종목 카탈로그 기준(이전엔 첫 종목=축구 목록을 써서 MLB 표 제목이 Premier League로 나옴)
     function head(){
       var sp='<div class="rk-chips">'+RK_SPORTS.map(function(s){return '<button class="cchip'+(st.sport===s[0]?" on":"")+'" data-sp="'+s[0]+'">'+s[1]+' '+esc(t(s[0]))+'</button>';}).join("")+'</div>';
       var lchips=(RK_CATALOG[st.sport]||[]);
       var lg='<div class="rk-chips lg">'+lchips.map(function(x){var p=rkLeagueParam(st.sport,x[0]);return '<button class="cchip'+(st.league===p?" on":"")+'" data-lg="'+esc(p)+'">'+x[1]+' <span>'+esc(x[0])+'</span></button>';}).join("")+'</div>';
-      var ss=rkSeasons(st.sport);
+      var ss=rkSeasons(st.sport,st.league);
       var se='<div class="rk-chips se">'+ss.map(function(x){return '<button class="cchip'+(st.season===x[1]?" on":"")+'" data-se="'+esc(x[1])+'">'+esc(x[0])+'</button>';}).join("")+'</div>';
       return '<div class="dt-bar"><button class="bk" id="rkBack">‹</button><div class="ti">'+t("leagueRank")+'</div></div>'+
         '<div class="rk-ctrl">'+sp+lg+se+'</div>';
@@ -7147,8 +7168,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     function draw(){
       o.innerHTML=head()+'<div class="dt-body" id="rkBody"><div class="msg"><div class="big">⏳</div>'+t("loading")+'</div></div>';
       $("#rkBack").onclick=function(){ closeOverlay("ovRank"); };
-      o.querySelectorAll("[data-sp]").forEach(function(b){ b.onclick=function(){ st.sport=b.dataset.sp; var c=RK_CATALOG[st.sport]||[]; st.league=c.length?rkLeagueParam(st.sport,c[0][0]):""; st.season=rkSeasons(st.sport)[0][1]; draw(); }; });
-      o.querySelectorAll("[data-lg]").forEach(function(b){ b.onclick=function(){ st.league=b.dataset.lg; draw(); }; });
+      o.querySelectorAll("[data-sp]").forEach(function(b){ b.onclick=function(){ st.sport=b.dataset.sp; var c=RK_CATALOG[st.sport]||[]; st.league=c.length?rkLeagueParam(st.sport,c[0][0]):""; st.season=rkSeasons(st.sport,st.league)[0][1]; draw(); }; });
+      o.querySelectorAll("[data-lg]").forEach(function(b){ b.onclick=function(){ st.league=b.dataset.lg; var _ss=rkSeasons(st.sport,st.league); if(!_ss.some(function(x){return x[1]===st.season;}))st.season=_ss[0][1]; draw(); }; });
       o.querySelectorAll("[data-se]").forEach(function(b){ b.onclick=function(){ st.season=b.dataset.se; draw(); }; });
       load();
     }
@@ -7159,7 +7180,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       fetch(url).then(function(r){return r.json()}).then(function(j){
         if(o._rkToken!==token||!$("#rkBody"))return;
         var tb=(j&&j.table)||[];
-        var seasonTag=(j&&j.season)?'<div class="rk-note">'+tl({en:"Season",ko:"시즌",ja:"シーズン",zh:"赛季",es:"Temporada",hi:"सीज़न",vi:"Mùa",th:"ฤดูกาล",ru:"Сезон",de:"Saison",fr:"Saison",it:"Stagione"})+': '+esc(String(j.season))+'</div>':'';
+        var seasonTag=(j&&j.season)?'<div class="rk-note">'+tl({en:"Season",ko:"시즌",ja:"シーズン",zh:"赛季",es:"Temporada",hi:"सीज़न",vi:"Mùa",th:"ฤดูกาล",ru:"Сезон",de:"Saison",fr:"Saison",it:"Stagione"})+': '+esc(rkSeasonLabel(j.season))+'</div>':'';
         if(!tb.length){
           // 선택 시즌 데이터 없음(과거 시즌 미보유) → 현재 시즌으로 대체하지 않고 '미제공' 표시.
           if(j&&j.note==="season-na"){

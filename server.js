@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v728';
+const APP_VERSION = 'v729';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -5667,6 +5667,8 @@ async function rankFootballTS(league, season) {
   const curSeasonId = comp && comp.cur_season_id;
   let seasonId = curSeasonId;
   let seasonLabel = _fbSeasonLabel();
+  // v729: 현재 시즌 표기를 공급사 시즌 목록의 실제 연도로(사우디 "2026-2027", K리그1·J1·MLS "2026"). 목록을 4초 안에 못 받으면 종전 표기 유지.
+  try { const _L = await Promise.race([_fbLoadSeasonList(), new Promise(r => setTimeout(() => r(null), 4000))]); const _cs = _L && _L.byId && _L.byId.get(curSeasonId); if (_cs && _cs.year) seasonLabel = _cs.year; } catch (e) { }
   const reqY = String(season || '').match(/\d{4}/);
   if (reqY && +reqY[0] !== _fbCurYear()) {
     // 과거 시즌 요청: season/list에서 해당 연도 시즌 탐색(현재시즌ID로 대회ID 보정). 없거나 순위표 없으면 미제공(현재 시즌으로 대체하지 않음).
