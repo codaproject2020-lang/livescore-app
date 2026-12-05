@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v731';
+const APP_VERSION = 'v732';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -8979,6 +8979,41 @@ app.get('/api/football/tsstats', async (req, res) => {
     if (!(stats && stats.length) && !ext) return res.json({ found: false });
     res.json({ found: true, ext, home, away });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
+});
+// ⚽ v732: 축구 탭 경기 목록용 진행 중 요약(TheSports 전용) — 슈팅·유효슈팅·점유율·옐로·레드.
+//   detail_live 1회(전 진행 경기) + 팀통계(team_stats/detail, 총 슈팅) 경기당 1회(60초 캐시, 최대 30경기).
+//   총 슈팅은 team_stats 값만 사용(유효+빗나감 합산은 막힌 슈팅이 빠져 실제보다 작으므로 쓰지 않음). 없는 값은 null(0 주입 금지).
+//   기존 /api/asports/livestats(API-Sports, 구독 해지)는 건드리지 않음.
+const _tsLiveStatsCache = new Map();
+app.get('/api/football/tslivestats', async (req, res) => {
+  const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+  const tz = String(req.query.tz || 'Asia/Seoul');
+  const ck = date + '|' + tz, now = Date.now();
+  const hit = _tsLiveStatsCache.get(ck);
+  if (hit && now - hit.t < 45000) return res.json(hit.v);
+  try {
+    const { games } = await buildGamesCoreCached('football', date, tz).catch(() => ({ games: [] }));
+    const live = (games || []).filter(g => g.state === 'live');
+    const byRaw = {}; live.forEach(g => { byRaw[String(g.id).replace(/^ts(?=[a-z0-9]{10,})/, '')] = g; });
+    const lv = await tsFetch('/football/match/detail_live', {}, 5000, 9000).catch(() => null);
+    const out = {}; const need = [];
+    ((lv && lv.results) || []).forEach(m => {
+      const g = m && byRaw[String(m.id)]; if (!g || !Array.isArray(m.stats) || !m.stats.length) return;
+      const home = {}, away = {};
+      m.stats.forEach(x => { const k = _FB_STAT_TYPE[x.type]; if (k === 'sot' || k === 'poss' || k === 'yc' || k === 'rc') { const h = Number(x.home), a = Number(x.away); home[k] = isNaN(h) ? null : h; away[k] = isNaN(a) ? null : a; } });
+      out['' + g.id] = { home, away }; need.push([String(m.id), g]);
+    });
+    const list = need.slice(0, 30);
+    for (let i = 0; i < list.length; i += 10) {
+      await Promise.all(list.slice(i, i + 10).map(async ([raw, g]) => {
+        try { const ts = await _fbMatchTeamStats(raw, String(g.homeTid || '')); if (ts && ts.home && ts.away && ts.home.shotsTotal != null && ts.away.shotsTotal != null) { out['' + g.id].home.shots = ts.home.shotsTotal; out['' + g.id].away.shots = ts.away.shotsTotal; } } catch (e) {}
+      }));
+    }
+    const payload = { stats: out, at: now, src: 'thesports' };
+    _tsLiveStatsCache.set(ck, { t: now, v: payload });
+    if (_tsLiveStatsCache.size > 20) _tsLiveStatsCache.delete(_tsLiveStatsCache.keys().next().value);
+    res.json(payload);
+  } catch (e) { res.json({ stats: {}, error: String((e && e.message) || e) }); }
 });
 // ⚽ 경기 팀통계 원본 → 표시용 키. 미제공 필드는 null(0으로 채우지 않음).
 function _fbTeamStatMap(o) {

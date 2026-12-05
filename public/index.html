@@ -1434,6 +1434,37 @@ html:not([data-theme="dark"]) .hm-vlist{background:#F5F5F5}
 @media (max-width:440px){ .topbar{gap:6px} }
 @media (max-width:400px){ .topbar .langbtn .lnm{display:none} }   /* 좁은 폰: 언어 버튼은 국기+▼만(‘한…’ 잘림 대신) */
 @media (max-width:374px){ .topbar{padding-left:12px;padding-right:12px} .topbar .iconbtn{width:34px;height:34px} }
+/* ===== v732 화면 3곳 ===== */
+/* ① 상단 언어 버튼: 국기 + 언어명 + 화살표, 화면 폭 약 23%(승인 크기), 긴 언어명도 잘리지 않음(버튼은 줄지 않고 로그인 글자가 줄어듦) */
+.topbar .langbtn{flex:0 0 auto;width:auto;min-width:23vw;max-width:none;justify-content:center;gap:5px;padding:5px 9px;border-radius:18px;border-color:#dfe3ea}
+.topbar .langbtn .lfl{font-size:16px}
+.topbar .langbtn .lnm{display:inline;overflow:visible;text-overflow:clip;font-size:12.5px}
+.topbar .langbtn .lnm.long{font-size:11.5px;letter-spacing:-.2px}
+@media (min-width:600px){ .topbar .langbtn{min-width:0} }
+@media (max-width:400px){ .topbar .langbtn .lnm{display:inline} }
+/* ② 축구 탭 경기 목록: 팀 옆 카드 + 아래 한 줄 통계 */
+.fgm-cards{gap:6px;margin-right:2px}
+.fgm-cards .fcd{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;color:var(--navy)}
+.fgm-cards .fcd-i{display:inline-block;width:9px;height:12px;border-radius:2px}
+.fgm-cards .fcd-i.y{background:#f5b400}.fgm-cards .fcd-i.r{background:#df123b}
+.fgm-sum{margin-top:5px;padding:6px 8px;border-top:1px solid #eadfc7;background:#fbf8f1;border-radius:0 0 8px 8px;text-align:center;font-size:12px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fgm-sum .fsl{color:var(--muted);font-weight:700}.fgm-sum b{font-weight:800}
+.fgm-sum .fsd{color:#c9b98f;margin:0 7px}
+html[data-theme="dark"] .fgm-sum{background:#18233a;border-top-color:#2c3a54}
+/* ③ 하단 메뉴: 아주 옅은 회색 바탕, 홈·라이브·인사이트만 칸, 라이브만 빨간색, 중앙 점 없음, 나머지 회색, 선택 상태 구분 */
+.bottomnav{background:#f4f5f7;border-top:1px solid #e7e9ee;gap:6px;padding:4px 8px calc(4px + var(--safe-b))}
+.bn{border-radius:12px;padding:5px 2px 4px;gap:3px;color:#8a93a3;background:transparent;font-weight:700}
+.bn.menu,.bn.menu.on{background:transparent}
+.bottomnav .bn svg{width:22px;height:22px}
+.bn.cell{background:#fff;color:#1f2633;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.bn.live{color:var(--red)}
+.bn.on{color:var(--navy);font-weight:900}
+.bn.cell.on{box-shadow:inset 0 0 0 1.5px var(--navy),0 1px 2px rgba(15,23,42,.08)}
+.bn.live.on{color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red),0 1px 2px rgba(15,23,42,.08)}
+.bn:not(.cell).on{color:var(--navy)}
+html[data-theme="dark"] .bottomnav{background:#0f1726;border-top-color:#22304a}
+html[data-theme="dark"] .bn.cell{background:#1b2740;color:#e6ebf3}
+html[data-theme="dark"] .bn.live{color:#ff5a76}
 </style>
 </head>
 <body>
@@ -1485,13 +1516,13 @@ html:not([data-theme="dark"]) .hm-vlist{background:#F5F5F5}
   <nav class="bottomnav" id="bottomnav">
     <button class="bn menu" data-nav="menu">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>전체 메뉴</button>
-    <button class="bn" data-nav="home">
+    <button class="bn cell" data-nav="home">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>홈</button>
-    <button class="bn" data-nav="live">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M5.5 5.5a9 9 0 000 13M18.5 5.5a9 9 0 010 13M8 8a5 5 0 000 8M16 8a5 5 0 010 8"/></svg>라이브</button>
+    <button class="bn cell live" data-nav="live">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5.5 5.5a9 9 0 000 13M18.5 5.5a9 9 0 010 13M8 8a5 5 0 000 8M16 8a5 5 0 010 8"/></svg>라이브</button>
     <button class="bn" data-nav="fav">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.4 9.3l6-.7z"/></svg>관심</button>
-    <button class="bn" data-nav="insight">
+    <button class="bn cell" data-nav="insight">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 20V9M12 20V4M19 20v-7"/></svg>인사이트</button>
   </nav>
 </div>
@@ -2007,7 +2038,8 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     return cand[0].g;
   }
   // 경기별 종목 컨텍스트로 카드/빅매치 렌더(S.sport 일시 전환)
-  function allCard(g){ var save=S.sport; S.sport=g.sport||save; var card; try{ card=gameCard(g); }catch(e){ card=el("div"); } S.sport=save; return card; }
+  var _allCardCtx=false;   // v732: 전 종목 화면(홈·하단 라이브)에서 만든 카드 — 축구 통계·카드 표시 안 함
+  function allCard(g){ var save=S.sport; S.sport=g.sport||save; var card; _allCardCtx=true; try{ card=gameCard(g); }catch(e){ card=el("div"); } _allCardCtx=false; S.sport=save; return card; }
   function allBig(g){ var save=S.sport; S.sport=g.sport||save; var card; try{ card=bigMatch(g); }catch(e){ card=el("div"); } S.sport=save; return card; }
   function allBlock(grp){
     var box=el("div","league allg-blk");
@@ -2369,6 +2401,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     // 정렬: 중요도 종합(대회 위상 → 결승·PO → 팀 관심도 → 진행상태 → 시작임박/최신). 관심탭(종료 포함)은 상태·날짜 우선.
     if(eff==="fav") list.sort(function(a,b){ var sa=allStRank(a),sb=allStRank(b); if(sa!==sb)return sa-sb; var ra=effLeagueRank(a.sport,a),rb=effLeagueRank(b.sport,b); if(ra!==rb)return ra-rb; return (a.date||"")<(b.date||"")?-1:((a.date||"")>(b.date||"")?1:0); });
     else list.sort(heroCmp);
+    if(_liveScr){ _lsBig=null; try{ _lsBig=pickHero(games); }catch(e){} }
     if(_liveScr) list.sort(function(a,b){ var la=liveScreenRank(a),lb=liveScreenRank(b); if(la!==lb)return la-lb; return heroCmp(a,b); });   // v731: 4종목 혼합 순서(첼시–리버풀이 KHL보다 먼저). 이전엔 heroCmp만 써서 KHL(하키 표 1)이 EPL(축구 표 3)보다 앞섰음
     if(_liveScr) list.sort(function(a,b){ return (isStaleLive(a)?1:0)-(isStaleLive(b)?1:0); });   // v730: 오래된 0:0 의심 진행 경기는 뒤로(목록에서는 빼지 않음)
     if(!list.length){
@@ -2736,16 +2769,19 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   var FB_CUP=/^((english )?fa cup|(spanish )?copa del rey|(german )?dfb[\s-]?pokal|(italian )?coppa italia|(french )?coupe de france|(english )?(efl|league|carabao) cup|kor(ea|ean)?\s*fa\s*cup|uefa (europa|conference|europa conference) league|uefa super cup|fifa club world cup)$/i;
   var FB_NAT_FINALS=/world\s*cup|european\s*championship|\beuro\b|copa\s*am[eé]rica|asian\s*cup|africa(n)?\s*cup\s*of\s*nations|\bafcon\b|gold\s*cup/i;
   function _fbNat(n){ return teamIsNation(String(n||"").replace(WOMEN_RE,"").replace(/\(\s*\)/g,"").trim()); }
+  // v732: 컵 단계는 공급사 round/stage 값이 '준결승'·'결승' 그 자체일 때만 인정(부분 일치·'1/8 Final' 등 추정 안 함)
+  var FB_CUP_SF=/^\s*(semi[-\s]?finals?|finals?|준결승|결승)\s*$/i;
+  function fbCupSF(g){ return FB_CUP_SF.test(String(g.round||""))||FB_CUP_SF.test(String(g.stage||"")); }
   function fbTier(g){
     var lg=String(g.league||"").trim(), id=String(g.leagueId||""), rd=String(g.round||"")+" "+String(g.stage||"");
-    var _u23=u23NatIntlRank(g); if(_u23!=null&&_u23<900) return 1.15;                // 충돌 보류: v706 지시(U23 국가대표 주요 국제대회는 성인 국제 기준) 유지 — 새 명령서 ⑦과 충돌, 결정 대기
+    // v732: U23 국가대표 대회도 연령별 → ⑦ (v731의 1.15 예외 제거, 후속 명령서). 홈 화면 예외(effLeagueRank·uniCmp)는 그대로.
     if(isAgeGroupGame(g)||isYouthGame(g)) return 7;                                   // 연령별·유스·리저브
     if(FB_TIER_ID[id]!=null) return FB_TIER_ID[id];
     if(FB_T13.test(lg)||FB_T13W.test(lg)) return 1.3;
     if(FB_UCL.test(lg)) return 1.2;
     if(FB_T2.test(lg)||FB_T2W.test(lg)) return 2;
     if(FB_KL1.test(lg)) return 3;
-    if(FB_CUP.test(lg)) return (/semi|\bfinal\b|준결승|결승/i.test(rd)&&!/quarter|round\s*of|8강|16강/i.test(rd))?3:7;
+    if(FB_CUP.test(lg)) return fbCupSF(g)?3:7;                                         // v732: 컵 단계 추정 금지 — 공급사 단계명이 정확히 준결승·결승일 때만 ③
     if(FB_T4.test(lg)) return 4;
     if(FB_T6.test(lg)) return 6;
     if(_fbNat(g.home)&&_fbNat(g.away)&&!FRIENDLY_RE.test(lg)){                       // 성인 대표팀(남녀) — 대회 단계로만
@@ -2758,9 +2794,11 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   }
   // 하단 라이브 전용 순서(4종목 혼합): 축구① → 축구② → NBA → 축구③·KBL·WKBL·남녀 V리그 → NHL → 나머지(축구④~⑦, 그 밖의 종목은 ⑦과 동급). 동급은 축구→농구→배구→하키.
   var LIVE_SP_ORD={football:0,basketball:1,volleyball:2,hockey:3};
+  var _lsBig=null;                                                                   // v732: 하단 라이브 정렬 직전에 홈 대표 빅매치(pickHero)로 설정
   function liveScreenRank(g){
     var sp=g.sport||"", so=(LIVE_SP_ORD[sp]!=null?LIVE_SP_ORD[sp]:4)/10;
-    if(sp==="football"){ var t=fbTier(g); if(isStarTeamGame(g)&&t>1.4) t=1.4;
+    if(_lsBig&&g===_lsBig) return 11;                                                 // v732: 실제 선정된 빅매치(홈 대표 카드)만 ① 맨 앞
+    if(sp==="football"){ var t=fbTier(g);                                             // v732: 스타 소속팀 가산 제거(대회 순위대로)
       if(t<2) return 10+t; if(t===2) return 20; if(t===3) return 40+so; return 60+t; }
     var r=effLeagueRank(sp,g);
     if(sp==="basketball"){ if(r===0) return 30; if(r===2||r===4) return 40+so; }
@@ -3392,9 +3430,10 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     // v731: 축구 탭은 대회 단계(fbTier) → 진행 중 → 곧 시작 → 모두 종료 순. 주요 빅매치가 든 리그(1.0)를 맨 위로. 고정 리그는 호출부에서 맨 위(기존).
     var _fbT=null;
     if((S.sport==="football")&&groups.length){ var _big=null; try{ var _sb=pickSportBig(list); if(_sb&&_sb.mode!=="none"&&_sb.list&&_sb.list[0]&&stateOf(_sb.list[0])!=="finished")_big=_sb.list[0]; }catch(e){}
-      _fbT=function(grp){ var best=99; grp.games.forEach(function(g){ var t=(_big&&g===_big)?1.0:fbTier(g); if(isStarTeamGame(g)&&t>1.4)t=1.4; if(t<best)best=t; }); return best; }; }
+      _fbT=function(grp){ var best=99; grp.games.forEach(function(g){ var t=(_big&&g===_big)?1.0:fbTier(g); if(t<best)best=t; }); return best; }; }   // v732: 스타 소속팀 가산 제거(대회 순위대로)
     groups.sort(function(a,b){
-      if(_fbT){ var fa=_fbT(a),fb=_fbT(b); if(fa!==fb)return fa-fb; var s1=grpSt(a),s2=grpSt(b); if(s1!==s2)return s1-s2; var t1=grpT(a),t2=grpT(b); if(t1!==t2)return t1-t2; }
+      if(_fbT){ var fa0=grpSt(a)===2?1:0, fb0=grpSt(b)===2?1:0; if(fa0!==fb0)return fa0-fb0;   // v732: 모두 끝난 리그는 진행 중 리그 전부보다 아래(고정 리그는 호출부에서 맨 위)
+        var fa=_fbT(a),fb=_fbT(b); if(fa!==fb)return fa-fb; var s1=grpSt(a),s2=grpSt(b); if(s1!==s2)return s1-s2; var t1=grpT(a),t2=grpT(b); if(t1!==t2)return t1-t2; }
       var ra=grpRank(a),rb=grpRank(b);
       if(ra!==rb)return ra-rb;
       // v662: 배구 같은 우선순위(V리그 남녀부)는 진행 상태 → 시작 시간으로
@@ -3458,17 +3497,26 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var badgeHtml=sch?hhmm(g.date):statusText(g);
     var _fschx=sch?schLabel(g):""; var _fschPast=sch&&_fschx!==t("startSoon");
     var left='<div class="fgm-left"><div class="'+badgeCls+'">'+badgeHtml+'</div>'+(sch?(_fschPast?'<div class="fgm-start" style="color:#b06a00">'+_fschx+'</div>':''):'<div class="fgm-start">'+(g._carry?'<b class="carry-lbl">'+t("yday")+'</b> ':'')+startLbl+' '+hhmm(g.date)+'</div>')+'</div>';
-    var ls=(live&&S.fbLive&&S.fbLive[g.id])||null; var H=ls?(ls.home||{}):{}, A=ls?(ls.away||{}):{};
+    var _fbTab=(!_allCardCtx&&S.sport==="football"&&S.screen==="home");   // v732: 축구 탭 경기 목록에서만 카드·통계 표시(홈·빅매치·하단 라이브·관심 제외)
+    var ls=(_fbTab&&live&&S.fbLive&&S.fbLive[g.id])||null; var H=ls?(ls.home||{}):{}, A=ls?(ls.away||{}):{};
     var possLbl=t("possLbl");
     var shotLbl=tl({en:"Shots",ko:"슈팅",ja:"シュート",zh:"射门",es:"Tiros",hi:"शॉट",vi:"Sút",th:"ยิง",ru:"Удары",de:"Schüsse",fr:"Tirs",it:"Tiri"});
     var sotLbl=tl({en:"On tgt",ko:"유효",ja:"枠内",zh:"射正",es:"A puerta",hi:"ऑन",vi:"Trúng",th:"เข้ากรอบ",ru:"В створ",de:"aufs Tor",fr:"Cadrés",it:"In porta"});
     function pct(v){ if(v==null)return null; var n=String(v).replace(/[^\d.]/g,""); return n?(n+"%"):null; }
     function statLine(o){ var p=[]; var pc=pct(o.poss); if(pc)p.push(possLbl+" "+pc); if(o.shots!=null)p.push(shotLbl+" "+o.shots); if(o.sot!=null)p.push(sotLbl+" "+o.sot); return p.join(" · "); }
-    function cardsBox(o){ if(o.yc==null&&o.rc==null)return ""; return '<span class="fgm-cards"><i class="cb y">'+(o.yc!=null?o.yc:0)+'</i><i class="cb r">'+(o.rc!=null?o.rc:0)+'</i></span>'; }
+    // v732: 팀 옆 옐로·레드카드 — 받은 카드(1장 이상)만 표시. 미수신(null)은 0으로 채우지 않음
+    function cardsBox(o){ var y=(o.yc!=null&&+o.yc>0), r=(o.rc!=null&&+o.rc>0); if(!y&&!r)return ""; return '<span class="fgm-cards">'+(y?'<span class="fcd"><i class="fcd-i y"></i>'+(+o.yc)+'</span>':'')+(r?'<span class="fcd"><i class="fcd-i r"></i>'+(+o.rc)+'</span>':'')+'</span>'; }
+    // v732: 경기 아래 한 줄 — 슈팅 13–4 · 유효 5–2 · 점유율 57–43% (홈–원정). 양쪽 값이 다 있을 때만 항목 표시(실제 0은 0으로)
+    function _nv(v){ if(v==null||v==="")return null; var n=parseFloat(String(v).replace(/[^\d.\-]/g,"")); return isFinite(n)?n:null; }
+    function sumLine(){ var p=[];
+      var hs=_nv(H.shots), as=_nv(A.shots); if(hs!=null&&as!=null)p.push('<span class="fsl">'+shotLbl+'</span> <b>'+hs+'–'+as+'</b>');
+      var ho=_nv(H.sot), ao=_nv(A.sot); if(ho!=null&&ao!=null)p.push('<span class="fsl">'+sotLbl+'</span> <b>'+ho+'–'+ao+'</b>');
+      var hp2=_nv(H.poss), ap2=_nv(A.poss); if(hp2!=null&&ap2!=null)p.push('<span class="fsl">'+possLbl+'</span> <b>'+hp2+'–'+ap2+'%</b>');
+      return p.length?'<div class="fgm-sum">'+p.join('<span class="fsd">·</span>')+'</div>':''; }
     var hidden=(SET.hideScores&&!sch);
     function scoreStr(v){ return sch?'':(hidden?'·':(v==null?'-':v)); }
     function trow(name,logo,away,sv,o){
-      var st=statLine(o);
+      var st="";   // v732: 팀별 통계 줄 대신 아래 한 줄(sumLine)로 통합
       return '<div class="fgm-trow">'+
         (logo?'<img class="fgm-lg" src="'+esc(logo)+'" onerror="this.outerHTML=\'<div class=\\\'fgm-lg ph\\\'>🛡️</div>\'">':'<div class="fgm-lg ph">🛡️</div>')+
         haBadge(away,g.neutral)+
@@ -3477,8 +3525,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         '<span class="fgm-sc'+(live&&!sch?' red':'')+'">'+scoreStr(sv)+'</span>'+
         '<button class="fgm-fav'+(S.favs.has(gid(g))?' on':'')+'" aria-label="★">★</button></div>';
     }
-    var hp=pct(H.poss), ap=pct(A.poss), poss='';
-    if(hp||ap){ var hn=parseFloat(H.poss)||0, an=parseFloat(A.poss)||0, tot=(hn+an)||1;
+    var hp=pct(H.poss), ap=pct(A.poss), poss=sumLine();
+    if(false){ var hn=parseFloat(H.poss)||0, an=parseFloat(A.poss)||0, tot=(hn+an)||1;
       poss='<div class="fgm-poss"><span class="pl">'+possLbl+'</span><span class="pv">'+(hp||'-')+'</span><span class="pbar"><i class="ph" style="width:'+(hn/tot*100).toFixed(0)+'%"></i><i class="pa" style="width:'+(an/tot*100).toFixed(0)+'%"></i></span><span class="pv">'+(ap||'-')+'</span></div>';
     }
     card.innerHTML=left+'<div class="fgm-main">'+trow(g.home,g.homeLogo,false,g.hs,H)+trow(g.away,g.awayLogo,true,g.as,A)+poss+'</div>';
@@ -3543,7 +3591,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   // 종목별 보조 표시
   function subLine(g){
     if(stateOf(g)==="scheduled") return null;
-    if(S.sport==="football") return footballSub(g);
+    if(S.sport==="football") return null;   // v732: 축구 통계·카드는 축구 탭 경기 목록(fbGameCard)에서만 — 홈·빅매치·하단 라이브 카드에는 표시 안 함(기존 footballSub는 미사용)
     if(S.sport==="baseball"){
       if(g.state!=="live"&&!g.box) return null;
       var wrap=el("div","gm-sub");
@@ -9280,7 +9328,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   // 축구 메인카드용 라이브 요약 통계(서버가 진행 중 경기만 묶어서 1회 응답). 오늘·축구만.
   function loadLiveStats(){
     if(S.sport!=="football"||S.date!==todayStr()||S.demo[key()])return;
-    fetch("/api/asports/livestats?sport=football&date="+encodeURIComponent(S.date)+"&tz="+encodeURIComponent(TZ)).then(function(r){return r.json()}).then(function(j){
+    /* v732: TheSports 전용(기존 API-Sports livestats는 구독 해지로 항상 빈 응답) */ fetch("/api/football/tslivestats?date="+encodeURIComponent(S.date)+"&tz="+encodeURIComponent(TZ)).then(function(r){return r.json()}).then(function(j){
       if(!j||!j.stats)return; S.fbLive=j.stats;
       if(S.sport==="football"&&(S.screen==="home"||S.screen==="live"))renderHome();
     }).catch(function(){});
@@ -9383,7 +9431,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   var LANGNAMES={en:"English",ko:"한국어",ja:"日本語",zh:"中文",es:"Español",hi:"हिन्दी",vi:"Tiếng Việt",th:"ไทย",ru:"Русский",de:"Deutsch",fr:"Français",it:"Italiano"};
   // U01: 언어 대표 국기(고정 매핑). 언어와 접속 국가/시간대는 별개.
   var LANGFLAG={en:"🇺🇸",ko:"🇰🇷",ja:"🇯🇵",zh:"🇨🇳",es:"🇪🇸",hi:"🇮🇳",vi:"🇻🇳",th:"🇹🇭",ru:"🇷🇺",de:"🇩🇪",fr:"🇫🇷",it:"🇮🇹"};
-  function paintLangBtn(){ var b=$("#btnLang"); if(!b)return; b.innerHTML='<span class="lfl">'+(LANGFLAG[LANG]||"🌐")+'</span><span class="lnm">'+esc(LANGNAMES[LANG]||"English")+'</span><svg class="lcv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>'; }
+  function paintLangBtn(){ var b=$("#btnLang"); if(!b)return; b.innerHTML='<span class="lfl">'+(LANGFLAG[LANG]||"🌐")+'</span><span class="lnm'+(String(LANGNAMES[LANG]||"English").length>8?' long':'')+'">'+esc(LANGNAMES[LANG]||"English")+'</span><svg class="lcv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>'; }
   function applyChrome(){
     try{
       document.documentElement.lang=LANG;
