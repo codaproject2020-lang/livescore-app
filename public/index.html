@@ -2560,13 +2560,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   var STAR_TEAMS={ names:[
     {re:/al[\s-]?nassr|알[\s-]?나스르/i, player:"Cristiano Ronaldo", team:"Al-Nassr", alias:"호날두 크리스티아누 ronaldo cristiano"},
     {re:/inter\s*miami|인터\s*마이애미/i, player:"Lionel Messi", team:"Inter Miami", alias:"메시 리오넬 messi lionel"},
-    {re:/\bLAFC\b|los\s*angeles\s*fc|los\s*angeles\s*football\s*club|엘에이\s*에프씨|\bLA\s*FC\b/i, player:"Son Heung-min", team:"Los Angeles FC", alias:"손흥민 쏘니 son heungmin sonny"}
+    {re:/\bLAFC\b|los\s*angeles\s*fc|los\s*angeles\s*football\s*club|엘에이\s*에프씨|\bLA\s*FC\b/i, player:"Son Heung-min", team:"Los Angeles FC", alias:"손흥민 쏘니 son heungmin sonny", lgNot:/mexic|\btdp\b|tercera|expansi|liga\s*mx/i}   // v728 (1차 보완 05-③): 12/5 운영 실측 — 멕시코 4부(Mexican TDP League) 동명 팀 'Los Angeles FC'(팀 ID l5ergphvp5dr8k0)가 손흥민 검색·스타 팀으로 잡힘 → 그 리그는 제외
   ]};
   function _starIds(){ try{ return String(window.__starTeamIds||"").split(",").map(function(x){return x.trim();}).filter(Boolean); }catch(e){ return []; } }
   function starTeamOf(g){
     if(!g||g.sport!=="football")return null;
     var h=String(g.home||""),a=String(g.away||"");
-    for(var i=0;i<STAR_TEAMS.names.length;i++){ var d=STAR_TEAMS.names[i]; if(d.re.test(h)||d.re.test(a)) return d; }
+    for(var i=0;i<STAR_TEAMS.names.length;i++){ var d=STAR_TEAMS.names[i]; if((d.re.test(h)||d.re.test(a))&&!(d.lgNot&&d.lgNot.test(String(g.league||"")))) return d; }
     var ids=_starIds();
     if(ids.length){ var ht=String(g.homeTid||""),at=String(g.awayTid||""); if((ht&&ids.indexOf(ht)>=0)||(at&&ids.indexOf(at)>=0)) return {player:"",team:""}; }
     return null;
@@ -5571,12 +5571,41 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 득점 플레이 선수 얼굴: 플레이ID(tlive)와 박스 선수ID 체계가 달라 '이름'으로 매칭. 긴 이름 우선.
   function bskNameMap(bj){ if(!bj)return []; return (bj.home||[]).concat(bj.away||[]).filter(function(p){return p.name&&p.photo;}).map(function(p){return {n:String(p.name).toLowerCase(),p:p.photo};}).sort(function(a,b){return b.n.length-a.n.length;}); }
   function bskPhotoByText(text,nm){ var t=String(text||'').toLowerCase(); for(var i=0;i<nm.length;i++){ if(nm[i].n&&t.indexOf(nm[i].n)===0)return nm[i].p; } return ''; }
-  function bskBox(g,cb){ // 박스 데이터 1회 조회 후 _dt.cache 재사용(탭 간 중복 호출 방지)
-    if(_dt.cache&&_dt.cache.box!==undefined){ cb(_dt.cache.box); return; }
+  // v728 (1차 보완 01): 진행 중 경기는 박스 캐시를 20초만 재사용(이전: 상세 세션 내내 첫 응답 고정 → 머리 점수 100·선수 기록 97 불일치, 재진입해야 갱신).
+  //   같은 경기 요청 1건 병합 + 요청 순번으로 늦게 온 이전 응답 폐기. 수신 시각(boxAt) 기록 → 화면에 갱신 시각 안내. 점수·리바운드 강제 맞춤 없음.
+  function bskBoxFresh(g){ var c=_dt&&_dt.cache; if(!c||c.box===undefined)return false; if(stateOf(g)!=="live")return true; return (Date.now()-(c.boxAt||0))<20000; }   // 진행 중 20초
+  function bskBox(g,cb,force){ // 박스 데이터 조회 후 _dt.cache 재사용(탭 간 중복 호출 방지)
+    _dt.cache=_dt.cache||{};
+    if(!force&&_dt.cache.box!==undefined&&(stateOf(g)!=="live"||(Date.now()-(_dt.cache.boxAt||0))<20000)){ cb(_dt.cache.box); return; }   // 종료·예정은 1회 조회 재사용, 진행 중은 20초(자체 포함: 다른 함수 의존 없음)
+    var c=_dt.cache, gid=String(g.id);
+    if(c.boxReq&&c.boxReq.gid===gid){ c.boxReq.cbs.push({f:cb,tk:_dtTok}); return; }   // 같은 경기 진행 중 요청에 합류
+    var seq=bskBox._seq=(bskBox._seq||0)+1, req={gid:gid,seq:seq,cbs:[{f:cb,tk:_dtTok}]}; c.boxReq=req;
+    function fin(j){ if(!_dt||String(_dt.g&&_dt.g.id)!==gid)return;   // 다른 경기 화면이면 폐기
+      var cc=_dt.cache=_dt.cache||{}; if(cc.boxReq===req)cc.boxReq=null;
+      if(seq<(cc.boxSeq||0))return;                                   // 더 최신 응답이 이미 적용됨 → 폐기
+      if(j===null&&cc.box&&bskHasBox(cc.box)){ j=cc.box; } else { cc.box=j; cc.boxAt=Date.now(); cc.boxSeq=seq; cc.boxGid=gid; }   // 재조회 실패 시 직전 기록 유지(지우지 않음)
+      req.cbs.forEach(function(o){ if(o.tk!==_dtTok)return; try{ o.f(j); }catch(e){} }); }   // 탭이 바뀐 요청자의 화면에는 그리지 않음(기존 토큰 규칙 유지)
+    fetch("/api/basketball/lineup?id="+encodeURIComponent(g.id)).then(function(r){return r.json()}).then(fin).catch(function(){ fin(null); });
+  }
+  // 갱신 시각·불일치 안내(값은 그대로 표시, 맞추지 않음)
+  function bskBoxStamp(g){ var c=_dt&&_dt.cache; if(!c||!c.boxAt||stateOf(g)!=="live")return '';
+    var j=c.box||{}, hp=0, ap=0; (j.home||[]).forEach(function(p){hp+=(+p.pts||0);}); (j.away||[]).forEach(function(p){ap+=(+p.pts||0);});
+    var tm=new Date(j.fromSnapshot&&j.snapAgeSec!=null?(c.boxAt-j.snapAgeSec*1000):c.boxAt).toTimeString().slice(0,8);
+    var h='<p class="bskstamp" data-at="'+c.boxAt+'" style="color:#8a93a3;font-size:11px;margin:0 0 8px">🕒 '+esc(tl({en:"Player stats as of ",ko:"선수 기록 기준 시각 ",ja:"選手記録の時刻 ",zh:"球员数据时间 ",es:"Estadísticas a las ",hi:"खिलाड़ी आँकड़े समय ",vi:"Số liệu cầu thủ lúc ",th:"สถิติผู้เล่น ณ ",ru:"Статистика на ",de:"Spielerstatistik Stand ",fr:"Stats joueurs à ",it:"Statistiche alle "})+tm);
+    if(g.hs!=null&&g.as!=null&&(hp!==+g.hs||ap!==+g.as)) h+=' · '+esc(tl({en:"Supplier update pending (player totals ",ko:"공급 지연으로 자동 갱신 중(선수 합계 ",ja:"提供遅延のため自動更新中(選手合計 ",zh:"数据延迟，自动更新中(球员合计 ",es:"Actualización pendiente (suma ",hi:"अपडेट लंबित (कुल ",vi:"Đang chờ cập nhật (tổng ",th:"รอการอัปเดต (รวม ",ru:"Ожидание обновления (сумма ",de:"Aktualisierung ausstehend (Summe ",fr:"Mise à jour en attente (total ",it:"Aggiornamento in attesa (totale "})+hp+'-'+ap+')');
+    return h+'</p>'; }
+  // 진행 중 선수 기록·라인업·팀 통계 탭: 점수 변경 또는 20초 경과 시 다시 받아 그 탭만 다시 그림(스크롤 유지, 다른 경기 응답 무시)
+  function bskBoxSig(j){ if(!j)return ''; function f(a){ return (a||[]).map(function(p){ return p.id+':'+p.pts+'/'+p.reb+'/'+p.ast+'/'+p.min+'/'+p.fg+'/'+p.pf; }).join(','); } return f(j.home)+'|'+f(j.away); }
+  function bskBoxAutoRefresh(g,sigChanged){
+    if(!_dt||_dt.g!==g||_dt.sport!=="basketball"||stateOf(g)!=="live"||String(g.id).indexOf("ts")!==0)return;
+    var tab=_dt.tab; if(tab!=="box"&&tab!=="bsklineup"&&tab!=="bskteam")return;
+    if(!sigChanged&&bskBoxFresh(g))return;
     var tk=_dtTok;
-    fetch("/api/basketball/lineup?id="+encodeURIComponent(g.id)).then(function(r){return r.json()}).then(function(j){
-      if(tk!==_dtTok)return; _dt.cache=_dt.cache||{}; _dt.cache.box=j; cb(j);
-    }).catch(function(){ if(tk!==_dtTok)return; _dt.cache=_dt.cache||{}; _dt.cache.box=null; cb(null); });
+    var before=bskBoxSig(_dt.cache&&_dt.cache.box);
+    bskBox(g,function(j){ if(tk!==_dtTok||!_dt||_dt.g!==g||_dt.tab!==tab||!$("#dtBody"))return; if(!bskHasBox(j))return;
+      if(bskBoxSig(j)===before){ var st=document.querySelector("#dtBody .bskstamp"); if(st){ var tmp=document.createElement("div"); tmp.innerHTML=bskBoxStamp(g); if(tmp.firstChild)st.parentNode.replaceChild(tmp.firstChild,st); } return; }   // 기록 변화 없음 → 시각만 갱신(부가 조회 반복 방지)
+      var sc=document.scrollingElement||document.documentElement, y=sc?sc.scrollTop:0, db=$("#dtBody"), dy=db?db.scrollTop:0, dp=db&&db.parentNode, py=dp?dp.scrollTop:0;
+      renderDetailBody(); try{ if(sc)sc.scrollTop=y; var d2=$("#dtBody"); if(d2){ d2.scrollTop=dy; if(d2.parentNode)d2.parentNode.scrollTop=py; } }catch(e){} },true);
   }
   // v692 (4차): 농구 빈 탭 정책 공용 — 숨김(확인된 빈 응답만)·복구·개요 한 줄 안내·진단 기록.
   var BSK_HIDE_LBL={ bsklineup:"lineup", box:"playerRec", bskteam:"teamStat", bskflow:"flowTab", bskrec:"recordTab", bskrank:"standings" };
@@ -5602,6 +5631,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 농구 상세 탭별 빈 데이터 안내(§6): 일시실패/미지원/탭별 자료없음을 구분. 한 탭 실패가 다른 탭·점수에 영향 없음.
   function bskNoBox(j,kind){
     if(j===null) return '⚠️ '+t("loadFailRetry");   // 요청 실패 → 다시 불러오기 가능(일시)
+    if(typeof _dt!=="undefined"&&_dt&&_dt.g&&stateOf(_dt.g)==="scheduled") return tl({en:"The match hasn't started yet — stats will appear once it begins.",ko:"경기 시작 전입니다. 기록은 경기가 시작되면 표시됩니다.",ja:"試合開始前です。記録は試合開始後に表示されます。",zh:"比赛尚未开始，开赛后显示数据。",es:"El partido aún no ha empezado; las estadísticas aparecerán al comenzar.",hi:"मैच अभी शुरू नहीं हुआ — शुरू होने पर आँकड़े दिखेंगे।",vi:"Trận chưa bắt đầu — số liệu sẽ hiển thị khi trận bắt đầu.",th:"ยังไม่เริ่มแข่ง — สถิติจะแสดงเมื่อเริ่มเกม",ru:"Матч ещё не начался — статистика появится после начала.",de:"Das Spiel hat noch nicht begonnen – Statistiken folgen nach Anpfiff.",fr:"Le match n'a pas commencé — les stats apparaîtront au coup d'envoi.",it:"La partita non è iniziata — le statistiche appariranno all'inizio."});   // v728 (1차 보완 04): 경기 전 '아직 기록 없음'과 미제공 구분
     if(j&&j.note==="not-thesports") return tl({en:"Live stats are available for supported live matches.",ko:"실시간 기록은 지원되는 실시간 경기에서 제공됩니다.",ja:"対応するライブ試合で提供されます。",zh:"支持的实时比赛提供。",es:"Disponible en partidos en vivo compatibles.",hi:"समर्थित लाइव मैच में उपलब्ध।",vi:"Có ở các trận được hỗ trợ.",th:"มีในแมตช์ที่รองรับ",ru:"Для поддерживаемых матчей.",de:"Für unterstützte Live-Spiele.",fr:"Pour les matchs pris en charge.",it:"Per le partite supportate."});
     if(kind==="lineup") return tl({en:"No lineup data for this match yet.",ko:"현재 라인업 자료가 없습니다.",ja:"ラインアップ情報はありません。",zh:"暂无首发阵容。",es:"Sin alineación disponible.",hi:"लाइनअप नहीं।",vi:"Chưa có đội hình.",th:"ยังไม่มีรายชื่อ",ru:"Нет данных состава.",de:"Keine Aufstellung.",fr:"Pas de composition.",it:"Nessuna formazione."});
     if(kind==="team") return tl({en:"No team stats for this match yet.",ko:"현재 팀 통계 자료가 없습니다.",ja:"チーム統計はありません。",zh:"暂无球队统计。",es:"Sin estadísticas de equipo.",hi:"टीम आँकड़े नहीं।",vi:"Chưa có thống kê đội.",th:"ยังไม่มีสถิติทีม",ru:"Нет статистики команд.",de:"Keine Teamstatistik.",fr:"Pas de stats d'équipe.",it:"Nessuna statistica squadra."});
@@ -5720,7 +5750,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       (home||[]).forEach(function(p){ _bskPlayers[p.id]={p:p,team:g.home}; });
       (away||[]).forEach(function(p){ _bskPlayers[p.id]={p:p,team:g.away}; });
       var note=(src==='apisports')?'<p style="color:#8a93a3;font-size:11px;margin-bottom:8px">'+tl({en:"Official end-of-game player stats (API-Sports).",ko:"종료 경기 공식 선수 기록(API-Sports).",ja:"試合終了後の公式選手記録(API-Sports)。",zh:"赛后官方球员数据(API-Sports)。",es:"Estadísticas oficiales de jugadores (API-Sports).",hi:"आधिकारिक खिलाड़ी आँकड़े (API-Sports)।",vi:"Thống kê cầu thủ chính thức (API-Sports).",th:"สถิตินักกีฬาอย่างเป็นทางการ (API-Sports)",ru:"Официальная статистика игроков (API-Sports).",de:"Offizielle Spielerstatistik (API-Sports).",fr:"Stats des joueurs officielles (API-Sports).",it:"Statistiche giocatori ufficiali (API-Sports)."})+'</p>':'';
-      dtBody(note+tbl(home,g.home)+tbl(away,g.away)+'<div id="dtShot"></div><div id="bskInj"></div>');
+      dtBody((src==='thesports'?bskBoxStamp(g):'')+note+tbl(home,g.home)+tbl(away,g.away)+'<div id="dtShot"></div><div id="bskInj"></div>');
       var db=$("#dtBody"); if(db){ db.querySelectorAll(".bskrow").forEach(function(tr){ tr.onclick=function(){ var e=_bskPlayers[tr.dataset.pid]; if(e)openBskPlayer(e.p,e.team); }; }); }
       loadBskShotChart(g);   // 🎯 슛차트(live/history)
       loadBskInjuries(g);    // 🚑 결장/부상 정보(팀 부상 엔드포인트)
@@ -6560,7 +6590,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
        종료 경기는 상세 동기화(syncDetailScore)도 건너뛰어 기록 탭과 같은 원본(/api/volleyball/live score p1..p5)을 읽지 않았음.
        → 세트 점수가 비어 있는 TheSports 종료 경기는 같은 경기 ID로 1회만 그 원본을 읽어 채움(제공된 세트만, 임의 숫자 없음). */
     if(!ss.length&&stateOf(g)==="finished"&&String(g.id).indexOf("ts")===0&&!g._vbSetTried){ g._vbSetTried=1; syncVolleyLive(g); }
-    var h='<div class="dt-sec-t">'+tl({en:"Set scores",ko:"세트별 점수",ja:"セット別スコア",zh:"各局比分",es:"Puntos por set",hi:"सेट स्कोर",vi:"Điểm từng set",th:"คะแนนแต่ละเซต",ru:"Счёт по сетам",de:"Satzergebnisse",fr:"Scores par set",it:"Punteggi set"})+'</div>'+vbSetsTable(g);
+    // v728 (1차 보완 04): 경기 전이고 실제 세트 기록이 없으면(빈 배열 또는 0:0 자리표시자만) '세트별 점수' 제목·표·여백을 숨김. 경기 시작 후 데이터가 오면 점수 폴러가 개요를 다시 그려 노출.
+    var _vbPre=(stateOf(g)==="scheduled")&&!ss.some(function(p){ return p&&((+p.home||0)>0||(+p.away||0)>0); });
+    var h=_vbPre?'':('<div class="dt-sec-t">'+tl({en:"Set scores",ko:"세트별 점수",ja:"セット別スコア",zh:"各局比分",es:"Puntos por set",hi:"सेट स्कोर",vi:"Điểm từng set",th:"คะแนนแต่ละเซต",ru:"Счёт по сетам",de:"Satzergebnisse",fr:"Scores par set",it:"Punteggi set"})+'</div>'+vbSetsTable(g));
     // 완료/진행 경기인데 세트별 점수 데이터가 비어 있으면 '미제공'으로 안내(임의 숫자로 채우지 않음)
     if(!ss.length && (live||stateOf(g)==="finished")){ h+='<div class="dt-empty" style="padding:10px 2px;color:var(--muted,#888);font-size:13px">'+tl({en:"Per-set scores not provided",ko:"세트별 점수 미제공",ja:"セット別スコア未提供",zh:"未提供各局比分",es:"Puntos por set no disponibles",hi:"सेट स्कोर उपलब्ध नहीं",vi:"Không có điểm từng set",th:"ไม่มีคะแนนแต่ละเซต",ru:"Счёт по сетам недоступен",de:"Satzergebnisse nicht verfügbar",fr:"Scores par set indisponibles",it:"Punteggi per set non disponibili"})+'</div>'; }
     if(live){ var curN=g.period||ss.length; var cur=(curN>0&&ss.length>=curN?ss[curN-1]:null)||g.livePts;   // 현재 세트 = 공식 세트번호(g.period) 위치의 세트 점수(0:0 보존), 없으면 livePts
@@ -6669,14 +6701,25 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return;   // 이전 경기의 늦은 응답이 현재 탭을 덮어쓰지 않도록
       var gs=(j&&j.games)||[];
       // v727: 조회 제한과 기록 0건 구분(날짜 고정 없음). restricted=공급사 권한 밖 기간이 있어 이전 기록 조회 불가 / no-meeting=조회한 기간 안 0건.
+      // v728 (1차 보완 02): 일부 날짜 조회 실패 → 0건 안내 금지, 재시도(권한 제한보다 우선)
+      if(!gs.length&&j&&j.note==="fetch-failed"){ vbH2HMsg('⚠️',tl({en:"Some dates couldn't be retrieved, so head-to-head records couldn't be confirmed. Please retry.",ko:"일부 날짜 조회에 실패해 맞대결 기록을 확인하지 못했습니다. 다시 시도해 주세요.",ja:"一部の日付を取得できず、対戦記録を確認できませんでした。再試行してください。",zh:"部分日期查询失败，无法确认交锋记录。请重试。",es:"No se pudieron consultar algunas fechas. Reintenta.",hi:"कुछ तारीखें लोड नहीं हुईं। पुनः प्रयास करें।",vi:"Không tải được một số ngày. Vui lòng thử lại.",th:"โหลดบางวันไม่สำเร็จ โปรดลองใหม่",ru:"Не удалось загрузить часть дат. Повторите.",de:"Einige Tage konnten nicht geladen werden. Bitte erneut versuchen.",fr:"Certaines dates n'ont pas pu être chargées. Réessayez.",it:"Alcune date non caricate. Riprova."}),true); return; }
       if(!gs.length&&j&&j.note==="restricted"){ vbH2HMsg('🔒',tl({en:"Earlier head-to-head records can't be retrieved right now.",ko:"이전 맞대결 기록은 현재 조회할 수 없습니다.",ja:"以前の対戦記録は現在照会できません。",zh:"目前无法查询以往交锋记录。",es:"Por ahora no se pueden consultar enfrentamientos anteriores.",hi:"पिछले आमने-सामने रिकॉर्ड अभी उपलब्ध नहीं।",vi:"Hiện chưa thể tra cứu lịch sử đối đầu trước đó.",th:"ยังไม่สามารถดูสถิติเจอกันก่อนหน้าได้ในขณะนี้",ru:"Прежние очные встречи сейчас недоступны.",de:"Frühere direkte Duelle sind derzeit nicht abrufbar.",fr:"Les confrontations précédentes ne sont pas consultables pour le moment.",it:"I precedenti scontri diretti non sono consultabili al momento."}),false); return; }
       if(!gs.length&&j&&j.note==="no-meeting"){ var _wd=+j.windowDays||90; vbH2HMsg('🤝',tl({en:"No meeting between these teams in the last "+_wd+" days.",ko:"최근 "+_wd+"일 동안 두 팀의 맞대결 기록이 없습니다.",ja:"直近"+_wd+"日間に両チームの対戦はありません。",zh:"近"+_wd+"天内两队无交锋记录。"}),false); return; }
       if(!gs.length){ vbH2HMsg('🤝',tl({en:"No head-to-head record is available.",ko:"맞대결 기록이 제공되지 않습니다.",ja:"対戦記録は未提供です。",zh:"暂无交锋记录。",es:"Sin historial de enfrentamientos.",hi:"आमना-सामना रिकॉर्ड नहीं।",vi:"Chưa có lịch sử đối đầu.",th:"ไม่มีสถิติเจอกัน",ru:"Нет данных об очных встречах.",de:"Keine direkten Duelle.",fr:"Pas de confrontations directes.",it:"Nessun precedente."}),false); return; }
-      var fin=gs.filter(function(x){return x.finished&&x.setsH!=null&&x.setsH!==x.setsA;});
-      var w=0,l=0; fin.forEach(function(x){ var homeMine=String(x.homeId)===String(g.vbHomeId); var mineWon=homeMine?(x.setsH>x.setsA):(x.setsA>x.setsH); if(mineWon)w++; else l++; });
-      var h='<div class="vb-h2h-sum"><b>'+esc(g.home)+'</b> '+w+t("winShort")+' · <b>'+esc(g.away)+'</b> '+l+t("winShort")+' <span style="color:#8a93a3">('+fin.length+" "+t("matchesUnit")+")</span></div>";
-      h+=gs.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join("");
+      function sumOf(arr){ var fin=arr.filter(function(x){return x.finished&&x.setsH!=null&&x.setsH!==x.setsA;});
+        var w=0,l=0; fin.forEach(function(x){ var homeMine=String(x.homeId)===String(g.vbHomeId); var mineWon=homeMine?(x.setsH>x.setsA):(x.setsA>x.setsH); if(mineWon)w++; else l++; });
+        return '<div class="vb-h2h-sum"><b>'+esc(g.home)+'</b> '+w+t("winShort")+' · <b>'+esc(g.away)+'</b> '+l+t("winShort")+' <span style="color:#8a93a3">('+fin.length+" "+t("matchesUnit")+")</span></div>"; }
+      // v728: 컵대회와 리그를 따로 집계·표시(둘 다 있을 때만 제목 분리). 부분 기록은 그대로 두고 누락 날짜·조회 제한을 한 줄로 안내.
+      var lgG=gs.filter(function(x){return x.kind!=="cup";}), cupG=gs.filter(function(x){return x.kind==="cup";}), h='';
+      var fd=(j&&j.failedDays)||[];
+      if(fd.length){ var fdx=fd.filter(function(d){return /^\d{8}$/.test(d);}).map(function(d){return d.slice(4,6)+'/'+d.slice(6,8);});
+        h+='<p class="vb-h2h-part" style="color:#b26a00;font-size:12px;margin:0 0 8px">⚠️ '+esc(tl({en:"Partial record — some dates failed to load",ko:"일부 기록만 표시 — 조회 실패 날짜",ja:"一部の記録のみ — 取得失敗日",zh:"仅显示部分记录 — 查询失败日期",es:"Registro parcial — fechas fallidas",hi:"आंशिक रिकॉर्ड — विफल तारीखें",vi:"Một phần — ngày lỗi",th:"ข้อมูลบางส่วน — วันที่โหลดไม่สำเร็จ",ru:"Частично — не загружены даты",de:"Teilweise — fehlgeschlagene Tage",fr:"Partiel — dates en échec",it:"Parziale — date non caricate"})+(fdx.length?(': '+fdx.join(', ')):'')+' (' +fd.length+')')+' <button class="refbtn" id="vbH2HRetry2" style="padding:2px 8px;font-size:11px">'+tl({en:"Retry",ko:"재시도",ja:"再試行",zh:"重试",es:"Reintentar",hi:"पुनः प्रयास",vi:"Thử lại",th:"ลองใหม่",ru:"Повторить",de:"Erneut",fr:"Réessayer",it:"Riprova"})+'</button></p>'; }
+      if(j&&j.limited&&/^\d{8}$/.test(j.availableFrom||'')){ var af=j.availableFrom; h+='<p class="vb-h2h-lim" style="color:#8a93a3;font-size:12px;margin:0 0 8px">🔒 '+esc(tl({en:"Records before "+af.slice(4,6)+"/"+af.slice(6,8)+" can't be retrieved.",ko:af.slice(4,6)+"/"+af.slice(6,8)+" 이전 기록은 현재 조회할 수 없습니다.",ja:af.slice(4,6)+"/"+af.slice(6,8)+"以前の記録は照会できません。",zh:af.slice(4,6)+"/"+af.slice(6,8)+"之前的记录目前无法查询。"}))+'</p>'; }
+      var LLG=tl({en:"League",ko:"리그",ja:"リーグ",zh:"联赛",es:"Liga",hi:"लीग",vi:"Giải VĐ",th:"ลีก",ru:"Лига",de:"Liga",fr:"Championnat",it:"Campionato"}), LCUP=tl({en:"Cup",ko:"컵대회",ja:"カップ戦",zh:"杯赛",es:"Copa",hi:"कप",vi:"Cúp",th:"ถ้วย",ru:"Кубок",de:"Pokal",fr:"Coupe",it:"Coppa"});
+      if(lgG.length&&cupG.length){ h+='<div class="dt-sec-t">'+LLG+'</div>'+sumOf(lgG)+lgG.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join("")+'<div class="dt-sec-t" style="margin-top:14px">'+LCUP+'</div>'+sumOf(cupG)+cupG.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join(""); }
+      else { h+=(cupG.length?'<div class="dt-sec-t">'+LCUP+'</div>':'')+sumOf(gs)+gs.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join(""); }
       dtBody(h); bindVbRows();
+      var _rb=$("#vbH2HRetry2"); if(_rb)_rb.onclick=function(){ loadVolleyH2H(reqG); };
     }).catch(function(){ if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return; vbH2HMsg('⚠️',t("loadFailRetry"),true); });
   }
   // 🏐 배구 팀 ID 해석(API-Sports) — 공급사(이름/리그/시즌) 기준. 해석 완료 시 맞대결·순위 탭 재렌더. 이전 경기 응답이 현재 경기를 덮지 않도록 경기 참조로 가드.
@@ -6925,7 +6968,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // 종목별 바로 선택할 수 있는 주요 리그(이름=리그 파라미터). 데이터가 없으면 '준비 중' 정직 표기.
   var RK_CATALOG={
     football:[["Premier League","🏴󠁧󠁢󠁥󠁮󠁧󠁿"],["La Liga","🇪🇸"],["Serie A","🇮🇹"],["Bundesliga","🇩🇪"],["Ligue 1","🇫🇷"],["K League 1","🇰🇷"],["J1 League","🇯🇵"],["Saudi Pro League","🇸🇦"],["Major League Soccer","🇺🇸"]],
-    basketball:[["NBA","🇺🇸"],["KBL","🇰🇷"],["EuroLeague","🇪🇺"]],
+    basketball:[["NBA","🇺🇸"],["KBL","🇰🇷"],["WKBL","🇰🇷"],["EuroLeague","🇪🇺"]],   // v728: WKBL — 경기 상세와 같은 TheSports 6팀 표(/api/rank 동일 대회 ID)
     baseball:[["MLB","🇺🇸"],["KBO","🇰🇷"],["NPB","🇯🇵"]],
     volleyball:[["V리그 남자부","🇰🇷"],["V리그 여자부","🇰🇷"],["Superlega","🇮🇹"],["PlusLiga","🇵🇱"],["Champions League","🇪🇺"]],
     hockey:[["NHL","🇺🇸"],["KHL","🇷🇺"],["SHL","🇸🇪"]]
@@ -6959,6 +7002,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var TH_GB=tl({en:"GB",ko:"차",ja:"差",zh:"差",es:"GB",hi:"GB",vi:"GB",th:"GB",ru:"GB",de:"GB",fr:"GB",it:"GB"});
     var TH_GOALS=tl({en:"Goals",ko:"득실",ja:"得失",zh:"进失",es:"Goles",hi:"गोल",vi:"BT",th:"ได้-เสีย",ru:"Голы",de:"Tore",fr:"Buts",it:"Reti"});
     var curGrp=null,h='';
+    // v728 (1차 보완 03): NHL 'All Stars' 그룹(핀란드·스웨덴·캐나다·미국·나머지 세계 등 올스타 대회 팀)은 정규 순위와 분리 — 그룹명으로만 판정(팀명 'Dallas Stars' 등은 영향 없음), 행 삭제 없이 맨 아래 별도 표.
+    var _asRe=/all[\s-]*stars?\s*$/i, _asLbl=tl({en:"All-Star teams (not part of regular standings)",ko:"올스타 대회 팀 (정규 순위와 별도)",ja:"オールスター出場チーム(通常順位とは別)",zh:"全明星队伍（不计入常规排名）",es:"Equipos All-Star (fuera de la clasificación regular)",hi:"ऑल-स्टार टीमें (नियमित स्टैंडिंग से अलग)",vi:"Đội All-Star (không thuộc BXH chính)",th:"ทีมออลสตาร์ (แยกจากตารางปกติ)",ru:"Команды Матча всех звёзд (вне основной таблицы)",de:"All-Star-Teams (nicht Teil der regulären Tabelle)",fr:"Équipes All-Star (hors classement régulier)",it:"Squadre All-Star (fuori dalla classifica regolare)"});
+    if(sport==="hockey"&&tb.some(function(r){ return _asRe.test(String(r.group||r.div||'')); })){ tb=tb.filter(function(r){ return !_asRe.test(String(r.group||r.div||'')); }).concat(tb.filter(function(r){ return _asRe.test(String(r.group||r.div||'')); }).map(function(r){ return Object.assign({},r,{group:_asLbl,_allStar:1}); })); }
     tb.forEach(function(r,i){
       var grp=r.group||r.div||'';
       if(grp&&grp!==curGrp){ if(curGrp!==null)h+='</tbody></table>'; curGrp=grp;
@@ -9416,7 +9462,9 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
       updateDetailHead();
       var sig=(g.hs==null?"-":g.hs)+":"+(g.as==null?"-":g.as)+":"+(g.state||"")+":"+(g.period||"")+":"+(g.status||"")+":"+((g.setScores||[]).map(function(p){return p.home+"/"+p.away;}).join(","));
-      if(sig!==_dtLastSig){ _dtLastSig=sig; if(_dt.tab==="overview"){ if(sport==="volleyball")loadVolleyOverview(g); else renderOverview(g,sport); } }   // 점수/상태/세트 바뀌면 개요만 재렌더(종목별 라우팅)
+      var _sigCh=(sig!==_dtLastSig);
+      if(sig!==_dtLastSig){ _dtLastSig=sig; if(_dt.tab==="overview"){ if(sport==="volleyball")loadVolleyOverview(g); else renderOverview(g,sport); } }
+      if(sport==="basketball")bskBoxAutoRefresh(g,_sigCh);   // v728: 진행 중 선수 기록 탭 재진입 없이 갱신   // 점수/상태/세트 바뀌면 개요만 재렌더(종목별 라우팅)
       // 🏐 배구: 실시간 detail_live(초단위)로 세트 승수·세트별 점수를 트래커와 동일하게 덮어씀(diary 캐시 지연 보정).
       if(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&stateOf(g)!=="scheduled") syncVolleyLive(g);
     }).catch(function(){ _dtSyncing=false; });

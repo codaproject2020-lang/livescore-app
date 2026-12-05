@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v727';
+const APP_VERSION = 'v728';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -2182,6 +2182,14 @@ app.get('/api/rank', async (req, res) => {
         if (af && af.table && af.table.length) out = af;
         else if (!out) out = (af || { table: [], kind: 'football' });
       }
+      /* v728 (1차 보완 03): 요청 시즌과 응답 시즌이 같을 때만 표시 — 다른 연도 표로 대체 금지.
+         (12/5 운영 실측: 'Saudi Pro League' 2025 요청 → 다른 공급원 폴백이 2024 표 반환. TheSports 대회 매칭 실패가 원인)
+         응답 시즌 연도가 요청 연도와 다르거나 확인할 수 없으면 '해당 시즌 순위 미제공'. 요청 시즌이 없으면 종전과 같음. */
+      { const _rq = (String(season || '').match(/\d{4}/) || [])[0];
+        if (_rq && out && out.table && out.table.length) {
+          const _ry = (String(out.season == null ? '' : out.season).match(/\d{4}/) || [])[0];
+          if (_ry !== _rq) out = { table: [], note: 'season-na', kind: 'football', season: _rq, reason: 'season-mismatch', gotSeason: out.season == null ? null : out.season };
+        } }
     }
     else if (sport === 'baseball') {
       if (/KBO|NPB|CPBL|korea|japan|대한민국|일본/i.test(league)) out = await rankBaseballAS(league, season);   // R012/R013: KBO·NPB API-Sports 순위
@@ -3416,7 +3424,13 @@ app.get('/api/volleyball/h2h', async (req,res)=>{ res.set('Cache-Control','no-st
        - 0건 + 제한 없음 → 'no-meeting'(조회한 기간 windowDays 안에 맞대결 없음)
        맞대결이 있으면 그대로 표시(탭·기록 유지). */
     const limited=!!(tg&&tg.limited);
-    return res.json({ games, src:'thesports', window:'diary-recent', windowDays:(tg&&tg.windowDays)||90, limited, note: games.length?'':(limited?'restricted':'no-meeting') }); }catch(e){ return res.json({ games:[], src:'thesports', error:String(e.message||e) }); } } }
+    /* v728 (1차 보완 02): '기간 내 0건'은 조회 범위 전체가 성공했을 때만. 일부 날짜 실패 → 'fetch-failed'(재시도), 기록이 있으면 그대로 두고 누락 날짜 전달('partial').
+       권한 제한(limited·availableFrom)과 조회 실패(failedDays)는 별개 필드. 현재·미래 경기 제외는 기존 규칙 유지(종료 판정 = 시작 3시간 경과+점수, 이 경기 ID 제외, 이 경기 시작 전만). 컵·리그는 kind 로 구분. */
+    const failedDays=(tg&&tg.failedDays)||(tg?[]:['scan-error']);
+    const _gk={}; ((tg&&(tg.allFinished||tg.events))||[]).forEach(e=>{ _gk['ts'+e.id]=e.kind||(/cup|컵|copa|coupe|pokal|coppa|кубок|杯/i.test(e.league||'')?'cup':'league'); });
+    const games2=games; games2.forEach(g=>{ g.kind=_gk[g.id]||'league'; });
+    const note=games2.length?(failedDays.length?'partial':''):(failedDays.length?'fetch-failed':(limited?'restricted':'no-meeting'));
+    return res.json({ games:games2, src:'thesports', window:'diary-recent', windowDays:(tg&&tg.windowDays)||90, scanFrom:(tg&&tg.scanFrom)||'', scanTo:(tg&&tg.scanTo)||'', limited, availableFrom:(tg&&tg.availableFrom)||'', failedDays, note }); }catch(e){ return res.json({ games:[], src:'thesports', note:'fetch-failed', failedDays:['scan-error'], error:String(e.message||e) }); } } }
   if(!APISPORTS_KEY) return res.json({needKey:true, games:[]});
   const homeId=req.query.home, awayId=req.query.away; let season=+String(req.query.season||new Date().getFullYear()).slice(0,4);
   if(!homeId||!awayId) return res.status(400).json({error:'home/away required', games:[]});
@@ -5501,7 +5515,7 @@ const FB_LEAGUE_HINT = {
   'ligue 1': { names: ['ligue1'], country: ['france'], notName: ['ligue2', 'women', 'feminine'] },
   'k league 1': { names: ['kleague1', 'kleague'], country: ['southkorea', 'korea', 'korearepublic'], notName: ['kleague2', 'women', 'wk'] },
   'j1 league': { names: ['j1league', 'j1'], country: ['japan'], notName: ['j2', 'j3', 'women', 'we'] },
-  'saudi pro league': { names: ['saudiproleague', 'prolearue', 'saudileague'], country: ['saudiarabia', 'saudi'], notName: ['division1', 'women'] },
+  'saudi pro league': { names: ['saudiproleague', 'prolearue', 'saudileague'], country: ['saudiarabia', 'saudi'], notName: ['division1', 'women'], exact: ['saudiprofessionalleague'] },   // v728: TheSports 공식명 'Saudi Professional League'(운영 실측 id j1l4rjnh66nm7vx, 국가 필드 비어 있음) 정확 일치 허용
   'major league soccer': { names: ['majorleaguesoccer', 'mls'], country: ['usa', 'unitedstates', 'america'], notName: ['nextpro', 'usl', 'women'] },
   'uefa champions league': { names: ['uefachampionsleague', 'championsleague', 'ucleague'], country: [], notName: ['women', 'youth', 'u19', 'qualification', 'qualifying', 'conference', 'europa', 'futsal'] }
 };
@@ -5579,6 +5593,7 @@ function _fbMatchCompByName(idx, leagueName) {
     if (it.gender && it.gender !== 1) continue;                 // 남자부만(여자부 제외)
     const n = it.n, sn = it.sn;
     let nameOk;
+    if (hint && (hint.exact || []).some(x => n === x)) return it.id;   // v728: 공식명 정확 일치(국가 필드 없음)
     if (hint) {
       if ((hint.notName || []).some(x => n.includes(x))) continue;
       nameOk = (hint.names || []).some(x => n.includes(x) || (sn && sn.includes(x)));
@@ -7963,6 +7978,7 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
   const offsets = []; for (let o = -21; o <= 90; o++) offsets.push(o);   // 미래 21일 + 과거 90일
   let name = '', logo = '', teamNames = {}, teamLogos = {}, recent = [], upcoming = [];
   let _limited = false;   // v727: 조회 범위 안 날짜 중 공급사 권한 밖(405 'Beyond the scope of account permissions')이 있었는지
+  const _failed = [];     // v728 (1차 보완 02): 네트워크 오류·5xx·시간 초과·형식 이상으로 받지 못한 날짜(YYYYMMDD). 권한 제한과 별도.
   try {
     const BATCH = 14;
     for (let s = 0; s < offsets.length; s += BATCH) {
@@ -7975,7 +7991,7 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
         // v727: 공급사 권한 밖 응답은 {code:405,msg:'Beyond the scope of account permissions.'} (err 아님 — 12/4 운영 실측). err·msg·error 모두 확인.
         const _em = d && (d.err || d.msg || d.error);
         if (_em && /scope|permission/i.test(String(_em))) { _limited = true; const y = ymdOf(live[di]); const f0 = _tsDiaryFloor.get(path); if (!f0 || y >= f0) _tsDiaryFloor.set(path, String(+y + 1)); return; }   // v690: 계정 허용 기간 밖 날짜 — 이후 이보다 이전 날짜는 호출하지 않음
-        if (!d) return;
+        if (!d || !Array.isArray(d.results)) { _failed.push(ymdOf(live[di])); return; }   // v728: 실패 날짜를 0건으로 취급하지 않음
         const ex = d.results_extra || {};
         (ex.team || []).forEach(t => { teamNames[t.id] = t.name; teamLogos[t.id] = t.logo; });
         (d.results || []).forEach(m => {
@@ -7985,22 +8001,28 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
           const mt = Number(m.match_time) || 0;
           const [hs, as] = _tsFinalScore(m, sport);
           const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (((m.competition_id || m.unique_tournament_id) && (ex.competition || ex.unique_tournament || []).find(c => c.id === (m.competition_id || m.unique_tournament_id))) || {}).name || '', homeId: m.home_team_id, awayId: m.away_team_id };
+          row.kind = /cup|컵|copa|coupe|pokal|coppa|кубок|杯/i.test(row.league) ? 'cup' : 'league';   // v728: 컵대회·리그 구분(대회명 기준)
           const _hkDead = (sport === 'hockey' && typeof TS_HKY_NOPLAY !== 'undefined' && TS_HKY_NOPLAY.has(Number(m.status_id)));   // 하키 미진행(연기·취소 등)은 전적 제외
           const finished = !_hkDead && ((Number(m.status_id) === 8 && sport === 'football') || (mt && mt < now - 3 * 3600 && hs != null && as != null));
           if (finished) recent.push(row); else if (mt && mt > now - 3 * 3600) upcoming.push(row);
         });
       });
     }
-  } catch (e) { }
+  } catch (e) { _failed.push('scan-error'); }
   // 중복 제거 + 정렬
   const uniq = arr => { const seen = {}; return arr.filter(x => { if (seen[x.id]) return false; seen[x.id] = 1; return true; }); };
   // v680: 같은 diary 원본의 팀 로고(팀 ID 기준)를 함께 전달 — 팀 화면→경기 상세 헤더가 기본 방패로 나오던 원인(로고 미전달)
   // v727: 맞대결 판정용 — 조회 가능 기간 전체의 종료 경기(최근 8경기 제한 없이). 화면용 events 는 종전대로 8경기.
-  const allFinished = uniq(recent).sort((a, b) => b.mt - a.mt).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league, homeId: x.homeId, awayId: x.awayId, hLogo: teamLogos[x.homeId] || '', aLogo: teamLogos[x.awayId] || '' }));
+  const allFinished = uniq(recent).sort((a, b) => b.mt - a.mt).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league, homeId: x.homeId, awayId: x.awayId, kind: x.kind, mt: x.mt, hLogo: teamLogos[x.homeId] || '', aLogo: teamLogos[x.awayId] || '' }));
   recent = uniq(recent).sort((a, b) => b.mt - a.mt).slice(0, 8).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league, homeId: x.homeId, awayId: x.awayId, hLogo: teamLogos[x.homeId] || '', aLogo: teamLogos[x.awayId] || '' }));
   upcoming = uniq(upcoming).sort((a, b) => a.mt - b.mt).slice(0, 6).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, league: x.league }));
-  const v = { name, logo, events: recent, next: upcoming, allFinished, limited: _limited, windowDays: 90 };
-  _tsTeamGamesCache.set(ck, { t: Date.now(), v });
+  const _fl = (globalThis.__tsDiaryFloor && globalThis.__tsDiaryFloor.get(path)) || '';
+  const _days = offsets.filter(o => o >= 0).map(ymdOf).sort();   // 과거 조회 범위(오늘 포함)
+  const failedPast = _failed.filter(y => y === 'scan-error' || _days.indexOf(y) >= 0).sort();
+  // v728: 조회 범위·권한 제한 시작일·실패 날짜를 함께 전달('기간 내 0건'은 전체 성공일 때만)
+  const v = { name, logo, events: recent, next: upcoming, allFinished, limited: _limited, windowDays: 90, scanFrom: _days[0], scanTo: _days[_days.length - 1], availableFrom: _limited ? _fl : '', failedDays: failedPast, failedCount: _failed.length };
+  // 실패가 있으면 30분 대신 60초만 보관(재시도가 실제로 다시 조회되도록)
+  _tsTeamGamesCache.set(ck, { t: _failed.length ? Date.now() - 1800e3 + 60e3 : Date.now(), v });
   return v;
 }
 // 🔑 R01: 종목 diary에서 '팀명 → TheSports 팀 ID' 복원. 순위표가 공급사 숫자 ID(API-Sports, 예: 154)를 넘겨
