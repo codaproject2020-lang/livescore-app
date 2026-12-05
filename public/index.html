@@ -2326,7 +2326,12 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     if(S.screen==="home"&&games){ var hero=pickHero(games); if(hero) v.appendChild(allBig(hero)); }
     // 섹션 타이틀 + 우측 보조설명(진행 중 · 6시간 이내 시작)
     var anyLive=(games||[]).some(function(g){ return stateOf(g)==="live"&&allIsMain(g)&&!isStaleLive(g); });
-    var tt=el("div","allg-title"); tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports",ko:"전 종목 주요 경기",ja:"全種目の注目試合",zh:"全项目重点比赛",es:"Partidos destacados",hi:"सभी खेल मुख्य मैच",vi:"Trận nổi bật mọi môn",th:"แมตช์เด่นทุกกีฬา",ru:"Главные матчи",de:"Top-Spiele aller Sportarten",fr:"Matchs à la une",it:"Partite in evidenza"})+(anyLive?'<span class="live-badge">LIVE</span>':'')+'<span class="allg-sub">'+tl({en:"Live · starts within 6h",ko:"진행 중 · 6시간 이내 시작",ja:"進行中・6時間以内開始",zh:"进行中·6小时内开始",es:"En vivo · empieza en 6h",hi:"लाइव · 6घं के भीतर",vi:"Live · trong 6 giờ",th:"สด · เริ่มใน 6 ชม.",ru:"Лайв · старт в 6ч",de:"Live · Start in 6 Std.",fr:"En direct · dans 6h",it:"Live · entro 6h"})+'</span>'; v.appendChild(tt);
+    var _liveScr=(S.screen==="live");   // v730: 하단 '라이브' = 전 종목 진행 중 경기 전체(주요 경기만 아님)
+    var tt=el("div","allg-title");
+    if(_liveScr){ tt.innerHTML='<span class="bar"></span>'+tl({en:"Live now · all sports",ko:"진행 중 경기",ja:"進行中の試合",zh:"进行中的比赛",es:"En vivo",hi:"लाइव मैच",vi:"Đang diễn ra",th:"กำลังแข่ง",ru:"Сейчас идут",de:"Jetzt live",fr:"En direct",it:"In corso"})+'<span class="live-badge">LIVE</span>'; v.appendChild(tt); }
+    else {
+tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports",ko:"전 종목 주요 경기",ja:"全種目の注目試合",zh:"全项目重点比赛",es:"Partidos destacados",hi:"सभी खेल मुख्य मैच",vi:"Trận nổi bật mọi môn",th:"แมตช์เด่นทุกกีฬา",ru:"Главные матчи",de:"Top-Spiele aller Sportarten",fr:"Matchs à la une",it:"Partite in evidenza"})+(anyLive?'<span class="live-badge">LIVE</span>':'')+'<span class="allg-sub">'+tl({en:"Live · starts within 6h",ko:"진행 중 · 6시간 이내 시작",ja:"進行中・6時間以内開始",zh:"进行中·6小时内开始",es:"En vivo · empieza en 6h",hi:"लाइव · 6घं के भीतर",vi:"Live · trong 6 giờ",th:"สด · เริ่มใน 6 ชม.",ru:"Лайв · старт в 6ч",de:"Live · Start in 6 Std.",fr:"En direct · dans 6h",it:"Live · entro 6h"})+'</span>'; v.appendChild(tt);
+    }
     // 필터칩 + 필터(깔때기) — 상태 필터는 실제 목록에 연결, 깔때기는 전체 경기 탐색 화면
     var eff=(S.screen==="live")?"live":(S.screen==="fav")?"fav":S.filter;
     if(!["main","live","soon","fav"].includes(eff))eff="main";
@@ -2357,12 +2362,16 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
         return false; });
       if(eff==="live") list=list.filter(function(g){ return stateOf(g)==="live"; });
       else if(eff==="soon") list=list.filter(function(g){ return stateOf(g)==="scheduled"; });
+      /* v730 (하단 라이브 누락): 하단 '라이브' 화면은 '전체 경기 → 진행 중'(agsFilter)과 같은 기준 — 진행 중이고 연기·취소가 아닌 전 종목 경기 전부.
+         12/5 운영 v729 실측 13:20Z: 진행 중 288경기 중 13경기만 표시(allIsMain 주요 경기 필터가 원인). 주요 경기는 정렬(heroCmp)에서만 위로. */
+      if(_liveScr){ var _seenL={}; list=(games||[]).filter(function(g){ if(stateOf(g)!=="live"||isDeadGame(g))return false; var k=gid(g); if(_seenL[k])return false; _seenL[k]=1; return true; }); }
     }
     // 정렬: 중요도 종합(대회 위상 → 결승·PO → 팀 관심도 → 진행상태 → 시작임박/최신). 관심탭(종료 포함)은 상태·날짜 우선.
     if(eff==="fav") list.sort(function(a,b){ var sa=allStRank(a),sb=allStRank(b); if(sa!==sb)return sa-sb; var ra=effLeagueRank(a.sport,a),rb=effLeagueRank(b.sport,b); if(ra!==rb)return ra-rb; return (a.date||"")<(b.date||"")?-1:((a.date||"")>(b.date||"")?1:0); });
     else list.sort(heroCmp);
+    if(_liveScr) list.sort(function(a,b){ return (isStaleLive(a)?1:0)-(isStaleLive(b)?1:0); });   // v730: 오래된 0:0 의심 진행 경기는 뒤로(목록에서는 빼지 않음)
     if(!list.length){
-      var msg=(eff==="fav")?t("m_noFavG"):(eff==="live"?tl({en:"No featured matches live right now.",ko:"지금 진행 중인 주요 경기가 없습니다.",ja:"進行中の注目試合はありません。",zh:"暂无进行中的重点比赛。",es:"Sin partidos en vivo.",hi:"अभी कोई लाइव मुख्य मैच नहीं।",vi:"Chưa có trận nổi bật trực tiếp.",th:"ยังไม่มีแมตช์เด่นสด",ru:"Нет live-матчей.",de:"Keine Top-Spiele live.",fr:"Aucun match en direct.",it:"Nessuna partita live."}):tl({en:"No featured matches found.",ko:"주요 경기가 없습니다.",ja:"注目試合がありません。",zh:"暂无重点比赛。",es:"Sin partidos destacados.",hi:"कोई मुख्य मैच नहीं।",vi:"Không có trận nổi bật.",th:"ไม่พบแมตช์เด่น",ru:"Нет главных матчей.",de:"Keine Top-Spiele.",fr:"Aucun match à la une.",it:"Nessuna partita in evidenza."}));
+      var msg=(eff==="fav")?t("m_noFavG"):(_liveScr?t("noLiveNow"):eff==="live"?tl({en:"No featured matches live right now.",ko:"지금 진행 중인 주요 경기가 없습니다.",ja:"進行中の注目試合はありません。",zh:"暂无进行中的重点比赛。",es:"Sin partidos en vivo.",hi:"अभी कोई लाइव मुख्य मैच नहीं।",vi:"Chưa có trận nổi bật trực tiếp.",th:"ยังไม่มีแมตช์เด่นสด",ru:"Нет live-матчей.",de:"Keine Top-Spiele live.",fr:"Aucun match en direct.",it:"Nessuna partita live."}):tl({en:"No featured matches found.",ko:"주요 경기가 없습니다.",ja:"注目試合がありません。",zh:"暂无重点比赛。",es:"Sin partidos destacados.",hi:"कोई मुख्य मैच नहीं।",vi:"Không có trận nổi bật.",th:"ไม่พบแมตช์เด่น",ru:"Нет главных матчей.",de:"Keine Top-Spiele.",fr:"Aucun match à la une.",it:"Nessuna partita in evidenza."}));
       v.appendChild(el("div","msg",'<div class="big">📭</div>'+msg)); return;
     }
     // 그룹: 종목|리그(정렬 등장 순서 유지)
