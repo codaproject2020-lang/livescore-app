@@ -2369,6 +2369,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     // 정렬: 중요도 종합(대회 위상 → 결승·PO → 팀 관심도 → 진행상태 → 시작임박/최신). 관심탭(종료 포함)은 상태·날짜 우선.
     if(eff==="fav") list.sort(function(a,b){ var sa=allStRank(a),sb=allStRank(b); if(sa!==sb)return sa-sb; var ra=effLeagueRank(a.sport,a),rb=effLeagueRank(b.sport,b); if(ra!==rb)return ra-rb; return (a.date||"")<(b.date||"")?-1:((a.date||"")>(b.date||"")?1:0); });
     else list.sort(heroCmp);
+    if(_liveScr) list.sort(function(a,b){ var la=liveScreenRank(a),lb=liveScreenRank(b); if(la!==lb)return la-lb; return heroCmp(a,b); });   // v731: 4종목 혼합 순서(첼시–리버풀이 KHL보다 먼저). 이전엔 heroCmp만 써서 KHL(하키 표 1)이 EPL(축구 표 3)보다 앞섰음
     if(_liveScr) list.sort(function(a,b){ return (isStaleLive(a)?1:0)-(isStaleLive(b)?1:0); });   // v730: 오래된 0:0 의심 진행 경기는 뒤로(목록에서는 빼지 않음)
     if(!list.length){
       var msg=(eff==="fav")?t("m_noFavG"):(_liveScr?t("noLiveNow"):eff==="live"?tl({en:"No featured matches live right now.",ko:"지금 진행 중인 주요 경기가 없습니다.",ja:"進行中の注目試合はありません。",zh:"暂无进行中的重点比赛。",es:"Sin partidos en vivo.",hi:"अभी कोई लाइव मुख्य मैच नहीं।",vi:"Chưa có trận nổi bật trực tiếp.",th:"ยังไม่มีแมตช์เด่นสด",ru:"Нет live-матчей.",de:"Keine Top-Spiele live.",fr:"Aucun match en direct.",it:"Nessuna partita live."}):tl({en:"No featured matches found.",ko:"주요 경기가 없습니다.",ja:"注目試合がありません。",zh:"暂无重点比赛。",es:"Sin partidos destacados.",hi:"कोई मुख्य मैच नहीं।",vi:"Không có trận nổi bật.",th:"ไม่พบแมตช์เด่น",ru:"Нет главных матчей.",de:"Keine Top-Spiele.",fr:"Aucun match à la une.",it:"Nessuna partita in evidenza."}));
@@ -2716,6 +2717,57 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     return r;
   }
 
+  /* v731 (축구·라이브 순서 명령서): 축구 탭 리그 순서 전용 단계(fbTier) — 대회 단계로만 구분(남녀 공통), 국제경기라는 이유만으로 올리지 않음.
+       1.1 성인 월드컵·대륙선수권 본선  1.2 UEFA 챔피언스리그  1.3 5대 리그 1부        (1.0 = 주요 빅매치 그룹 — groupByLeague에서 부여)
+       2   잉글랜드·스페인·독일·이탈리아·프랑스 2부
+       3   K리그1 · 주요 컵 준결승·결승(공급사 단계명 있을 때만) · 대표팀 본선 진출 결정전(예선 플레이오프)
+       4   잉글랜드·독일 3부   5 그 밖의 성인 대표팀 공식 예선(네이션스리그 포함)   6 잉글랜드 4부   7 나머지·일반 친선·연령별 국제경기
+     판정: TheSports 대회 ID(운영 12/5 원본 확인) 우선, 없으면 공급사 원명(국가 접두 포함) 정확 일치. 홈·빅매치 선정(effLeagueRank)은 바꾸지 않음. */
+  var FB_TIER_ID={ "jednm9whz0ryox8":1.3,"vl7oqdehlyr510j":1.3,"4zp5rzghp5q82w1":1.3,"gy0or5jhg6qwzv3":1.3,"yl5ergphnzr8k0o":1.3,
+    "l965mkyh32r1ge4":2,"kdj2ryohnkq1zpg":2,"kn54qllhjzqvy9d":2,"j1l4rjnhx9m7vx5":2,"kjw2r09hw8rz84o":2, "d23xmvkh4pqg8ny":4, "gy0or5jhlxgqwzv":3 };
+  var FB_T13=/^(english premier league|spanish la ?liga( ea sports)?|la ?liga|italian serie a|german bundesliga|bundesliga|french ligue 1|ligue 1)$/i;
+  var FB_T13W=/^(english )?(fa )?women'?s super league$|^(spanish )?liga f$|^(german )?frauen[\s-]?bundesliga$|^(italian )?serie a (women|femminile)$|^(french )?(d1 arkema|premi[eè]re ligue|division 1 f[eé]minine)$/i;
+  var FB_T2=/^(english football league championship|efl championship|english championship|spanish segunda divisi[oó]n|la ?liga ?2|german bundesliga 2|2\.? ?bundesliga|italian serie b|french ligue 2)$/i;
+  var FB_T2W=/^(english )?(fa )?women'?s championship$|^(german )?2\.? ?frauen[\s-]?bundesliga$|^(spanish )?(primera federaci[oó]n femenina|liga f 2)$|^(italian )?serie b (women|femminile)$|^(french )?(seconde ligue|d2 f[eé]minine)$/i;
+  var FB_T4=/^(english football league one|english league one|efl league one|german 3\.? ?liga|3\.? ?liga)$/i;
+  var FB_T6=/^(english football league two|english league two|efl league two)$/i;
+  var FB_UCL=/^(uefa )?(women'?s )?champions league$/i;
+  var FB_KL1=/^(kor(ea|ean)\s+)?k[\s-]?league\s*1$/i;
+  var FB_CUP=/^((english )?fa cup|(spanish )?copa del rey|(german )?dfb[\s-]?pokal|(italian )?coppa italia|(french )?coupe de france|(english )?(efl|league|carabao) cup|kor(ea|ean)?\s*fa\s*cup|uefa (europa|conference|europa conference) league|uefa super cup|fifa club world cup)$/i;
+  var FB_NAT_FINALS=/world\s*cup|european\s*championship|\beuro\b|copa\s*am[eé]rica|asian\s*cup|africa(n)?\s*cup\s*of\s*nations|\bafcon\b|gold\s*cup/i;
+  function _fbNat(n){ return teamIsNation(String(n||"").replace(WOMEN_RE,"").replace(/\(\s*\)/g,"").trim()); }
+  function fbTier(g){
+    var lg=String(g.league||"").trim(), id=String(g.leagueId||""), rd=String(g.round||"")+" "+String(g.stage||"");
+    var _u23=u23NatIntlRank(g); if(_u23!=null&&_u23<900) return 1.15;                // 충돌 보류: v706 지시(U23 국가대표 주요 국제대회는 성인 국제 기준) 유지 — 새 명령서 ⑦과 충돌, 결정 대기
+    if(isAgeGroupGame(g)||isYouthGame(g)) return 7;                                   // 연령별·유스·리저브
+    if(FB_TIER_ID[id]!=null) return FB_TIER_ID[id];
+    if(FB_T13.test(lg)||FB_T13W.test(lg)) return 1.3;
+    if(FB_UCL.test(lg)) return 1.2;
+    if(FB_T2.test(lg)||FB_T2W.test(lg)) return 2;
+    if(FB_KL1.test(lg)) return 3;
+    if(FB_CUP.test(lg)) return (/semi|\bfinal\b|준결승|결승/i.test(rd)&&!/quarter|round\s*of|8강|16강/i.test(rd))?3:7;
+    if(FB_T4.test(lg)) return 4;
+    if(FB_T6.test(lg)) return 6;
+    if(_fbNat(g.home)&&_fbNat(g.away)&&!FRIENDLY_RE.test(lg)){                       // 성인 대표팀(남녀) — 대회 단계로만
+      var q=/qualif|예선|\bwcq\b/i.test(lg);
+      if(!q&&FB_NAT_FINALS.test(lg)) return 1.1;
+      if(q&&/play[-\s]?offs?|플레이오프/i.test(lg+" "+rd)) return 3;
+      if(q||/nations\s*league|네이션스/i.test(lg)) return 5;
+    }
+    return 7;
+  }
+  // 하단 라이브 전용 순서(4종목 혼합): 축구① → 축구② → NBA → 축구③·KBL·WKBL·남녀 V리그 → NHL → 나머지(축구④~⑦, 그 밖의 종목은 ⑦과 동급). 동급은 축구→농구→배구→하키.
+  var LIVE_SP_ORD={football:0,basketball:1,volleyball:2,hockey:3};
+  function liveScreenRank(g){
+    var sp=g.sport||"", so=(LIVE_SP_ORD[sp]!=null?LIVE_SP_ORD[sp]:4)/10;
+    if(sp==="football"){ var t=fbTier(g); if(isStarTeamGame(g)&&t>1.4) t=1.4;
+      if(t<2) return 10+t; if(t===2) return 20; if(t===3) return 40+so; return 60+t; }
+    var r=effLeagueRank(sp,g);
+    if(sp==="basketball"){ if(r===0) return 30; if(r===2||r===4) return 40+so; }
+    if(sp==="volleyball"&&(r===1||r===2)) return 40+so;
+    if(sp==="hockey"&&r===0) return 50;
+    return 67+so;                                                                     // 나머지(축구 ⑦ 다음, 종목 순)
+  }
   // ===== 🏅 대표 빅매치 / 주요 경기 중요도 — 대회 위상 → 경기 중요도 → 팀 관심도 → 상태·남은시간 =====
   // 메이저 성인 국제대회(월드컵·유로·코파·아시안컵·네이션스리그·올림픽·예선 등) — 일반 친선과 구분
   var MAJOR_INTL_RE=/world\s*cup|월드컵|\beuro\b|유로|european\s*champion|copa\s*am[eé]rica|코파\s*아메리카|asian\s*cup|아시안\s*컵|africa\s*cup|afcon|네이션스|nations\s*league|olympic|올림픽|gold\s*cup|confeder|qualif|예선|\bwcq\b|대륙컵|유럽\s*선수권/i;
@@ -3337,7 +3389,12 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     function grpRank(grp){ var best=9999; grp.games.forEach(function(g){ var r=effLeagueRank(g.sport||S.sport,g); if(r<best)best=r; }); return best; }
     function grpSt(grp){ var b=9; grp.games.forEach(function(g){ var s=stateOf(g); var v=s==="live"?0:(s==="scheduled"?1:2); if(v<b)b=v; }); return b; }
     function grpT(grp){ var t=1e15; grp.games.forEach(function(g){ var s=stateOf(g); if(s==="finished")return; var x=g.date?+new Date(g.date):0; if(x&&x<t)t=x; }); return t; }
+    // v731: 축구 탭은 대회 단계(fbTier) → 진행 중 → 곧 시작 → 모두 종료 순. 주요 빅매치가 든 리그(1.0)를 맨 위로. 고정 리그는 호출부에서 맨 위(기존).
+    var _fbT=null;
+    if((S.sport==="football")&&groups.length){ var _big=null; try{ var _sb=pickSportBig(list); if(_sb&&_sb.mode!=="none"&&_sb.list&&_sb.list[0]&&stateOf(_sb.list[0])!=="finished")_big=_sb.list[0]; }catch(e){}
+      _fbT=function(grp){ var best=99; grp.games.forEach(function(g){ var t=(_big&&g===_big)?1.0:fbTier(g); if(isStarTeamGame(g)&&t>1.4)t=1.4; if(t<best)best=t; }); return best; }; }
     groups.sort(function(a,b){
+      if(_fbT){ var fa=_fbT(a),fb=_fbT(b); if(fa!==fb)return fa-fb; var s1=grpSt(a),s2=grpSt(b); if(s1!==s2)return s1-s2; var t1=grpT(a),t2=grpT(b); if(t1!==t2)return t1-t2; }
       var ra=grpRank(a),rb=grpRank(b);
       if(ra!==rb)return ra-rb;
       // v662: 배구 같은 우선순위(V리그 남녀부)는 진행 상태 → 시작 시간으로
