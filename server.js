@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v736';
+const APP_VERSION = 'v737';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6066,6 +6066,13 @@ const DISC_BSK_ALIAS = {
 };
 function _discAliasFor(name) { return DISC_TEAM_ALIAS[_nrm(name)] || []; }
 
+// v737: 대회 약칭(실제 TheSports 대회 ID 기준) — 'EPL'·'NBA'·'KBL' 등 약칭으로 정확한 대회가 먼저 나오게.
+const _DISC_LG_ALIAS = {
+  'jednm9whz0ryox8': ['EPL', 'Premier League', 'PL', '프리미어리그', 'EPL리그', '프리미어 리그'], 'vl7oqdehlyr510j': ['LaLiga', 'La Liga', '라리가'],
+  'gy0or5jhg6qwzv3': ['Bundesliga', '분데스리가'], '4zp5rzghp5q82w1': ['Serie A', '세리에A', '세리에 A'], 'yl5ergphnzr8k0o': ['Ligue 1', '리그앙', '리그1'],
+  'z8yomo4h7wq0j6l': ['UCL', 'Champions League', '챔피언스리그', '챔스'], 'gy0or5jhlxgqwzv': ['K리그', 'K League', 'K리그1'], 'z318q66hl1qo9jd': ['J리그', 'J1', 'J1리그'],
+  'kn54qllhg2qvy9d': ['MLS', '메이저리그사커'], 'j1l4rjnh66nm7vx': ['사우디 프로리그', 'Saudi Pro League', 'SPL']
+};
 // 검색 인덱스 — 리그는 즉시(카탈로그 캐시), 팀은 백그라운드 빌드(검색이 매번 무거운 호출 안 하도록).
 let _discLeagues = null, _discTeams = null, _discTeamsBuilding = false;
 async function _discLeaguesIndex() {
@@ -6125,18 +6132,118 @@ app.get('/api/discover/search', async (req, res) => {
     const _nrmS = s => String(s || '').toLowerCase().replace(/\s+/g, '').replace(/[.\-_'’·]/g, '');
     const qn = _nrmS(q);
     if (!qn) return res.json({ q, leagues: [], teams: [], players: [], note: 'empty-q' });
-    const hay = o => [o.name, o.nameKo || '', ...(o.aliases || [])].map(_nrmS).filter(Boolean);
-    const rank = arr => {
-      const exact = [], partial = [];
-      arr.forEach(o => { if (spf && o.sport !== spf) return; const h = hay(o); if (h.some(x => x === qn)) exact.push(o); else if (h.some(x => x.includes(qn))) partial.push(o); });
-      return exact.concat(partial);
+    const hay = o => [o.name, o.nameKo || '', ...(o.aliases || []), ...(_DISC_LG_ALIAS[o.id] || [])].map(_nrmS).filter(Boolean);
+    /* v737 (1차 ②): 정확한 대회·구단 먼저. 종전엔 공백을 지운 문자열 부분일치라 'EPL'이 'Youth League Play-offs'(leagueplay)에,
+       'NBA'가 'Sinhan Bank'(sinhanbank)에 걸리고, 정확한 대회는 순서 보장이 없었음.
+       점수: 완전일치·약칭 100 > 이름 시작 80 > 낱말 시작 60 > 한 낱말 안 부분일치 30(라틴 3자↑·한글 2자↑). 낱말을 건너뛰는 일치는 버림.
+       유스·아카데미·리저브·여자·2군·플레이오프 등은 검색어에 그 말이 없으면 -40. 주요 대회·색인 팀 +10. */
+    const _qWords = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').split(/[\s\-_.·]+/).filter(Boolean);
+    const _subRe = /\bU-?\s?(1[0-9]|2[0-3])\b|youth|academy|reserve|\bII\b|\bB\b|women|\bwomen's|girls|junior|juvenil|primavera|amateur|play-?offs?|qualif|여자|유스|2군|리저브/i;
+    const _qSub = _subRe.test(q);
+    const score = o => {
+      const nm = String(o.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+      const h = hay(o); let sc = 0;
+      if (h.some(x => x === qn)) sc = 100;
+      else if (h.some(x => x.indexOf(qn) === 0)) sc = 80;
+      else {
+        const words = nm.split(/[\s\-_.·/()]+/).filter(Boolean);
+        if (_qWords.length && words.some((w, i) => _qWords.every((qw, k) => words[i + k] && words[i + k].indexOf(qw) === 0))) sc = 60;
+        else if (/[\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/.test(qn) ? h.some(x => x.includes(qn)) : (qn.length >= 3 && words.some(w => w.includes(qn)) || [o.nameKo || '', ...(o.aliases || [])].map(_nrmS).some(x => x && x.includes(qn)))) sc = 30;
+      }
+      if (!sc) return 0;
+      if (!_qSub && _subRe.test(String(o.name || ''))) sc -= 40;
+      if (o.tier === 'major' || o.type === 'team') sc += 10;
+      return sc;
     };
+    const rank = arr => arr.filter(o => !spf || o.sport === spf).map(o => ({ o, s: score(o) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).map(x => Object.assign({ match: x.s }, x.o));
     const leagues = rank(idx.leagues).slice(0, 20);
     const teams = rank(idx.teams).slice(0, 30);
     // 선수 전역 검색: TheSports 전역 선수검색 엔드포인트 미인증 → 미지원(선수단에서 접근). 정직 표기.
     res.json({ q, leagues, teams, players: [], playersNote: 'player-search-na', warming: warming && !teams.length, src: 'thesports', indexedTeams: idx.teams.length });
   } catch (e) { res.json({ q, leagues: [], teams: [], players: [], error: String((e && e.message) || e) }); }
 });
+
+/* v737 (1차 통합 검색): 선수 이름 → TheSports 공식 선수단(team/squad/list)의 실제 선수로 연결.
+   - 이름표(12개 언어 표기)는 '검색어 인식'에만 씀. 선수 ID·소속팀·번호·포지션은 매번 실제 선수단에서 찾은 값만 씀(고정 입력 없음).
+   - leagues: 선수단을 찾아볼 대회(TheSports 대회 ID) 순서. 그 뒤 검색 색인(주요 리그) 팀도 확인. 끝내 없으면 '선수단에서 찾지 못함'.
+   - 배구·하키는 공급사 선수단 경로가 없어 '미제공'. */
+// v737: 대회 순위표가 비면(독일·이탈리아·프랑스 'no-table' 운영 실측) UEFA 챔피언스리그(z8yomo4h7wq0j6l) 참가 팀 선수단도 확인
+const PLAYER_DIR = [
+  { k: 'ronaldo', sport: 'football', sq: ['cristiano ronaldo'], leagues: ['j1l4rjnh66nm7vx'], names: ['호날두', '크리스티아누 호날두', 'Cristiano Ronaldo', 'Ronaldo', 'CR7', 'クリスティアーノ・ロナウド', 'ロナウド', 'C罗', '克里斯蒂亚诺·罗纳尔多', '罗纳尔多', '羅納度', 'क्रिस्टियानो रोनाल्डो', 'रोनाल्डो', 'คริสเตียโน โรนัลโด', 'โรนัลโด', 'Криштиану Роналду', 'Роналду'] },
+  { k: 'messi', sport: 'football', sq: ['lionel messi'], leagues: ['kn54qllhg2qvy9d'], names: ['메시', '리오넬 메시', 'Lionel Messi', 'Messi', 'Leo Messi', 'リオネル・メッシ', 'メッシ', '梅西', '利昂内尔·梅西', '美斯', 'लियोनेल मेसी', 'मेसी', 'ลิโอเนล เมสซี', 'เมสซี', 'Лионель Месси', 'Месси'] },
+  { k: 'son', sport: 'football', sq: ['son heung-min', 'heung-min son'], leagues: ['kn54qllhg2qvy9d'], names: ['손흥민', 'Son Heung-min', 'Heung-min Son', 'Son Heungmin', 'ソン・フンミン', '孫興慜', '孙兴慜', 'सोन ह्युंग-मिन', 'सोन ह्यूंग-मिन', 'ซน ฮึง-มิน', 'ซน ฮึงมิน', 'Сон Хын Мин', 'Сон Хынмин'] },
+  { k: 'mbappe', sport: 'football', sq: ['kylian mbappe'], leagues: ['vl7oqdehlyr510j'], names: ['음바페', '킬리안 음바페', 'Kylian Mbappé', 'Mbappé', 'Mbappe', 'キリアン・エムバペ', 'エムバペ', 'ムバッペ', '姆巴佩', '基利安·姆巴佩', 'किलियन एम्बाप्पे', 'एम्बाप्पे', 'คีลียาน เอ็มบัปเป', 'เอ็มบัปเป', 'Килиан Мбаппе', 'Мбаппе'] },
+  { k: 'haaland', sport: 'football', sq: ['erling haaland'], leagues: ['jednm9whz0ryox8'], names: ['홀란드', '엘링 홀란드', '홀란', 'Erling Haaland', 'Haaland', 'Håland', 'アーリング・ハーランド', 'ハーランド', '哈兰德', '埃尔林·哈兰德', 'एर्लिंग हालैंड', 'हालैंड', 'เออร์ลิง ฮาลันด์', 'ฮาลันด์', 'Эрлинг Холанд', 'Холанд'] },
+  { k: 'salah', sport: 'football', sq: ['mohamed salah'], leagues: ['jednm9whz0ryox8', 'j1l4rjnh66nm7vx', 'z8yomo4h7wq0j6l'], names: ['살라', '모하메드 살라', 'Mohamed Salah', 'Salah', 'Mo Salah', 'モハメド・サラー', 'サラー', '萨拉赫', '穆罕默德·萨拉赫', 'मोहम्मद सलाह', 'सलाह', 'โมฮาเหม็ด ซาลาห์', 'ซาลาห์', 'Мохамед Салах', 'Салах'] },
+  { k: 'kane', sport: 'football', sq: ['harry kane'], leagues: ['gy0or5jhg6qwzv3', 'jednm9whz0ryox8', 'z8yomo4h7wq0j6l'], names: ['케인', '해리 케인', 'Harry Kane', 'Kane', 'ハリー・ケイン', 'ケイン', '凯恩', '哈里·凯恩', 'हैरी केन', 'केन', 'แฮร์รี เคน', 'เคน', 'Гарри Кейн', 'Кейн'] },
+  { k: 'neymar', sport: 'football', sq: ['neymar', 'neymar jr', 'neymar junior'], leagues: ['4zp5rzgh9zq82w1', 'j1l4rjnh66nm7vx'], names: ['네이마르', 'Neymar', 'Neymar Jr', 'ネイマール', '内马尔', 'नेमार', 'เนย์มาร์', 'Неймар'] },
+  { k: 'yamal', sport: 'football', sq: ['lamine yamal'], leagues: ['vl7oqdehlyr510j'], names: ['야말', '라민 야말', 'Lamine Yamal', 'Yamal', 'ラミン・ヤマル', 'ヤマル', '亚马尔', '拉明·亚马尔', 'लामिन यामल', 'यामल', 'ลามีน ยามาล', 'ยามาล', 'Ламин Ямаль', 'Ямаль'] },
+  { k: 'bellingham', sport: 'football', sq: ['jude bellingham'], leagues: ['vl7oqdehlyr510j'], names: ['벨링엄', '주드 벨링엄', 'Jude Bellingham', 'Bellingham', 'ジュード・ベリンガム', 'ベリンガム', '贝林厄姆', '裘德·贝林厄姆', 'जूड बेलिंगहैम', 'बेलिंगहैम', 'จูด เบลลิงแฮม', 'เบลลิงแฮม', 'Джуд Беллингем', 'Беллингем'] },
+  { k: 'vinicius', sport: 'football', sq: ['vinicius', 'vinicius junior', 'vinicius jr'], leagues: ['vl7oqdehlyr510j'], names: ['비니시우스', '비니시우스 주니오르', 'Vinícius Júnior', 'Vinicius Junior', 'Vinícius', 'Vini Jr', 'ヴィニシウス', 'ヴィニシウス・ジュニオール', '维尼修斯', '维尼修斯·儒尼奥尔', 'विनीसियस जूनियर', 'विनीसियस', 'วินิซิอุส', 'วินิซิอุส จูเนียร์', 'Винисиус', 'Винисиус Жуниор'] },
+  { k: 'lewandowski', sport: 'football', sq: ['robert lewandowski'], leagues: ['vl7oqdehlyr510j', 'j1l4rjnh66nm7vx', 'kn54qllhg2qvy9d', 'z8yomo4h7wq0j6l'], names: ['레반도프스키', '로베르트 레반도프스키', 'Robert Lewandowski', 'Lewandowski', 'ロベルト・レヴァンドフスキ', 'レヴァンドフスキ', '莱万多夫斯基', '莱万', 'रॉबर्ट लेवांडोव्स्की', 'लेवांडोव्स्की', 'โรเบิร์ต เลวานดอฟสกี', 'เลวานดอฟสกี', 'Роберт Левандовски', 'Левандовски'] },
+  { k: 'leekangin', sport: 'football', sq: ['lee kang-in', 'kang-in lee'], leagues: ['vl7oqdehlyr510j', 'yl5ergphnzr8k0o', 'z8yomo4h7wq0j6l'], names: ['이강인', 'Lee Kang-in', 'Kang-in Lee', 'Lee Kangin', 'イ・ガンイン', '李刚仁', '李康仁', 'ली कांग-इन', 'อี คัง-อิน', 'Ли Кан Ин'] },
+  { k: 'kimminjae', sport: 'football', sq: ['kim min-jae', 'min-jae kim'], leagues: ['gy0or5jhg6qwzv3', 'z8yomo4h7wq0j6l'], names: ['김민재', 'Kim Min-jae', 'Min-jae Kim', 'Kim Minjae', 'キム・ミンジェ', '金玟哉', '金敏载', 'किम मिन-जे', 'คิม มิน-แจ', 'Ким Мин Чжэ', 'Ким Минджэ'] },
+  { k: 'kubo', sport: 'football', sq: ['takefusa kubo'], leagues: ['vl7oqdehlyr510j'], names: ['쿠보', '구보 다케후사', '쿠보 타케후사', 'Takefusa Kubo', 'Kubo', '久保建英', '久保', 'ताकेफुसा कुबो', 'कुबो', 'ทาเกฟูซะ คูโบะ', 'คูโบะ', 'Такэфуса Кубо', 'Кубо'] },
+  { k: 'morant', sport: 'basketball', sq: ['ja morant'], leagues: ['nba'], names: ['모랜트', '자 모랜트', 'Ja Morant', 'Morant', 'ジャ・モラント', 'モラント', '莫兰特', '贾·莫兰特', 'जा मोरेंट', 'จา มอแรนต์', 'Джа Морант', 'Морант'] },
+  { k: 'doncic', sport: 'basketball', sq: ['luka doncic'], leagues: ['nba'], names: ['돈치치', '루카 돈치치', 'Luka Dončić', 'Luka Doncic', 'Doncic', 'ルカ・ドンチッチ', 'ドンチッチ', '东契奇', '卢卡·东契奇', 'लुका डोनसिक', 'ลูกา ดอนชิช', 'Лука Дончич', 'Дончич'] },
+  { k: 'lebron', sport: 'basketball', sq: ['lebron james'], leagues: ['nba'], names: ['르브론', '르브론 제임스', 'LeBron James', 'LeBron', 'レブロン・ジェームズ', 'レブロン', '勒布朗·詹姆斯', '勒布朗', 'लेब्रोन जेम्स', 'เลอบรอน เจมส์', 'Леброн Джеймс', 'Леброн'] },
+  { k: 'curry', sport: 'basketball', sq: ['stephen curry'], leagues: ['nba'], names: ['커리', '스테판 커리', '스테픈 커리', 'Stephen Curry', 'Steph Curry', 'Curry', 'ステフィン・カリー', 'カリー', '库里', '斯蒂芬·库里', 'स्टीफन करी', 'สเตฟเฟน เคอร์รี', 'Стефен Карри', 'Карри'] },
+  { k: 'kangsohwi', sport: 'volleyball', sq: [], leagues: [], names: ['강소휘', 'Kang So-hwi', 'Kang Sohwi', 'カン・ソフィ', '姜素辉'] },
+  { k: 'mcdavid', sport: 'hockey', sq: [], leagues: [], names: ['맥데이비드', '코너 맥데이비드', 'Connor McDavid', 'McDavid', 'コナー・マクデビッド', '麦克戴维', 'कॉनर मैकडेविड', 'คอนเนอร์ แม็คเดวิด', 'Коннор Макдэвид', 'Макдэвид'] }
+];
+const _plNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toLowerCase().replace(/[\s·・\-‐\.​'’]/g, '');
+// 검색어 → 이름표 항목. 표기 ⊃ 입력(2글자↑) 또는 입력 ⊃ 표기(표기 3글자↑ — '리'처럼 짧은 표기가 아무 입력에나 걸리지 않게).
+function plDirMatch(q) {
+  const qn = _plNorm(q); if (qn.length < 2) return [];
+  return PLAYER_DIR.filter(d => d.names.some(n => { const nn = _plNorm(n); return nn && (nn.indexOf(qn) >= 0 || (nn.length >= 3 && qn.indexOf(nn) >= 0)); }));
+}
+const _plSquadCache = new Map();   // sport|teamId → { t, players }
+async function _plSquad(sport, tid) {
+  const ck = sport + '|' + tid; const hit = _plSquadCache.get(ck); if (hit && Date.now() - hit.t < 6 * 3600e3) return hit.players;
+  const r = await tsFetch('/' + sport + '/team/squad/list', { uuid: tid }, 6 * 3600e3, 9000).catch(() => null);
+  const players = _parseTsSquad(r);
+  if (r) _plSquadCache.set(ck, { t: Date.now(), players });   // 실패는 저장하지 않음(다음 검색 때 다시)
+  return players;
+}
+async function _plLeagueTeams(sport, lid) {
+  if (sport === 'football') { const r = await rankFootballTS(lid, '').catch(() => null); const seen = new Set(); return ((r && r.table) || []).filter(x => x.teamId && !seen.has(x.teamId) && seen.add(x.teamId)).map(x => ({ id: x.teamId, name: x.team || '', league: (r && r.compName) || '', leagueId: lid })); }
+  // 농구: 검색 색인에 이미 있는 같은 대회 팀(NBA 등)
+  const idx = (typeof _discTeamsIndex === 'function' ? _discTeamsIndex() : []) || [];
+  const want = lid === 'nba' ? /national basketball association/i : null;
+  return idx.filter(t => t.sport === sport && (!want || want.test(t.league || ''))).map(t => ({ id: t.id, name: t.name, league: t.league || '', leagueId: t.leagueId || '' }));
+}
+const _plLoc = new Map();   // k → { t, v:{...} | null }
+async function plLocate(d, budgetMs) {
+  const c = _plLoc.get(d.k); if (c && Date.now() - c.t < (c.v ? 6 : 1) * 3600e3) return c.v;
+  if (d.sport !== 'football' && d.sport !== 'basketball') return null;
+  const want = d.sq.map(_plNorm), until = Date.now() + (budgetMs || 15000);
+  const lists = []; for (const lid of d.leagues) lists.push(await _plLeagueTeams(d.sport, lid).catch(() => []));
+  const idx = ((typeof _discTeamsIndex === 'function' ? _discTeamsIndex() : []) || []).filter(t => t.sport === d.sport).map(t => ({ id: t.id, name: t.name, league: t.league || '', leagueId: t.leagueId || '' }));
+  const seen = new Set(), teams = []; lists.concat([idx]).forEach(L => L.forEach(t => { if (t.id && !seen.has(t.id)) { seen.add(t.id); teams.push(t); } }));
+  for (let i = 0; i < teams.length; i += 4) {
+    if (Date.now() > until) return undefined;   // 시간 안에 다 못 봄 → 다음 검색 때 이어서(결과 저장 안 함)
+    const batch = teams.slice(i, i + 4); const sqs = await Promise.all(batch.map(t => _plSquad(d.sport, t.id).catch(() => [])));
+    for (let j = 0; j < batch.length; j++) {
+      const p = sqs[j].find(x => want.indexOf(_plNorm(x.name)) >= 0);
+      if (p) { const v = { id: p.id, name: p.name, number: p.number || '', pos: p.pos || '', teamId: batch[j].id, team: batch[j].name, league: batch[j].league, leagueId: batch[j].leagueId, sport: d.sport, key: d.k };
+        v.photo = await tsPlayerPhoto(d.sport, p.id).catch(() => '') || ''; _plLoc.set(d.k, { t: Date.now(), v }); return v; }
+    }
+  }
+  _plLoc.set(d.k, { t: Date.now(), v: null }); return null;
+}
+app.get('/api/discover/players', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const q = String(req.query.q || '').trim(); const hits = plDirMatch(q).slice(0, 3);
+  const players = [], notFound = [];
+  for (const d of hits) {
+    if (d.sport !== 'football' && d.sport !== 'basketball') { notFound.push({ key: d.k, name: d.names[0], sport: d.sport, reason: 'sport-na' }); continue; }
+    const v = await plLocate(d, 15000).catch(() => undefined);
+    if (v) players.push(Object.assign({ label: d.names }, v)); else notFound.push({ key: d.k, name: d.names[0], sport: d.sport, reason: v === undefined ? 'searching' : 'not-in-squads' });
+  }
+  res.json({ q, players, notFound, src: 'thesports-squad' });
+});
+// 검색 표본 선수는 서버 시작 뒤 천천히 미리 찾아 둠(첫 검색 지연 줄이기). 한 번에 1명, 선수단 6시간 캐시 재사용.
+{ const _plWarm = setTimeout(() => { (async () => { for (const d of PLAYER_DIR) { if (d.sport === 'football' || d.sport === 'basketball') { await plLocate(d, 120000).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); } } })(); }, 90000); if (_plWarm.unref) _plWarm.unref(); }
 
 // 🔬 축구 고급 데이터 가용성 프로브 — 시안의 선수데이터/팀데이터/토너먼트/우승 패널용 후보 엔드포인트 실응답 확인.
 //    (plan 권한·경로 확인용 진단. 결과를 보고 되는 패널만 다음 라운드에 구현.)
@@ -8921,7 +9028,7 @@ app.get('/api/football/tsteam', async (req, res) => {
     function decM(a) {
       if (!a || !a.length) return null;
       const h = a[5] || [], aw = a[6] || [];
-      return { id: a[0], comp: a[1], status: a[2], time: a[3], home: h[0], away: aw[0], hs: (h[2] != null ? h[2] : null), as: (aw[2] != null ? aw[2] : null), season: (a[9] && a[9][1]) || '' };
+      return { id: a[0], comp: a[1], status: a[2], time: a[3], home: h[0], away: aw[0], hs: (h[2] != null ? h[2] : null), as: (aw[2] != null ? aw[2] : null), season: (a[9] && a[9][1]) || '', seasonId: (a[9] && a[9][0]) || '' };
     }
     const recentRaw = ((side === 'home' ? hist.home : hist.away) || []).map(decM).filter(Boolean);
     // v673: 경기 상세 경로에서 '이미 끝난 그 경기'는 자기 분석 history에 없음 → 순위표 경로(다음 경기 분석)와 목록이 달라지던 원인. 종료(8)면 맨 앞에 포함.
@@ -8966,7 +9073,17 @@ app.get('/api/football/tsteam', async (req, res) => {
         venueName: venue ? venue.name : '', venueCap: venue ? venue.capacity : null, venueCity: venue ? venue.city : '', venueCountry: venue ? venue.country : ''
       };
     }
-    res.json({ found: !!tj, team: tj, info, form: { w, d, l, n: recent.length }, recent: recent.map(addN), next: next.map(addN), seasonId, seasonName, seasonCompId, seasonCompName, matchUsed: match || '', matchFrom });
+    /* v737 (1차 ① 손흥민 MLS 기록): 문맥 없이 연 선수 프로필은 '가장 최근 경기'의 대회·시즌을 썼음 — LAFC는 12/5 Campeche전(멕시코 TDP 2026-2027,
+       선수 시즌 기록 0명)이 마지막이라 MLS 2026 기록이 '이 대회·시즌 기록에 이 선수가 없습니다'로 나왔음(운영 실측).
+       → 최근 종료 경기 중 가장 많이 치른 대회(=소속 리그)의 최신 시즌을 mainSeason*으로 함께 반환. 기존 seasonId 등은 그대로(다른 화면 영향 없음). */
+    let mainSeasonId = '', mainSeasonName = '', mainCompId = '', mainCompName = '';
+    try {
+      const cnt = {}; recentRaw.forEach(m => { if (m.status === 8 && m.comp) cnt[m.comp] = (cnt[m.comp] || 0) + 1; });
+      const top = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0];
+      if (top && cnt[top] >= 2) { const lm = recentRaw.filter(m => m.comp === top && m.seasonId).sort((x, y) => (Number(y.time) || 0) - (Number(x.time) || 0))[0];
+        if (lm) { mainSeasonId = lm.seasonId; mainSeasonName = lm.season || ''; mainCompId = top; try { const ci = await _fbLoadCompIdx(); const cc = ci.byId.get(top); if (cc) mainCompName = cc.name || ''; } catch (e) {} } }
+    } catch (e) {}
+    res.json({ found: !!tj, team: tj, info, form: { w, d, l, n: recent.length }, recent: recent.map(addN), next: next.map(addN), seasonId, seasonName, seasonCompId, seasonCompName, mainSeasonId, mainSeasonName, mainCompId, mainCompName, matchUsed: match || '', matchFrom });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 // ⚽ 경기 통계(TheSports detail_live stats) — 공격·위험공격·점유율·유효슈팅·빗나간·코너·카드.
