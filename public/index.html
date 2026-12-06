@@ -1434,6 +1434,22 @@ html:not([data-theme="dark"]) .hm-vlist{background:#F5F5F5}
 @media (max-width:440px){ .topbar{gap:6px} }
 @media (max-width:400px){ .topbar .langbtn .lnm{display:none} }   /* 좁은 폰: 언어 버튼은 국기+▼만(‘한…’ 잘림 대신) */
 @media (max-width:374px){ .topbar{padding-left:12px;padding-right:12px} .topbar .iconbtn{width:34px;height:34px} }
+/* ===== v735 대표 점수 색상: 앞선·승리 팀 빨강 / 뒤진·패배 팀·동점 검정, 군청 카드는 밝은 빨강 / 흰색 ===== */
+.sc-w{color:#e11d2e!important}
+.sc-l{color:#111!important}
+.bmc .sc-w,.dt-head .sc-w,.bigmatch .sc-w{color:#ff6b6b!important}
+.bmc .sc-l,.dt-head .sc-l,.bigmatch .sc-l{color:#fff!important}
+html[data-theme="dark"] .sc-l{color:#f1f4f8!important}
+html[data-theme="dark"] .sc-w{color:#ff6b6b!important}
+/* v735 NBA 주요 선수 카드 */
+.bks-wrap{display:flex;gap:10px}.bks-col{flex:1;min-width:0}
+.bks-tm{font-size:12px;font-weight:800;color:var(--muted);margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bks-p{display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.bks-ph{width:34px;height:34px;border-radius:50%;object-fit:cover;background:#eef1f5;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:16px}
+.bks-tx{min-width:0}.bks-nm{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bks-ln{font-size:11px;color:var(--muted);line-height:1.35}.bks-ln b{color:var(--navy)}
+.bks-st{font-size:10px;font-weight:700;color:#2b6cf0;background:rgba(43,108,240,.1);border-radius:6px;padding:0 4px}
+.bks-upd{font-size:11px;font-weight:700;color:#b06a00}
 /* ===== v732 화면 3곳 ===== */
 /* ① 상단 언어 버튼: 국기 + 언어명 + 화살표, 화면 폭 약 23%(승인 크기), 긴 언어명도 잘리지 않음(버튼은 줄지 않고 로그인 글자가 줄어듦) */
 .topbar .langbtn{flex:0 0 auto;width:auto;min-width:23vw;max-width:none;justify-content:center;gap:5px;padding:5px 9px;border-radius:18px;border-color:#dfe3ea}
@@ -2124,10 +2140,10 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var schLbl=(function(){ var kt=g.date?new Date(g.date):null; if(!kt)return ""; var isToday=(ymd(kt)===todayStr()); var _kp=_yp(kt); var dtx=isToday?t("today"):(_kp.m+"/"+_kp.d); return dtx+" "+hhmm(g.date); })();
     var right = live?'<span class="bmc-live">LIVE</span>' : (sch?('<span class="bmc-time">'+schLbl+'</span>') : '<span class="bmc-fin">'+t("finished")+'</span>');
     var sc=function(v){ return sch?'':(SET.hideScores?'·':(v==null?'-':v)); };   // v704: 점수 숨김이 주요 경기 카드에도 적용(375px 확인 중 발견)
-    function tr(name,logo,sv){ return '<div class="bmc-tr">'+(logo?'<img class="bmc-tl" src="'+esc(logo)+'" onerror="this.outerHTML=\'<span class=\\\'bmc-tl ph\\\'>🛡️</span>\'">':'<span class="bmc-tl ph">🛡️</span>')+'<span class="bmc-nm">'+esc(tnTeam(name||""))+'</span><span class="bmc-sc'+(live?" live":"")+'">'+sc(sv)+'</span></div>'; }
+    function tr(name,logo,sv,away){ return '<div class="bmc-tr">'+(logo?'<img class="bmc-tl" src="'+esc(logo)+'" onerror="this.outerHTML=\'<span class=\\\'bmc-tl ph\\\'>🛡️</span>\'">':'<span class="bmc-tl ph">🛡️</span>')+'<span class="bmc-nm">'+esc(tnTeam(name||""))+'</span><span class="bmc-sc'+(live?" live":"")+scCls(g,away)+'">'+sc(sv)+'</span></div>'; }
     var card=el("div","bmc");
     card.innerHTML='<div class="bmc-top"><span class="bmc-ic">'+ic+'</span>'+(g.leagueLogo?'<img class="bmc-llg" src="'+esc(g.leagueLogo)+'" onerror="this.remove()">':'')+'<span class="bmc-ln">'+esc(tnLeague(g.league||""))+'</span><span class="bmc-rt">'+right+'</span></div>'+
-      '<div class="bmc-body">'+tr(g.home,g.homeLogo,g.hs)+tr(g.away,g.awayLogo,g.as)+'</div>'+
+      '<div class="bmc-body">'+tr(g.home,g.homeLogo,g.hs,false)+tr(g.away,g.awayLogo,g.as,true)+'</div>'+
       (live?'<div class="bmc-min">'+statusText(g)+'</div>':'');
     card.onclick=function(){ openDetail(g); };
     return card;
@@ -2246,7 +2262,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     }
     var hidden=(SET.hideScores&&!sch), cen;
     if(sch){ cen='<div class="hm-time">'+hhmm(g.date)+'</div><div class="hm-st">'+esc(schLabel(g))+'</div>'; }
-    else { var sctx=hidden?'· : ·':((g.hs==null?"-":g.hs)+" : "+(g.as==null?"-":g.as));
+    else { var sctx=hidden?'· : ·':fmtScoreH(g);
       cen='<div class="hm-sc'+(live?" live":"")+'">'+sctx+'</div><div class="hm-st'+(live?" live":"")+'">'+statusText(g)+'</div>'; }
     var card=el("div",mini?"hm-mini":"hm-card");
     card.innerHTML=lgh+'<div class="hm-body">'+team(g.home,g.homeLogo,false)+'<div class="hm-cen">'+cen+'</div>'+team(g.away,g.awayLogo,true)+'</div>';
@@ -2603,8 +2619,12 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   var STAR_TEAMS={ names:[
     {re:/al[\s-]?nassr|알[\s-]?나스르/i, player:"Cristiano Ronaldo", team:"Al-Nassr", alias:"호날두 크리스티아누 ronaldo cristiano"},
     {re:/inter\s*miami|인터\s*마이애미/i, player:"Lionel Messi", team:"Inter Miami", alias:"메시 리오넬 messi lionel"},
-    {re:/\bLAFC\b|los\s*angeles\s*fc|los\s*angeles\s*football\s*club|엘에이\s*에프씨|\bLA\s*FC\b/i, player:"Son Heung-min", team:"Los Angeles FC", alias:"손흥민 쏘니 son heungmin sonny", tid:"l5ergphvp5dr8k0", league:"Major League Soccer"}   // v729: 손흥민 소속팀 = TheSports 팀 ID l5ergphvp5dr8k0(MLS 팀 목록 실측). 같은 ID 경기는 대회와 관계없이 모두 포함, 이름만 같은 다른 ID 팀은 제외(v728의 리그 통째 제외 철회)
+    {re:/\bLAFC\b|los\s*angeles\s*fc|los\s*angeles\s*football\s*club|엘에이\s*에프씨|\bLA\s*FC\b/i, player:"Son Heung-min", team:"Los Angeles FC", alias:"손흥민 쏘니 son heungmin sonny", names:["손흥민","Son Heung-min","Heung-min Son","Son Heungmin","ソン・フンミン","孫興慜","孙兴慜","सोन ह्युंग-मिन","सोन ह्यूंग-मिन","ซน ฮึง-มิน","ซน ฮึงมิน","Сон Хын Мин","Сон Хынмин"], tid:"l5ergphvp5dr8k0", league:"Major League Soccer"}   // v729: 손흥민 소속팀 = TheSports 팀 ID l5ergphvp5dr8k0(MLS 팀 목록 실측). 같은 ID 경기는 대회와 관계없이 모두 포함, 이름만 같은 다른 ID 팀은 제외(v728의 리그 통째 제외 철회)
   ]};
+  /* v735 (손흥민 다국어 검색): 원인 — 별칭이 한글·영문 낱말뿐이라 일본어·중국어·힌디어·태국어·러시아어 표기는 어떤 별칭과도 겹치지 않음(서버 선수 검색은 공급사 미제공).
+     조치 — 언어별 표기(names)를 두고, 공백·가운뎃점·하이픈을 지운 뒤 '표기 ⊃ 입력(2글자↑)' 또는 '입력 ⊃ 표기'로 비교. */
+  function _starNorm(x){ return String(x||"").toLowerCase().replace(/[\s·・\-‐\.\u200b]/g,""); }
+  function starNameHit(d,q){ var qn=_starNorm(q); if(qn.length<2||!d||!d.names)return false; return d.names.some(function(n){ var nn=_starNorm(n); return nn&&(nn.indexOf(qn)>=0||qn.indexOf(nn)>=0); }); }
   function _starIds(){ try{ return String(window.__starTeamIds||"").split(",").map(function(x){return x.trim();}).filter(Boolean); }catch(e){ return []; } }
   function starTeamOf(g){
     if(!g||g.sport!=="football")return null;
@@ -2952,7 +2972,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       c.appendChild(el("div","bm-time",hhmm(g.date)));
       c.appendChild(el("div","bm-state",schLabel(g)));
     }else{
-      c.appendChild(el("div","bm-score",fmtScore(g)));
+      c.appendChild(el("div","bm-score",fmtScoreH(g)));
       c.appendChild(el("div","bm-state"+(stateOf(g)==="live"?" live":""),statusText(g)));
     }
     row.appendChild(c);
@@ -3228,7 +3248,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       : (sch?('<span class="ags-tm">'+hhmm(g.date)+'</span>'+(_schPast?'<span class="ags-min" style="color:#b06a00">'+_schx+'</span>':''))
              : ('<span class="ags-fin">'+t("finished")+'</span>'+(g.date?'<span class="ags-min">'+_startLbl+' '+hhmm(g.date)+'</span>':'')));   // 종료 경기도 시작 시각 표시
     var sc=function(v){ return sch?'':(v==null?'-':v); };
-    function tl2(name,logo,sv,away){ return '<div class="ags-ln"><span class="ags-ha '+(away?"a":"h")+'">'+(away?"A":"H")+'</span>'+(logo?'<img class="ags-lg" src="'+esc(logo)+'" onerror="this.outerHTML=\'<span class=\\\'ags-lg ph\\\'>🛡️</span>\'">':'<span class="ags-lg ph">🛡️</span>')+'<span class="ags-nm">'+esc(tnTeam(name||""))+'</span><span class="ags-sc'+(live?" live":"")+'">'+sc(sv)+'</span></div>'; }
+    function tl2(name,logo,sv,away){ return '<div class="ags-ln"><span class="ags-ha '+(away?"a":"h")+'">'+(away?"A":"H")+'</span>'+(logo?'<img class="ags-lg" src="'+esc(logo)+'" onerror="this.outerHTML=\'<span class=\\\'ags-lg ph\\\'>🛡️</span>\'">':'<span class="ags-lg ph">🛡️</span>')+'<span class="ags-nm">'+esc(tnTeam(name||""))+'</span><span class="ags-sc'+(live?" live":"")+scCls(g,away)+'">'+sc(sv)+'</span></div>'; }
     var row=el("div","ags-row");
     row.innerHTML='<div class="ags-st">'+stHtml+'</div><div class="ags-mid">'+
       (hideLeague?'':'<div class="ags-lgh"><span class="ags-ic">'+ic+'</span><span class="ags-lgn">'+esc(tnLeague(g.league||""))+'</span></div>')+
@@ -3494,6 +3514,11 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   // ====== 경기 카드 ======
   function gid(g){ return ((S.sport==="all"&&g.sport)?g.sport:S.sport)+":"+g.id; }
   function fmtScore(g){ if(SET.hideScores&&stateOf(g)!=="scheduled") return "· : ·"; return (g.hs==null?"-":g.hs)+" : "+(g.as==null?"-":g.as); }
+  /* v735 (점수 색상): 대표 점수만 — 앞선·승리 팀 빨강(sc-w), 뒤진·패배 팀 검정(sc-l), 동점은 둘 다 검정. 군청 카드(빅매치·상세 머리)는 밝은 빨강/흰색(CSS).
+     배구는 hs/as가 세트 승수이므로 그대로 판단. 세트·쿼터별 작은 점수는 손대지 않음. 예정·점수 숨김·값 없음은 색 없음. 화면을 다시 그릴 때마다 계산 → 역전 즉시 반영 */
+  function scLead(g){ if(!g||stateOf(g)==="scheduled"||SET.hideScores)return null; var h=parseFloat(g.hs), a=parseFloat(g.as); if(isNaN(h)||isNaN(a))return null; return h>a?1:(a>h?-1:0); }
+  function scCls(g,away){ var l=scLead(g); if(l==null)return ""; if(l===0)return " sc-l"; return ((l===1)!==!!away)?" sc-w":" sc-l"; }
+  function fmtScoreH(g){ if(SET.hideScores&&stateOf(g)!=="scheduled") return "· : ·"; return '<span class="sc-v'+scCls(g,false)+'">'+(g.hs==null?"-":g.hs)+'</span> : <span class="sc-v'+scCls(g,true)+'">'+(g.as==null?"-":g.as)+'</span>'; }
   // 🂠 2행 경기 카드(C01~C03): 좌측 상태/시간 열 + 팀 2행(각 행: H/A배지·로고·팀명·오른쪽 점수) + 관심별 + 보조라인.
   //   팀명은 말줄임 없이 줄바꿈(C02). H=홈/A=원정은 API 실제 홈·원정 기준.
   // ====== 축구 시안형 리스트 카드 ======
@@ -3532,7 +3557,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         haBadge(away,g.neutral)+
         '<div class="fgm-tx"><div class="fgm-nm">'+esc(tnTeam(name||""))+'</div>'+(st?'<div class="fgm-st">'+st+'</div>':'')+'</div>'+
         cardsBox(o)+
-        '<span class="fgm-sc'+(live&&!sch?' red':'')+'">'+scoreStr(sv)+'</span>'+
+        '<span class="fgm-sc'+(live&&!sch?' red':'')+(hidden?'':scCls(g,away))+'">'+scoreStr(sv)+'</span>'+
         '<button class="fgm-fav'+(S.favs.has(gid(g))?' on':'')+'" aria-label="★">★</button></div>';
     }
     var hp=pct(H.poss), ap=pct(A.poss), poss=sumLine();
@@ -3552,7 +3577,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       return '<div class="g2row">'+haBadge(away,g.neutral)+
         (logo?'<img class="g2lg" src="'+esc(logo)+'" onerror="this.outerHTML=\'<div class=\\\'g2lg ph\\\'>🛡️</div>\'">':'<div class="g2lg ph">🛡️</div>')+
         '<span class="g2nm">'+esc(tnTeam(name||""))+'</span>'+
-        '<span class="g2sc'+(live&&score!=="·"&&!sch?" red":"")+'">'+score+'</span></div>';
+        '<span class="g2sc'+(live&&score!=="·"&&!sch?" red":"")+(score==="·"?"":scCls(g,away))+'">'+score+'</span></div>';
     }
     var hidden=(SET.hideScores&&!sch);
     var hsc=sch?'':(hidden?'·':(g.hs==null?'-':g.hs)), asc=sch?'':(hidden?'·':(g.as==null?'-':g.as));
@@ -3866,7 +3891,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       head=bar+'<div class="dt-head'+(pinTrk?' dt-head-c':'')+'">'+lgline+
         '<div class="dt-sc">'+
           '<div class="tcol">'+(g.homeLogo?'<img src="'+esc(g.homeLogo)+'" onerror="this.outerHTML=\'<div class=ph>🛡️</div>\'">':'<div class="ph">🛡️</div>')+'<div class="nm">'+esc(tnTeam(g.home||""))+'</div>'+haBadge(false,g.neutral)+'</div>'+
-          '<div class="mid">'+(stateOf(g)==="scheduled"?('<div class="big t">'+hhmm(g.date)+'</div><div class="stt">'+schLabel(g)+'</div>'):('<div class="big">'+fmtScore(g)+'</div><div class="stt'+(live?" live":"")+'">'+statusText(g)+'</div>'))+'</div>'+
+          '<div class="mid">'+(stateOf(g)==="scheduled"?('<div class="big t">'+hhmm(g.date)+'</div><div class="stt">'+schLabel(g)+'</div>'):('<div class="big">'+fmtScoreH(g)+'</div><div class="stt'+(live?" live":"")+'">'+statusText(g)+'</div>'))+'</div>'+
           '<div class="tcol">'+(g.awayLogo?'<img src="'+esc(g.awayLogo)+'" onerror="this.outerHTML=\'<div class=ph>🛡️</div>\'">':'<div class="ph">🛡️</div>')+'<div class="nm">'+esc(tnTeam(g.away||""))+'</div>'+haBadge(true,g.neutral)+'</div>'+
         '</div></div>'+(pinTrk?'<div id="dtTrk" class="dt-trkpin" data-mid="'+esc(String(g.id||""))+'"><div class="trk-ph">🎥 '+t("loading")+'</div></div>':'');
     }
@@ -4384,6 +4409,39 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(!box.querySelector(".fbn-row")) ovMainNews(box,[],live);   // v722: 어떤 경우에도 뉴스 빈 화면 없음(12/4 지시)
     }).catch(function(){ if(!live())return; box.innerHTML=fbNewsRender({status:{thisMatch:"failed"}},[],retry); fbNewsBindRetry(box,retry); ovMainNews(box,[],live); });
   }
+  /* v735 (NBA 주요 선수 카드): 트래커 아래 양 팀 2명씩. 경기 전=시즌 평균(공식 시즌 기록), 진행 중=이번 경기 득점·리바운드·도움·출전 시간·파울,
+     종료=최종 기록(기존 선수 기록 bskBox 그대로). 출전 명단이 오면 그 명단 안의 선수만(시즌 득점 상위 → 없으면 이번 경기 득점 상위), 선발 확정 후에도 카드 유지.
+     진행 중 기록이 없거나 점수와 선수 합계가 다르면 '기록 갱신 중'. 값은 만들지 않음. */
+  function bskIsNBA(g){ return !!g&&((g.sport||(_dt&&_dt.sport))==="basketball")&&String(g.id||"").indexOf("ts")===0&&effLeagueRank("basketball",g)===0; }
+  function bskSeasonFor(g,cb){ _dt.cache=_dt.cache||{}; var c=_dt.cache; if(c.bskSeason!==undefined)return cb(c.bskSeason);
+    var q=(g.seasonId?"season="+encodeURIComponent(g.seasonId):"team="+encodeURIComponent(g.homeTid||""))+"&teams="+encodeURIComponent((g.homeTid||"")+","+(g.awayTid||""));
+    fetch("/api/basketball/seasonstats?"+q).then(function(r){return r.json();}).then(function(j){ c.bskSeason=(j&&j.found!==false&&Array.isArray(j.players))?j.players:null; cb(c.bskSeason); }).catch(function(){ cb(null); }); }
+  function loadBskStars(g){
+    var box=$("#ovBskStars"); if(!box||!_dt||_dt.g!==g)return; var tk=_dtTok, st=stateOf(g);
+    bskSeasonFor(g,function(season){ if(tk!==_dtTok||!$("#ovBskStars"))return;
+      var draw=function(bx){ if(tk!==_dtTok)return; var b=$("#ovBskStars"); if(!b)return;
+        var has=bx&&((bx.home||[]).length||(bx.away||[]).length);
+        function pick(side,tid){ var roster=has?(bx[side]||[]):null, out=[];
+          var sp=(season||[]).filter(function(p){ return String(p.teamId)===String(tid); }).sort(function(a,b2){ return (b2.ppg||0)-(a.ppg||0); });
+          sp.forEach(function(p){ if(out.length>=2)return; if(roster){ var r=roster.filter(function(x){ return String(x.id)===String(p.id); })[0]; if(!r)return; out.push({s:p,b:r}); } else out.push({s:p,b:null}); });
+          if(roster&&out.length<2){ roster.slice().sort(function(a,b2){ return (+b2.pts||0)-(+a.pts||0); }).forEach(function(r){ if(out.length>=2||out.some(function(o){return o.b===r;}))return; out.push({s:(season||[]).filter(function(p){return String(p.id)===String(r.id);})[0]||null,b:r}); }); }
+          return out; }
+        var H=pick("home",g.homeTid), A=pick("away",g.awayTid); if(!H.length&&!A.length){ b.innerHTML=""; return; }
+        var Lb={pts:tl({en:"PTS",ko:"득점",ja:"得点",zh:"得分",es:"PTS",hi:"अंक",vi:"Điểm",th:"แต้ม",ru:"Очки",de:"Pkt",fr:"Pts",it:"Punti"}),reb:tl({en:"REB",ko:"리바운드",ja:"リバウンド",zh:"篮板",es:"REB",hi:"रिबाउंड",vi:"Bật bóng",th:"รีบาวด์",ru:"Подборы",de:"Reb",fr:"Reb",it:"Rimb"}),ast:tl({en:"AST",ko:"도움",ja:"アシスト",zh:"助攻",es:"AST",hi:"असिस्ट",vi:"Kiến tạo",th:"แอสซิสต์",ru:"Передачи",de:"Ass",fr:"Pd",it:"Assist"}),min:tl({en:"MIN",ko:"출전 시간",ja:"出場時間",zh:"时间",es:"MIN",hi:"मिनट",vi:"Phút",th:"นาที",ru:"Мин",de:"Min",fr:"Min",it:"Min"}),pf:tl({en:"PF",ko:"파울",ja:"ファウル",zh:"犯规",es:"Faltas",hi:"फाउल",vi:"Lỗi",th:"ฟาวล์",ru:"Фолы",de:"Fouls",fr:"Fautes",it:"Falli"})};
+        var hpts=0,apts=0; if(has){ (bx.home||[]).forEach(function(p){hpts+=(+p.pts||0);}); (bx.away||[]).forEach(function(p){apts+=(+p.pts||0);}); }
+        var pending=(st==="live")&&(!has||(g.hs!=null&&g.as!=null&&(hpts!==+g.hs||apts!==+g.as)));
+        var nv=function(v){ return (v==null||v==="")?"-":v; };
+        function cell(o){ var p=o.b||{}, s2=o.s||{}; var nm=p.name||s2.name||""; var ph=p.photo||"";
+          var line; if(st==="scheduled"||!o.b){ line=s2.ppg!=null?(tl({en:"Season avg",ko:"시즌 평균",ja:"シーズン平均",zh:"赛季场均",es:"Prom. temporada",hi:"सीज़न औसत",vi:"TB mùa",th:"เฉลี่ยฤดูกาล",ru:"В среднем",de:"Saisonschnitt",fr:"Moy. saison",it:"Media stagione"})+' · '+Lb.pts+' '+nv(s2.ppg)+' · '+Lb.reb+' '+nv(s2.rpg)+' · '+Lb.ast+' '+nv(s2.apg)):'-'; }
+          else line=Lb.pts+' <b>'+nv(p.pts)+'</b> · '+Lb.reb+' '+nv(p.reb)+' · '+Lb.ast+' '+nv(p.ast)+' · '+Lb.min+' '+nv(p.min)+' · '+Lb.pf+' '+nv(p.pf);
+          return '<div class="bks-p">'+(ph?'<img class="bks-ph" src="'+esc(ph)+'" onerror="this.remove()">':'<span class="bks-ph ph">🏀</span>')+'<div class="bks-tx"><div class="bks-nm">'+esc(nm)+(p.starter?' <span class="bks-st">'+tl({en:"Starter",ko:"선발",ja:"先発",zh:"首发",es:"Titular",hi:"स्टार्टर",vi:"Đá chính",th:"ตัวจริง",ru:"Старт",de:"Starter",fr:"Titulaire",it:"Titolare"})+'</span>':'')+'</div><div class="bks-ln">'+line+'</div></div></div>'; }
+        var title=st==="scheduled"?tl({en:"Key players · season average",ko:"주요 선수 · 시즌 평균",ja:"注目選手・シーズン平均",zh:"关键球员·赛季场均",es:"Jugadores clave · promedio",hi:"मुख्य खिलाड़ी · सीज़न औसत",vi:"Cầu thủ chính · TB mùa",th:"ผู้เล่นหลัก · เฉลี่ยฤดูกาล",ru:"Ключевые игроки · сезон",de:"Schlüsselspieler · Saison",fr:"Joueurs clés · saison",it:"Giocatori chiave · stagione"})
+          :(st==="finished"?tl({en:"Key players · final",ko:"주요 선수 · 최종 기록",ja:"注目選手・最終記録",zh:"关键球员·最终数据",es:"Jugadores clave · final",hi:"मुख्य खिलाड़ी · अंतिम",vi:"Cầu thủ chính · chung cuộc",th:"ผู้เล่นหลัก · สถิติสุดท้าย",ru:"Ключевые игроки · итог",de:"Schlüsselspieler · Endstand",fr:"Joueurs clés · final",it:"Giocatori chiave · finale"}):tl({en:"Key players · this game",ko:"주요 선수 · 이번 경기",ja:"注目選手・この試合",zh:"关键球员·本场",es:"Jugadores clave · partido",hi:"मुख्य खिलाड़ी · यह मैच",vi:"Cầu thủ chính · trận này",th:"ผู้เล่นหลัก · เกมนี้",ru:"Ключевые игроки · матч",de:"Schlüsselspieler · Spiel",fr:"Joueurs clés · match",it:"Giocatori chiave · partita"}));
+        var h='<div class="dt-sec-t" style="margin-top:14px">⭐ '+title+(pending?' <span class="bks-upd">· '+tl({en:"Updating stats",ko:"기록 갱신 중",ja:"記録更新中",zh:"数据更新中",es:"Actualizando",hi:"आँकड़े अपडेट हो रहे हैं",vi:"Đang cập nhật",th:"กำลังอัปเดต",ru:"Обновление",de:"Wird aktualisiert",fr:"Mise à jour",it:"Aggiornamento"})+'</span>':'')+'</div>'+
+          '<div class="bks-wrap"><div class="bks-col"><div class="bks-tm">'+esc(tnTeam(g.home,"basketball")||g.home)+'</div>'+H.map(cell).join("")+'</div><div class="bks-col"><div class="bks-tm">'+esc(tnTeam(g.away,"basketball")||g.away)+'</div>'+A.map(cell).join("")+'</div></div>';
+        if(b.getAttribute("data-h")!==h){ b.innerHTML=h; b.setAttribute("data-h",h); } };
+      bskBox(g,function(bx){ draw(bx); });
+    }); }
   function renderOverview(g,sport){
     var h='<div id="dtHlCard"></div>';   // 🎬 종료 경기 공식 하이라이트 — 개요 최상단
     if(stateOf(g)==="scheduled"){
@@ -4426,6 +4484,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     // 농구 개요: 쿼터 표 + 팀 통계 게이지(경쟁사 구성) + 데이터 탭 바로가기
     if(sport==="basketball"){
       // 경쟁사 개요 순서: 득점 그래프 → 현재 플레이 카드 → 쿼터 표 → 팀 통계 게이지 → 경기 흐름
+      if(bskIsNBA(g)) h+='<div id="ovBskStars"></div>';   // v735: NBA 주요 선수 카드(트래커 바로 아래, 양 팀 2명씩)
       if(stateOf(g)!=="scheduled") h+='<div id="ovBskGraph"></div>';
       if(stateOf(g)!=="scheduled") h+='<div id="ovBskPlay"></div>';
       if(stateOf(g)!=="scheduled") h+=bskQuarterTable(g);
@@ -4434,6 +4493,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       }
       if(stateOf(g)!=="scheduled") h+='<div id="ovBskStats"></div>';
       if(stateOf(g)!=="scheduled") h+='<div id="ovBskFlow"></div>';
+      if(bskIsNBA(g)&&stateOf(g)!=="scheduled") h+='<div id="ovNews"></div>';   // v735: NBA 경기 시작 후 뉴스는 경기 흐름·마지막 플레이 바로 아래(조회·선별 방식은 그대로)
       h+='<div class="ov-jump">'+
          '<button class="ovj" data-go="box">👤 '+t("playerRec")+' ›</button>'+
          '<button class="ovj" data-go="bskteam">📊 '+t("teamStat")+' ›</button>'+
@@ -4444,9 +4504,9 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     // 최근 전적 / 상대전적 (축구=API-Sports 팀ID 기반) → 뉴스 → 순위 링크
     h+='<div id="ovForm"></div>';
     if(sport==="football") h+='<div id="ovNews"></div>';   // 📰 경기 맞춤 뉴스(예정 경기=프리뷰 포함, 최근경기 다음)
-    else if(NMN_SPORTS[sport]&&!(sport==="basketball"&&stateOf(g)==="live")) h+='<div id="ovNews"></div>';   // v723 (1차): 농구·배구·하키 경기 상세 개요 뉴스 칸(경기 전·후 위치 그대로)
+    else if(NMN_SPORTS[sport]&&!(sport==="basketball"&&stateOf(g)==="live")&&!(bskIsNBA(g)&&stateOf(g)!=="scheduled")) h+='<div id="ovNews"></div>';   // v723 (1차): 농구·배구·하키 경기 상세 개요 뉴스 칸(경기 전·후 위치 그대로)
     h+='<div id="ovRankSec"><div class="dt-sec-t" style="margin-top:20px">🏆 '+t("leagueRank")+'</div><div id="ovRankTbl"><p style="color:#8a93a3;font-size:13px">'+t("loading")+'</p></div></div>';
-    if(sport==="basketball"&&stateOf(g)==="live") h+='<div id="ovNews"></div>';   // v725 (3차 02): 농구 진행 중에만 뉴스를 개요 맨 아래(기록·현재 플레이·흐름·순위 뒤)로
+    if(sport==="basketball"&&stateOf(g)==="live"&&!bskIsNBA(g)) h+='<div id="ovNews"></div>';   // v725 (3차 02): 농구 진행 중에만 뉴스를 개요 맨 아래(기록·현재 플레이·흐름·순위 뒤)로
     dtBody(h);
     try{ renderHlCard(); }catch(_){}   // 🎬 개요 최상단 하이라이트 렌더(있을 때만)
     loadOverviewRank(g,sport);
@@ -4456,6 +4516,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     if(NMN_SPORTS[sport]) loadMatchNewsNF(g,sport);   // v723 (1차): 농구·배구·하키 — 경기·양 팀 관련 기사만(축구 경로와 분리)
     if(sport==="football") loadOverviewNews(g);   // v694 (6차 R11): 예정 경기도 프리뷰 기사 조회(통계·이벤트 로더 조건과 분리) — 정상0건·실패는 fbNewsRender 가 구분
     if(sport==="basketball"&&stateOf(g)!=="scheduled"){ loadOverviewBskPlay(g); loadOverviewBskStats(g); }
+    if(sport==="basketball"&&bskIsNBA(g)) loadBskStars(g);
     if(sport==="basketball") bskOvHiddenNote();
     loadForm(g,sport);
   }
@@ -6777,11 +6838,16 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   function vbScopeTot(sc){ var r=(sc&&sc.rows||[]).filter(function(x){return x&&x.id===3;})[0]; if(!r||r.home==null||r.away==null)return null; return (+r.home||0)+(+r.away||0); }
   function vbStatsApply(g,scopes){
     if(!_dt||_dt.g!==g||_dt.tab!=="vbstats")return false;
-    var old=_dt._vbScopes||[], m={}, ch=false;
+    var old=_dt._vbScopes||[], m={}, ch=false, needRe=false;
     old.forEach(function(x){ if(x&&x.scope!=null)m[x.scope]=x; });
     scopes.forEach(function(x){ if(!x||x.scope==null||!Array.isArray(x.rows))return; var o=m[x.scope];
-      if(o){ var a=vbScopeTot(o), b=vbScopeTot(x); if(a!=null&&b!=null&&b<a)return; if(JSON.stringify(o.rows)===JSON.stringify(x.rows))return; }
+      if(o){ var a=vbScopeTot(o), b=vbScopeTot(x); var sig=JSON.stringify(x.rows);
+        if(a!=null&&b!=null&&b<a){   // v735: 점수 감소 — 오래된 응답인지 공식 정정인지 불분명 → 바로 덮지 않고 다시 확인, 연속 두 번 같은 값이면 정정으로 반영
+          _dt._vbDec=_dt._vbDec||{}; if(_dt._vbDec[x.scope]!==sig){ _dt._vbDec[x.scope]=sig; needRe=true; return; } }
+        if(_dt._vbDec&&_dt._vbDec[x.scope]&&(a==null||b==null||b>=a||_dt._vbDec[x.scope]===sig)) delete _dt._vbDec[x.scope];
+        if(JSON.stringify(o.rows)===sig)return; }
       m[x.scope]=x; ch=true; });
+    if(needRe){ clearTimeout(_dt._vbReT); _dt._vbReT=setTimeout(function(){ if(_dt&&_dt.g===g&&_dt.tab==="vbstats")syncVolleyLive(g); },6000); }
     if(!ch)return false;
     _dt._vbScopes=Object.keys(m).map(Number).sort(function(a,b){return a-b;}).map(function(k){return m[k];});
     var dEl=$("#detail"), y=dEl?dEl.scrollTop:0; renderVolleyStats(g); try{ if(dEl)dEl.scrollTop=y; }catch(e){}   // 상세 화면 스크롤 위치 유지
@@ -7092,7 +7158,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       });
       // 🌟 스타 선수(메시·호날두·손흥민) 별칭 매칭 → 오늘 경기(종료 포함)가 없어도 '소속팀 바로가기' 결과 제공.
       var starHits=[];
-      try{ (typeof STAR_TEAMS!=="undefined"?STAR_TEAMS.names:[]).forEach(function(dd){ var al=String(dd.alias||"").toLowerCase(); if(dd.re.test(q)||al.split(/\s+/).some(function(tok){return tok&&q.length>=2&&(tok.indexOf(q)>=0||q.indexOf(tok)>=0);})){ starHits.push(dd); } }); }catch(e){}
+      try{ (typeof STAR_TEAMS!=="undefined"?STAR_TEAMS.names:[]).forEach(function(dd){ var al=String(dd.alias||"").toLowerCase(); if(starNameHit(dd,q)||dd.re.test(q)||al.split(/\s+/).some(function(tok){return tok&&q.length>=2&&(tok.indexOf(q)>=0||q.indexOf(tok)>=0);})){ starHits.push(dd); } }); }catch(e){}
       // v678: 오늘 경기 외에 팀 색인(TheSports 팀 ID)도 함께 검색 — 'BNK'·'신한' 입력 시 '경기 없음'만 보이던 문제
       var _scTok=(window.__scTok=(window.__scTok||0)+1), _scQ=q;
       if(q.length>=2){ fetch("/api/discover/search?q="+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(j){
@@ -8937,7 +9003,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var leagues=(j&&j.leagues)||[], teams=(j&&j.teams)||[];
       // 🌟 한글 스타 선수명(손흥민·메시·호날두 등)으로 검색하면 소속팀을 결과에 보강(선수 검색 색인 부재 보완).
       try{ var qn=String(qq||"").toLowerCase().replace(/\s+/g,""); (STAR_TEAMS&&STAR_TEAMS.names||[]).forEach(function(d){
-        var al=String(d.alias||"").toLowerCase(); var hit=d.re.test(qq)||al.split(/\s+/).some(function(tok){return tok&&(tok.indexOf(qn)>=0||qn.indexOf(tok)>=0)&&qn.length>=2;});
+        var al=String(d.alias||"").toLowerCase(); var hit=starNameHit(d,qq)||d.re.test(qq)||al.split(/\s+/).some(function(tok){return tok&&(tok.indexOf(qn)>=0||qn.indexOf(tok)>=0)&&qn.length>=2;});
         if(hit&&!teams.some(function(t){return String(t.name||"").toLowerCase().indexOf(String(d.team||"").toLowerCase())>=0;})){
           teams=teams.concat([{id:"",name:d.team,sport:"football",league:d.player,logo:""}]);
         }
@@ -9220,7 +9286,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       // ③ 오늘의 빅매치 — 종목별 1경기(홈 빅매치와 같은 선정 규칙)
       var picks=[]; IZ_ORDER.forEach(function(sp){ var gs=games.filter(function(g){return g.sport===sp&&!isDeadGame(g);}); if(!gs.length)return; var r=izWithSport(sp,function(){ try{ return pickSportBig(gs); }catch(e){ return null; } }); var g=r&&r.list&&r.list[0];
         if(!g){ g=gs.slice().sort(function(a,b){ return izWithSport(sp,function(){ return heroCompRank(a)-heroCompRank(b); }); })[0]; } if(g)picks.push(g); });
-      B.innerHTML='<div class="iz-pt">'+L({en:"Today's big matches",ko:"오늘의 빅매치",ja:"今日の注目試合",zh:"今日焦点战",es:"Partidos destacados",hi:"आज के बड़े मैच",vi:"Trận cầu tâm điểm",th:"บิ๊กแมตช์วันนี้",ru:"Главные матчи дня",de:"Topspiele heute",fr:"Affiches du jour",it:"Big match di oggi"})+'</div>'+(picks.length?picks.map(function(g,i){ var stt=stateOf(g); var mid=(stt==="scheduled")?'<span class="iz-vs">vs</span>':'<b class="iz-sc">'+(g.hs==null?"-":g.hs)+':'+(g.as==null?"-":g.as)+'</b>';
+      B.innerHTML='<div class="iz-pt">'+L({en:"Today's big matches",ko:"오늘의 빅매치",ja:"今日の注目試合",zh:"今日焦点战",es:"Partidos destacados",hi:"आज के बड़े मैच",vi:"Trận cầu tâm điểm",th:"บิ๊กแมตช์วันนี้",ru:"Главные матчи дня",de:"Topspiele heute",fr:"Affiches du jour",it:"Big match di oggi"})+'</div>'+(picks.length?picks.map(function(g,i){ var stt=stateOf(g); var mid=(stt==="scheduled")?'<span class="iz-vs">vs</span>':'<b class="iz-sc">'+fmtScoreH(g).replace(" : ",":")+'</b>';
           return '<button class="iz-bm" data-i="'+i+'"><span class="iz-bmi">'+izSvg(g.sport)+'</span><span class="iz-bmb"><span class="iz-bmt">'+esc(izTeam(g,"h"))+' '+mid+' '+esc(izTeam(g,"a"))+'</span><span class="iz-bms">'+esc(izWithSport(g.sport,function(){ try{ return shortLeague(g.leagueOrig||g.league||"",g.sport); }catch(e){ return g.league||""; } }))+' · <span class="'+(stt==="live"?"iz-lv":"")+'">'+(stt==="scheduled"?esc(hhmm(g.date))+' ':'')+esc(izStatus(g))+'</span></span></span><span class="iz-chev">›</span></button>'; }).join(""):'<div class="iz-note">'+L({en:"No matches today.",ko:"오늘 경기가 없습니다.",ja:"本日の試合はありません。",zh:"今日无比赛。",es:"No hay partidos hoy.",hi:"आज कोई मैच नहीं।",vi:"Hôm nay không có trận.",th:"วันนี้ไม่มีแมตช์",ru:"Сегодня матчей нет.",de:"Heute keine Spiele.",fr:"Aucun match aujourd'hui.",it:"Nessuna partita oggi."})+'</div>');
       B.querySelectorAll(".iz-bm").forEach(function(b){ b.onclick=function(){ izOpenGame(picks[+b.dataset.i]); }; });
       // ④ 주요 경기 흐름 — 진행 중·종료 경기 중 리그 우선순위 상위 4경기
@@ -9637,17 +9703,19 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var _fbWasSch=(sport==="football"&&stateOf(g)==="scheduled");   // v734
       var _copyKeys=["hs","as","status","statusLong","state","endNote","period","timer","timerSec","timerUpd","timerRun","elapsed","neutral","setScores","livePts","inningHalf","curInning","bso","bases","box","homeFouls","awayFouls","periodLabel","isHalves","ftTs","ftBase","ftRun","ftCap","homeLogo","awayLogo","league","country"];
       // 🏐 진행 중 배구(ts)는 세트 점수·승수를 detail_live(syncVolleyLive)가 단독 관리 → diary(지연 캐시)가 최신값을 덮어쓰지 않도록 제외.
-      var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&stateOf(g)==="live");
+      var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&(stateOf(g)==="live"||(g._vbEnded&&fresh.state==="live")));
+      var _vbHold=(sport==="volleyball"&&g._vbEnded&&fresh.state==="live");   // v735: 실시간 종료 확인 후 늦은 목록의 '진행 중'으로 되돌리지 않음
       var _bskOlder=(sport==="basketball"&&g.timerUpd&&fresh.timerUpd&&fresh.timerUpd<g.timerUpd);   // v692: 캐시된 목록 시계가 5초 시계보다 오래되면 덮어쓰지 않음
       if(sport==="football"&&fresh.cov&&(!g.cov||!!fresh.cov.lineup!==!!g.cov.lineup)){ var _luUp=!!fresh.cov.lineup&&!(g.cov&&g.cov.lineup); g.cov=fresh.cov; if(_luUp){ renderDetail(); } }   // v709: 라인업 수신 표시가 바뀌면 탭·바로가기 다시 계산
-      _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
+      _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_vbHold&&(k==="state"||k==="status"||k==="statusLong"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
       updateDetailHead();
       var sig=(g.hs==null?"-":g.hs)+":"+(g.as==null?"-":g.as)+":"+(g.state||"")+":"+(g.period||"")+":"+(g.status||"")+":"+((g.setScores||[]).map(function(p){return p.home+"/"+p.away;}).join(","));
       var _sigCh=(sig!==_dtLastSig);
       if(sig!==_dtLastSig){ _dtLastSig=sig; if(_dt.tab==="overview"){ if(sport==="volleyball")loadVolleyOverview(g); else renderOverview(g,sport); } }
       if(_fbWasSch&&stateOf(g)!=="scheduled"&&_dt&&_dt.g===g){ renderDetail(); }   // v734: 시작되면 '기록' 탭·바로가기 다시 그림
       if(sport==="football")fbReprobe(g);   // v734: 숨긴 기록·라인업 자료가 나중에 들어오면 다시 표시
-      if(sport==="basketball")bskBoxAutoRefresh(g,_sigCh);   // v728: 진행 중 선수 기록 탭 재진입 없이 갱신   // 점수/상태/세트 바뀌면 개요만 재렌더(종목별 라우팅)
+      if(sport==="basketball")bskBoxAutoRefresh(g,_sigCh);
+      if(sport==="basketball"&&_dt.tab==="overview"&&bskIsNBA(g)&&!_sigCh&&stateOf(g)==="live") loadBskStars(g);   // v735: 새로고침 없이 선수 기록 갱신(점수 변경 시엔 개요 전체가 다시 그려짐)   // v728: 진행 중 선수 기록 탭 재진입 없이 갱신   // 점수/상태/세트 바뀌면 개요만 재렌더(종목별 라우팅)
       // 🏐 배구: 실시간 detail_live(초단위)로 세트 승수·세트별 점수를 트래커와 동일하게 덮어씀(diary 캐시 지연 보정).
       if(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&stateOf(g)!=="scheduled") syncVolleyLive(g);
     }).catch(function(){ _dtSyncing=false; });
@@ -9665,6 +9733,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(_dt.tab==="vbstats"&&Array.isArray(j.scopes)&&j.scopes.length) vbStatsApply(g,j.scopes);
       if(!j.score)return;
       var s=j.score, sc=(Array.isArray(s)&&s[3])?s[3]:null; if(!sc)return;
+      // v735: 실시간 경로가 종료(상태 100)를 알리면 목록 갱신을 기다리지 않고 즉시 '종료' — 4세트 종료 경기에 '5세트'가 뜨던 원인(목록 상태 '진행 중'으로 세트+1 계산)
+      var _vbJustEnded=false; if(Number(s[1])===100&&stateOf(g)!=="finished"){ g.state="finished"; g.status="FT"; g._vbEnded=true; _vbJustEnded=true; }
       var ft=sc.ft||[]; var nh=(ft[0]!=null?+ft[0]:g.hs), na=(ft[1]!=null?+ft[1]:g.as);   // 세트 승수
       var liveNow=(stateOf(g)==="live");
       // 🏐 공식 현재 세트 번호 = 결정된 세트수(세트 승수 합) + 1 (진행 중). 종료면 치른 세트 전체.
@@ -9673,7 +9743,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       // 세트별 점수: API가 '제공한' 세트만, 현재 세트까지 포함(현재 세트의 실제 0:0은 보존). 현재 세트 이후(미시작 자리표시자)는 제외. 임의 0 생성 금지.
       var ns=[];
       for(var i=1;i<=5;i++){ var p=sc["p"+i]; if(!Array.isArray(p))continue; if(curSet>0&&i>curSet)continue; ns.push({home:(p[0]!=null?+p[0]:null),away:(p[1]!=null?+p[1]:null)}); }
-      var changed=false;
+      var changed=_vbJustEnded;
       if(nh!==g.hs||na!==g.as){ g.hs=nh; g.as=na; changed=true; }
       var oldSig=(g.setScores||[]).map(function(p){return p.home+"/"+p.away;}).join(",");
       var newSig=ns.map(function(p){return p.home+"/"+p.away;}).join(",");
@@ -9694,7 +9764,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var d=$("#detail"); if(!d||!_dt)return; var g=_dt.g;
     var mid=d.querySelector(".dt-head .mid"); if(!mid)return;
     var live=stateOf(g)==="live";
-    mid.innerHTML=(stateOf(g)==="scheduled"?('<div class="big t">'+hhmm(g.date)+'</div><div class="stt">'+schLabel(g)+'</div>'):('<div class="big">'+fmtScore(g)+'</div><div class="stt'+(live?" live":"")+'">'+statusText(g)+'</div>'));
+    mid.innerHTML=(stateOf(g)==="scheduled"?('<div class="big t">'+hhmm(g.date)+'</div><div class="stt">'+schLabel(g)+'</div>'):('<div class="big">'+fmtScoreH(g)+'</div><div class="stt'+(live?" live":"")+'">'+statusText(g)+'</div>'));
   }
   // v692 (4차 D): 농구 상세 헤더 시계 — 목록 피드(캐시+12초 폴링) 대신 detail_live 공식 timer 원값을 5초마다 반영.
   //   원값(남은초@갱신시각)을 그대로 표시하고 벽시계 보간은 하지 않음(근거 없는 카운트다운 금지). 늦게 온 응답은 갱신시각 비교로 폐기.
