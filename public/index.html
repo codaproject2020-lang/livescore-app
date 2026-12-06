@@ -6508,7 +6508,24 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     if(ra>Date.now()){ b.disabled=true; b.textContent=fbNewsTime(new Date(ra).toISOString())+" "+tl({en:"retry after",ko:"이후 다시 시도",ja:"以降に再試行",zh:"之后重试",es:"reintentar después",hi:"के बाद पुनः प्रयास",vi:"thử lại sau",th:"ลองใหม่หลัง",ru:"повтор после",de:"danach erneut",fr:"réessayer après",it:"riprova dopo"});
       var tm=setTimeout(function(){ if(b.isConnected)arm(); }, Math.min(ra-Date.now()+500, 3600e3)); if(tm&&tm.unref)tm.unref(); }
     b.onclick=function(e){ e.preventDefault(); if(b.disabled)return; if((Date.parse(b.getAttribute("data-retry-at")||"")||0)>Date.now())return; b.disabled=true; fn(); };
-  }); }
+  }); if(typeof fbNewsAuto==="function")fbNewsAuto(box,fn); }
+  /* v736 (뉴스 자동 복구): 조회 실패 안내가 떠 있는 동안 새로고침 없이 자동으로 다시 조회.
+     - 서버가 정한 다음 조회 시각(retryAt) 1초 뒤, 없으면 60초 뒤(최소 60초 간격 — 반복 호출을 만들지 않음).
+     - 화면이 가려져 있으면 다시 보일 때, 기기 연결이 끊겼다 돌아오면(online) 대기 시각이 지났을 때 바로 조회.
+     - 그 영역이 화면에서 사라졌거나 기사가 이미 들어와 실패 안내가 없으면 아무것도 하지 않음. 영역마다 따로 동작(한 경기 실패가 다른 영역에 영향 없음). */
+  function fbNewsAuto(box,fn){ if(!box||!fn)return;
+    if(box._fbnAuto){ clearTimeout(box._fbnAuto); box._fbnAuto=null; }
+    if(box._fbnOnline){ window.removeEventListener("online",box._fbnOnline); box._fbnOnline=null; }
+    var btns=box.querySelectorAll(".fbn-retry"); if(!btns.length)return;
+    var ra=0; btns.forEach(function(b){ ra=Math.max(ra,Date.parse(b.getAttribute("data-retry-at")||"")||0); });
+    var at=Math.max(Date.now()+60000, ra?ra+1000:0);
+    var fire=function(){ box._fbnAuto=null; if(box._fbnOnline){ window.removeEventListener("online",box._fbnOnline); box._fbnOnline=null; }
+      if(!box.isConnected||!box.querySelector(".fbn-retry"))return;
+      if(document.hidden){ var v=function(){ if(document.hidden)return; document.removeEventListener("visibilitychange",v); fire(); }; document.addEventListener("visibilitychange",v); return; }
+      fn(); };
+    box._fbnAuto=setTimeout(fire, Math.min(at-Date.now(), 3600e3));
+    box._fbnOnline=function(){ if(Date.now()>=Math.max(ra, (box._fbnAt||0))){ clearTimeout(box._fbnAuto); fire(); } };
+    box._fbnAt=Date.now()+5000; window.addEventListener("online",box._fbnOnline); }
   var _fbNewsTok=0;
   function fbnLang(){ return "&lang="+encodeURIComponent(LANG||"ko"); }   // v694 (6차 R01): 선택 언어를 뉴스 검색 판·검색어에 전달(서버 언어별 캐시)
   function fbNewsSecT(emoji,label){ return '<div class="dt-sec-t" style="margin-top:16px">'+emoji+' '+label+'</div>'; }
@@ -6908,9 +6925,13 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       league:d.lg, leagueOrig:d.lg, date:d.dt, state:(d.fin?"finished":"scheduled"), setScores:ss, period:(ss?ss.length:null) };
     openDetail(ng); }; }); }
   // 재시도 버튼이 있는 '미제공/실패' 메시지(맞대결 탭은 유지).
-  function vbH2HMsg(icon,msg,retry){
+  // v736: 확인된 예정 맞대결(공급사 '시작 전' 상태·시작 시각 확정) — 과거 기록 조회 제한·0건·실패와 무관하게 표시. 승패 집계에는 넣지 않음.
+  function vbH2HUpHtml(j,g){ var up=(j&&Array.isArray(j.upcoming))?j.upcoming:[]; if(!up.length)return "";
+    return '<div class="vb-h2h-up"><div class="dt-sec-t" style="margin-top:14px">📅 '+tl({en:"Upcoming meetings",ko:"예정된 맞대결",ja:"今後の対戦",zh:"即将交锋",es:"Próximos enfrentamientos",hi:"आगामी मुकाबले",vi:"Đối đầu sắp tới",th:"นัดพบที่กำลังจะมาถึง",ru:"Предстоящие встречи",de:"Kommende Duelle",fr:"Prochaines confrontations",it:"Prossimi scontri"})+'</div>'+up.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join("")+'</div>'; }
+  function vbH2HMsg(icon,msg,retry,extra){
     var r=retry?'<div style="margin-top:10px"><button class="refbtn" id="vbH2HRetry">'+tl({en:"Retry",ko:"재시도",ja:"再試行",zh:"重试",es:"Reintentar",hi:"पुनः प्रयास",vi:"Thử lại",th:"ลองใหม่",ru:"Повторить",de:"Erneut",fr:"Réessayer",it:"Riprova"})+'</button></div>':'';
-    dtBody('<div class="msg"><div class="big">'+icon+'</div>'+msg+r+'</div>');
+    dtBody('<div class="msg"><div class="big">'+icon+'</div>'+msg+r+'</div>'+(extra||""));
+    if(extra)bindVbRows();
     if(retry){ var b=$("#vbH2HRetry"); if(b)b.onclick=function(){ var gg=_dt&&_dt.g; if(gg){ gg._vbTried=false; vbResolveTeams(gg,true); loadVolleyH2H(gg); } }; }
   }
   function loadVolleyH2H(g){
@@ -6925,12 +6946,13 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     fetch("/api/volleyball/h2h?home="+encodeURIComponent(g.vbHomeId)+"&away="+encodeURIComponent(g.vbAwayId)+"&season="+encodeURIComponent(g.vbSeason||"")+(g.date?"&before="+encodeURIComponent(g.date):"")+(g.id?"&exclude="+encodeURIComponent(String(g.id)):"")).then(function(r){ if(!r.ok)throw 0; return r.json(); }).then(function(j){
       if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return;   // 이전 경기의 늦은 응답이 현재 탭을 덮어쓰지 않도록
       var gs=(j&&j.games)||[];
+      var _up=vbH2HUpHtml(j,reqG);   // v736
       // v727: 조회 제한과 기록 0건 구분(날짜 고정 없음). restricted=공급사 권한 밖 기간이 있어 이전 기록 조회 불가 / no-meeting=조회한 기간 안 0건.
       // v728 (1차 보완 02): 일부 날짜 조회 실패 → 0건 안내 금지, 재시도(권한 제한보다 우선)
-      if(!gs.length&&j&&j.note==="fetch-failed"){ vbH2HMsg('⚠️',tl({en:"Some dates couldn't be retrieved, so head-to-head records couldn't be confirmed. Please retry.",ko:"일부 날짜 조회에 실패해 맞대결 기록을 확인하지 못했습니다. 다시 시도해 주세요.",ja:"一部の日付を取得できず、対戦記録を確認できませんでした。再試行してください。",zh:"部分日期查询失败，无法确认交锋记录。请重试。",es:"No se pudieron consultar algunas fechas. Reintenta.",hi:"कुछ तारीखें लोड नहीं हुईं। पुनः प्रयास करें।",vi:"Không tải được một số ngày. Vui lòng thử lại.",th:"โหลดบางวันไม่สำเร็จ โปรดลองใหม่",ru:"Не удалось загрузить часть дат. Повторите.",de:"Einige Tage konnten nicht geladen werden. Bitte erneut versuchen.",fr:"Certaines dates n'ont pas pu être chargées. Réessayez.",it:"Alcune date non caricate. Riprova."}),true); return; }
-      if(!gs.length&&j&&j.note==="restricted"){ vbH2HMsg('🔒',tl({en:"Earlier head-to-head records can't be retrieved right now.",ko:"이전 맞대결 기록은 현재 조회할 수 없습니다.",ja:"以前の対戦記録は現在照会できません。",zh:"目前无法查询以往交锋记录。",es:"Por ahora no se pueden consultar enfrentamientos anteriores.",hi:"पिछले आमने-सामने रिकॉर्ड अभी उपलब्ध नहीं।",vi:"Hiện chưa thể tra cứu lịch sử đối đầu trước đó.",th:"ยังไม่สามารถดูสถิติเจอกันก่อนหน้าได้ในขณะนี้",ru:"Прежние очные встречи сейчас недоступны.",de:"Frühere direkte Duelle sind derzeit nicht abrufbar.",fr:"Les confrontations précédentes ne sont pas consultables pour le moment.",it:"I precedenti scontri diretti non sono consultabili al momento."}),false); return; }
-      if(!gs.length&&j&&j.note==="no-meeting"){ var _wd=+j.windowDays||90; vbH2HMsg('🤝',tl({en:"No meeting between these teams in the last "+_wd+" days.",ko:"최근 "+_wd+"일 동안 두 팀의 맞대결 기록이 없습니다.",ja:"直近"+_wd+"日間に両チームの対戦はありません。",zh:"近"+_wd+"天内两队无交锋记录。"}),false); return; }
-      if(!gs.length){ vbH2HMsg('🤝',tl({en:"No head-to-head record is available.",ko:"맞대결 기록이 제공되지 않습니다.",ja:"対戦記録は未提供です。",zh:"暂无交锋记录。",es:"Sin historial de enfrentamientos.",hi:"आमना-सामना रिकॉर्ड नहीं।",vi:"Chưa có lịch sử đối đầu.",th:"ไม่มีสถิติเจอกัน",ru:"Нет данных об очных встречах.",de:"Keine direkten Duelle.",fr:"Pas de confrontations directes.",it:"Nessun precedente."}),false); return; }
+      if(!gs.length&&j&&j.note==="fetch-failed"){ vbH2HMsg('⚠️',tl({en:"Some dates couldn't be retrieved, so head-to-head records couldn't be confirmed. Please retry.",ko:"일부 날짜 조회에 실패해 맞대결 기록을 확인하지 못했습니다. 다시 시도해 주세요.",ja:"一部の日付を取得できず、対戦記録を確認できませんでした。再試行してください。",zh:"部分日期查询失败，无法确认交锋记录。请重试。",es:"No se pudieron consultar algunas fechas. Reintenta.",hi:"कुछ तारीखें लोड नहीं हुईं। पुनः प्रयास करें।",vi:"Không tải được một số ngày. Vui lòng thử lại.",th:"โหลดบางวันไม่สำเร็จ โปรดลองใหม่",ru:"Не удалось загрузить часть дат. Повторите.",de:"Einige Tage konnten nicht geladen werden. Bitte erneut versuchen.",fr:"Certaines dates n'ont pas pu être chargées. Réessayez.",it:"Alcune date non caricate. Riprova."}),true,_up); return; }
+      if(!gs.length&&j&&j.note==="restricted"){ vbH2HMsg('🔒',tl({en:"Earlier head-to-head records can't be retrieved right now.",ko:"이전 맞대결 기록은 현재 조회할 수 없습니다.",ja:"以前の対戦記録は現在照会できません。",zh:"目前无法查询以往交锋记录。",es:"Por ahora no se pueden consultar enfrentamientos anteriores.",hi:"पिछले आमने-सामने रिकॉर्ड अभी उपलब्ध नहीं।",vi:"Hiện chưa thể tra cứu lịch sử đối đầu trước đó.",th:"ยังไม่สามารถดูสถิติเจอกันก่อนหน้าได้ในขณะนี้",ru:"Прежние очные встречи сейчас недоступны.",de:"Frühere direkte Duelle sind derzeit nicht abrufbar.",fr:"Les confrontations précédentes ne sont pas consultables pour le moment.",it:"I precedenti scontri diretti non sono consultabili al momento."}),false,_up); return; }
+      if(!gs.length&&j&&j.note==="no-meeting"){ var _wd=+j.windowDays||90; vbH2HMsg('🤝',tl({en:"No meeting between these teams in the last "+_wd+" days.",ko:"최근 "+_wd+"일 동안 두 팀의 맞대결 기록이 없습니다.",ja:"直近"+_wd+"日間に両チームの対戦はありません。",zh:"近"+_wd+"天内两队无交锋记录。"}),false,_up); return; }
+      if(!gs.length){ vbH2HMsg('🤝',tl({en:"No head-to-head record is available.",ko:"맞대결 기록이 제공되지 않습니다.",ja:"対戦記録は未提供です。",zh:"暂无交锋记录。",es:"Sin historial de enfrentamientos.",hi:"आमना-सामना रिकॉर्ड नहीं।",vi:"Chưa có lịch sử đối đầu.",th:"ไม่มีสถิติเจอกัน",ru:"Нет данных об очных встречах.",de:"Keine direkten Duelle.",fr:"Pas de confrontations directes.",it:"Nessun precedente."}),false,_up); return; }
       function sumOf(arr){ var fin=arr.filter(function(x){return x.finished&&x.setsH!=null&&x.setsH!==x.setsA;});
         var w=0,l=0; fin.forEach(function(x){ var homeMine=String(x.homeId)===String(g.vbHomeId); var mineWon=homeMine?(x.setsH>x.setsA):(x.setsA>x.setsH); if(mineWon)w++; else l++; });
         return '<div class="vb-h2h-sum"><b>'+esc(g.home)+'</b> '+w+t("winShort")+' · <b>'+esc(g.away)+'</b> '+l+t("winShort")+' <span style="color:#8a93a3">('+fin.length+" "+t("matchesUnit")+")</span></div>"; }
@@ -6943,7 +6965,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var LLG=tl({en:"League",ko:"리그",ja:"リーグ",zh:"联赛",es:"Liga",hi:"लीग",vi:"Giải VĐ",th:"ลีก",ru:"Лига",de:"Liga",fr:"Championnat",it:"Campionato"}), LCUP=tl({en:"Cup",ko:"컵대회",ja:"カップ戦",zh:"杯赛",es:"Copa",hi:"कप",vi:"Cúp",th:"ถ้วย",ru:"Кубок",de:"Pokal",fr:"Coupe",it:"Coppa"});
       if(lgG.length&&cupG.length){ h+='<div class="dt-sec-t">'+LLG+'</div>'+sumOf(lgG)+lgG.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join("")+'<div class="dt-sec-t" style="margin-top:14px">'+LCUP+'</div>'+sumOf(cupG)+cupG.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join(""); }
       else { h+=(cupG.length?'<div class="dt-sec-t">'+LCUP+'</div>':'')+sumOf(gs)+gs.map(function(x){ return vbGameRow(x,g.vbHomeId); }).join(""); }
-      dtBody(h); bindVbRows();
+      dtBody(h+_up); bindVbRows();
       var _rb=$("#vbH2HRetry2"); if(_rb)_rb.onclick=function(){ loadVolleyH2H(reqG); };
     }).catch(function(){ if(!dtFresh(tk)||!_dt||_dt.g!==reqG)return; vbH2HMsg('⚠️',t("loadFailRetry"),true); });
   }

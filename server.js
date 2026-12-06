@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v735';
+const APP_VERSION = 'v736';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1065,13 +1065,13 @@ function _gTake(kind) {
 }
 function _gCallSummary(win) { const now = Date.now(); const by = {}, byO = {}; let n = 0; for (const c of _gCalls) { if (now - c.t > win) continue; n++; by[c.kind] = (by[c.kind] || 0) + 1; byO[c.origin] = (byO[c.origin] || 0) + 1; } return { n, byKind: by, byOrigin: byO }; }
 const _gnQFail = new Map();   // 검색어 키 → { until, n, kind }
-function _gnQFailSet(ck, kind) { const prev = _gnQFail.get(ck); const n = prev ? prev.n + 1 : 1; const until = Date.now() + Math.min(15 * 60e3, 60e3 * Math.pow(2, n - 1)); _gnQFail.set(ck, { until, n, kind }); if (_gnQFail.size > 500) _gnQFail.delete(_gnQFail.keys().next().value); _gnGuardSave(); return until; }
+function _gnQFailSet(ck, kind) { const prev = _gnQFail.get(ck); const n = prev ? prev.n + 1 : 1; const _soft = /^timeout|^net-/.test(String(kind || '')); const until = Date.now() + Math.min(_soft ? 5 * 60e3 : 15 * 60e3, 60e3 * Math.pow(2, n - 1));   /* v736: 시간초과·연결 오류는 그 검색어만 최대 5분 */ _gnQFail.set(ck, { until, n, kind }); if (_gnQFail.size > 500) _gnQFail.delete(_gnQFail.keys().next().value); _gnGuardSave(); return until; }
 const _GN_GUARD_FILE = process.env.NEWS_GUARD_FILE || path.join(_osMod.tmpdir(), 'liveup_gnews_guard.json');
 let _gnGuardSaveT = null, _gnGuardPendingUntil = (typeof MONGODB_URI !== 'undefined' && MONGODB_URI) ? Date.now() + 10000 : 0;
 function _gnGuardData() { const now = Date.now(); return { until: _gnSearch429Until, level: _gnLevel, reason: _gnTripReason, rUntil: (typeof _gn429Until !== 'undefined' ? _gn429Until : 0), trip: _gnTripCtx, qfail: [..._gnQFail.entries()].filter(([, v]) => v.until > now).slice(-300), savedAt: now }; }
 function _gnGuardApply(d) {
   if (!d || typeof d !== 'object') return;
-  if (d.until > _gnSearch429Until) { _gnSearch429Until = d.until; _gnTripReason = d.reason || _gnTripReason; }
+  if (d.until > _gnSearch429Until && !/^timeouts$|^timeout-|^net-/.test(String(d.reason || ''))) { _gnSearch429Until = d.until; _gnTripReason = d.reason || _gnTripReason; }   // v736: 시간초과로 저장된 전체 대기는 복원하지 않음
   if (d.level > _gnLevel) _gnLevel = Math.min(3, d.level);
   if (d.rUntil && typeof _gn429Until !== 'undefined' && d.rUntil > _gn429Until) _gn429Until = d.rUntil;
   if (d.trip && !_gnTripCtx) _gnTripCtx = d.trip;
@@ -1167,6 +1167,8 @@ async function _gnewsSearchRaw(q, loc) {
       return await _gnFallback(q, loc, hit, 'bad-body', ck);
     }
     _gnRecover(); if (_gnQFail.delete(ck)) _gnGuardSave();
+    /* v736: 연결이 회복됐으므로 시간초과·연결 오류로 쉬던 다른 검색어도 즉시 다시 조회 가능(차단 응답으로 쉬는 검색어는 그대로). */
+    { let _cl = 0; for (const [k, v] of _gnQFail) { if (v && /^timeout|^net-/.test(String(v.kind || ''))) { _gnQFail.delete(k); _cl++; } } if (_cl) _gnGuardSave(); }
     const items = parseGNews(body);
     _gnDiagPush({ q: q.slice(0, 60), status: r.status, ms: Date.now() - t0, bytes: body.length, items: items.length });
     fbNewsCache.set(ck, { t: Date.now(), items });
@@ -1174,7 +1176,11 @@ async function _gnewsSearchRaw(q, loc) {
     return _gnTag(items.slice(), items.length ? 'ok' : 'empty', Date.now());
   } catch (e) {
     clearTimeout(to); const kind = _gnErrKind(e, phase); const now = Date.now(); _gnFails = _gnFails.filter(t => now - t < 120000); _gnFails.push(now);
-    if (probing || _gnFails.length >= 2) _gnTrip(kind.indexOf('timeout') === 0 ? 'timeouts' : kind); else _gnQFailSet(ck, kind);
+    /* v736 (뉴스 자동 복구): 시간초과·연결 오류는 그 검색어(경기)만 잠시 쉼 — Google 전체 차단을 걸지 않음.
+       원인 — 운영 12/6 08:51Z: 배구 경기 검색 1건이 6초 시간초과 → 전체 Google 검색이 10분 멈춤(그동안 다른 종목 검색 19건 circuit-open).
+       실제 차단 응답(429·503·비정상 본문)만 기존처럼 전체를 쉼. 시험 호출(probing) 중 시간초과도 전체 차단을 다시 걸지 않음. */
+    _gnQFailSet(ck, kind);
+    if (probing && _gnSearch429Until && /^timeouts$|^timeout-|^net-/.test(String(_gnTripReason || ''))) { _gnSearch429Until = 0; _gnTripReason = ''; _gnGuardSave(); }
     _gnDiagPush({ q: q.slice(0, 60), status: kind, ms: now - t0, items: 0 });
     if (kind === 'timeout-headers') _gnDnsCheck().catch(() => {});
     return await _gnFallback(q, loc, hit, kind, ck);
@@ -3434,7 +3440,13 @@ app.get('/api/volleyball/h2h', async (req,res)=>{ res.set('Cache-Control','no-st
     const _gk={}; ((tg&&(tg.allFinished||tg.events))||[]).forEach(e=>{ _gk['ts'+e.id]=e.kind||(/cup|컵|copa|coupe|pokal|coppa|кубок|杯/i.test(e.league||'')?'cup':'league'); });
     const games2=games; games2.forEach(g=>{ g.kind=_gk[g.id]||'league'; });
     const note=games2.length?(failedDays.length?'partial':''):(failedDays.length?'fetch-failed':(limited?'restricted':'no-meeting'));
-    return res.json({ games:games2, src:'thesports', window:'diary-recent', windowDays:(tg&&tg.windowDays)||90, scanFrom:(tg&&tg.scanFrom)||'', scanTo:(tg&&tg.scanTo)||'', limited, availableFrom:(tg&&tg.availableFrom)||'', failedDays, note }); }catch(e){ return res.json({ games:[], src:'thesports', note:'fetch-failed', failedDays:['scan-error'], error:String(e.message||e) }); } } }
+    /* v736: 과거 기록 조회가 제한·실패해도 '확인된 예정 맞대결'은 별도로 전달(과거 집계·승패에는 넣지 않음).
+       확인된 = 공급사 상태가 '시작 전'(배구 1)이고 시작 시각이 지금 이후 — 연기·미정·취소·진행 중은 제외. 이 경기 자신도 제외. 과거 경기 추가 수집 없음. */
+    const _nowS=Math.floor(Date.now()/1000);
+    const upcoming=((tg&&tg.allUpcoming)||[]).filter(e=>(String(e.homeId)===hq&&String(e.awayId)===aq)||(String(e.homeId)===aq&&String(e.awayId)===hq))
+      .filter(e=>!(_ex&&String(e.id)===_ex)&&e.mt&&e.mt>_nowS&&Number(e.stId)===1)
+      .map(e=>({ id:'ts'+e.id, date:e.date, ts:e.mt, league:e.league||'', homeId:e.homeId, awayId:e.awayId, home:e.home, away:e.away, homeLogo:e.hLogo||'', awayLogo:e.aLogo||'', setsH:null, setsA:null, finished:false, scheduled:true, status:'NS', kind:e.kind||'league' }));
+    return res.json({ games:games2, upcoming, src:'thesports', window:'diary-recent', windowDays:(tg&&tg.windowDays)||90, scanFrom:(tg&&tg.scanFrom)||'', scanTo:(tg&&tg.scanTo)||'', limited, availableFrom:(tg&&tg.availableFrom)||'', failedDays, note }); }catch(e){ return res.json({ games:[], src:'thesports', note:'fetch-failed', failedDays:['scan-error'], error:String(e.message||e) }); } } }
   if(!APISPORTS_KEY) return res.json({needKey:true, games:[]});
   const homeId=req.query.home, awayId=req.query.away; let season=+String(req.query.season||new Date().getFullYear()).slice(0,4);
   if(!homeId||!awayId) return res.status(400).json({error:'home/away required', games:[]});
@@ -8006,7 +8018,7 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
           if (!name) { name = teamNames[teamId] || ''; logo = teamLogos[teamId] || ''; }
           const mt = Number(m.match_time) || 0;
           const [hs, as] = _tsFinalScore(m, sport);
-          const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (((m.competition_id || m.unique_tournament_id) && (ex.competition || ex.unique_tournament || []).find(c => c.id === (m.competition_id || m.unique_tournament_id))) || {}).name || '', homeId: m.home_team_id, awayId: m.away_team_id };
+          const row = { id: m.id, date: mt ? new Date(mt * 1000).toISOString() : '', mt, home: teamNames[m.home_team_id] || String(m.home_team_id), away: teamNames[m.away_team_id] || String(m.away_team_id), hs, as, league: (((m.competition_id || m.unique_tournament_id) && (ex.competition || ex.unique_tournament || []).find(c => c.id === (m.competition_id || m.unique_tournament_id))) || {}).name || '', homeId: m.home_team_id, awayId: m.away_team_id, stId: Number(m.status_id) };   /* v736: 예정 경기 확정 여부(연기·미정 제외) 판정용 */
           row.kind = /cup|컵|copa|coupe|pokal|coppa|кубок|杯/i.test(row.league) ? 'cup' : 'league';   // v728: 컵대회·리그 구분(대회명 기준)
           const _hkDead = (sport === 'hockey' && typeof TS_HKY_NOPLAY !== 'undefined' && TS_HKY_NOPLAY.has(Number(m.status_id)));   // 하키 미진행(연기·취소 등)은 전적 제외
           const finished = !_hkDead && ((Number(m.status_id) === 8 && sport === 'football') || (mt && mt < now - 3 * 3600 && hs != null && as != null));
@@ -8021,12 +8033,14 @@ async function tsTeamDiaryGames(sport, teamId, baseDate) {
   // v727: 맞대결 판정용 — 조회 가능 기간 전체의 종료 경기(최근 8경기 제한 없이). 화면용 events 는 종전대로 8경기.
   const allFinished = uniq(recent).sort((a, b) => b.mt - a.mt).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league, homeId: x.homeId, awayId: x.awayId, kind: x.kind, mt: x.mt, hLogo: teamLogos[x.homeId] || '', aLogo: teamLogos[x.awayId] || '' }));
   recent = uniq(recent).sort((a, b) => b.mt - a.mt).slice(0, 8).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, hs: x.hs, as: x.as, league: x.league, homeId: x.homeId, awayId: x.awayId, hLogo: teamLogos[x.homeId] || '', aLogo: teamLogos[x.awayId] || '' }));
+  // v736: 맞대결 탭용 — 조회한 미래 기간(21일)의 예정 경기 전체(팀 ID·상태 포함). 화면용 next 는 종전대로 6경기.
+  const allUpcoming = uniq(upcoming).sort((a, b) => a.mt - b.mt).map(x => ({ id: x.id, date: x.date, mt: x.mt, home: x.home, away: x.away, league: x.league, homeId: x.homeId, awayId: x.awayId, kind: x.kind, stId: x.stId, hLogo: teamLogos[x.homeId] || '', aLogo: teamLogos[x.awayId] || '' }));
   upcoming = uniq(upcoming).sort((a, b) => a.mt - b.mt).slice(0, 6).map(x => ({ id: x.id, date: x.date, home: x.home, away: x.away, league: x.league }));
   const _fl = (globalThis.__tsDiaryFloor && globalThis.__tsDiaryFloor.get(path)) || '';
   const _days = offsets.filter(o => o >= 0).map(ymdOf).sort();   // 과거 조회 범위(오늘 포함)
   const failedPast = _failed.filter(y => y === 'scan-error' || _days.indexOf(y) >= 0).sort();
   // v728: 조회 범위·권한 제한 시작일·실패 날짜를 함께 전달('기간 내 0건'은 전체 성공일 때만)
-  const v = { name, logo, events: recent, next: upcoming, allFinished, limited: _limited, windowDays: 90, scanFrom: _days[0], scanTo: _days[_days.length - 1], availableFrom: _limited ? _fl : '', failedDays: failedPast, failedCount: _failed.length };
+  const v = { name, logo, events: recent, next: upcoming, allFinished, allUpcoming, limited: _limited, windowDays: 90, scanFrom: _days[0], scanTo: _days[_days.length - 1], availableFrom: _limited ? _fl : '', failedDays: failedPast, failedCount: _failed.length };
   // 실패가 있으면 30분 대신 60초만 보관(재시도가 실제로 다시 조회되도록)
   _tsTeamGamesCache.set(ck, { t: _failed.length ? Date.now() - 1800e3 + 60e3 : Date.now(), v });
   return v;
