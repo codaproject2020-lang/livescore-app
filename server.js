@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v737';
+const APP_VERSION = 'v738';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6169,25 +6169,25 @@ app.get('/api/discover/search', async (req, res) => {
    - 배구·하키는 공급사 선수단 경로가 없어 '미제공'. */
 // v737: 대회 순위표가 비면(독일·이탈리아·프랑스 'no-table' 운영 실측) UEFA 챔피언스리그(z8yomo4h7wq0j6l) 참가 팀 선수단도 확인
 const PLAYER_DIR = [
-  { k: 'ronaldo', sport: 'football', sq: ['cristiano ronaldo'], leagues: ['j1l4rjnh66nm7vx'], names: ['호날두', '크리스티아누 호날두', 'Cristiano Ronaldo', 'Ronaldo', 'CR7', 'クリスティアーノ・ロナウド', 'ロナウド', 'C罗', '克里斯蒂亚诺·罗纳尔多', '罗纳尔多', '羅納度', 'क्रिस्टियानो रोनाल्डो', 'रोनाल्डो', 'คริสเตียโน โรนัลโด', 'โรนัลโด', 'Криштиану Роналду', 'Роналду'] },
-  { k: 'messi', sport: 'football', sq: ['lionel messi'], leagues: ['kn54qllhg2qvy9d'], names: ['메시', '리오넬 메시', 'Lionel Messi', 'Messi', 'Leo Messi', 'リオネル・メッシ', 'メッシ', '梅西', '利昂内尔·梅西', '美斯', 'लियोनेल मेसी', 'मेसी', 'ลิโอเนล เมสซี', 'เมสซี', 'Лионель Месси', 'Месси'] },
-  { k: 'son', sport: 'football', sq: ['son heung-min', 'heung-min son'], leagues: ['kn54qllhg2qvy9d'], names: ['손흥민', 'Son Heung-min', 'Heung-min Son', 'Son Heungmin', 'ソン・フンミン', '孫興慜', '孙兴慜', 'सोन ह्युंग-मिन', 'सोन ह्यूंग-मिन', 'ซน ฮึง-มิน', 'ซน ฮึงมิน', 'Сон Хын Мин', 'Сон Хынмин'] },
-  { k: 'mbappe', sport: 'football', sq: ['kylian mbappe'], leagues: ['vl7oqdehlyr510j'], names: ['음바페', '킬리안 음바페', 'Kylian Mbappé', 'Mbappé', 'Mbappe', 'キリアン・エムバペ', 'エムバペ', 'ムバッペ', '姆巴佩', '基利安·姆巴佩', 'किलियन एम्बाप्पे', 'एम्बाप्पे', 'คีลียาน เอ็มบัปเป', 'เอ็มบัปเป', 'Килиан Мбаппе', 'Мбаппе'] },
-  { k: 'haaland', sport: 'football', sq: ['erling haaland'], leagues: ['jednm9whz0ryox8'], names: ['홀란드', '엘링 홀란드', '홀란', 'Erling Haaland', 'Haaland', 'Håland', 'アーリング・ハーランド', 'ハーランド', '哈兰德', '埃尔林·哈兰德', 'एर्लिंग हालैंड', 'हालैंड', 'เออร์ลิง ฮาลันด์', 'ฮาลันด์', 'Эрлинг Холанд', 'Холанд'] },
-  { k: 'salah', sport: 'football', sq: ['mohamed salah'], leagues: ['jednm9whz0ryox8', 'j1l4rjnh66nm7vx', 'z8yomo4h7wq0j6l'], names: ['살라', '모하메드 살라', 'Mohamed Salah', 'Salah', 'Mo Salah', 'モハメド・サラー', 'サラー', '萨拉赫', '穆罕默德·萨拉赫', 'मोहम्मद सलाह', 'सलाह', 'โมฮาเหม็ด ซาลาห์', 'ซาลาห์', 'Мохамед Салах', 'Салах'] },
-  { k: 'kane', sport: 'football', sq: ['harry kane'], leagues: ['gy0or5jhg6qwzv3', 'jednm9whz0ryox8', 'z8yomo4h7wq0j6l'], names: ['케인', '해리 케인', 'Harry Kane', 'Kane', 'ハリー・ケイン', 'ケイン', '凯恩', '哈里·凯恩', 'हैरी केन', 'केन', 'แฮร์รี เคน', 'เคน', 'Гарри Кейн', 'Кейн'] },
+  { k: 'ronaldo', pid: 'j1l4rjnhpgxm7vx', sport: 'football', sq: ['cristiano ronaldo'], leagues: ['j1l4rjnh66nm7vx'], names: ['호날두', '크리스티아누 호날두', 'Cristiano Ronaldo', 'Ronaldo', 'CR7', 'クリスティアーノ・ロナウド', 'ロナウド', 'C罗', '克里斯蒂亚诺·罗纳尔多', '罗纳尔多', '羅納度', 'क्रिस्टियानो रोनाल्डो', 'रोनाल्डो', 'คริสเตียโน โรนัลโด', 'โรนัลโด', 'Криштиану Роналду', 'Роналду'] },
+  { k: 'messi', pid: 'p3glrw7hv73qdyj', sport: 'football', sq: ['lionel messi'], leagues: ['kn54qllhg2qvy9d'], names: ['메시', '리오넬 메시', 'Lionel Messi', 'Messi', 'Leo Messi', 'リオネル・メッシ', 'メッシ', '梅西', '利昂内尔·梅西', '美斯', 'लियोनेल मेसी', 'मेसी', 'ลิโอเนล เมสซี', 'เมสซี', 'Лионель Месси', 'Месси'] },
+  { k: 'son', pid: 'y39mp1h5yjwmojx', sport: 'football', sq: ['son heung-min', 'heung-min son'], leagues: ['kn54qllhg2qvy9d'], names: ['손흥민', 'Son Heung-min', 'Heung-min Son', 'Son Heungmin', 'ソン・フンミン', '孫興慜', '孙兴慜', 'सोन ह्युंग-मिन', 'सोन ह्यूंग-मिन', 'ซน ฮึง-มิน', 'ซน ฮึงมิน', 'Сон Хын Мин', 'Сон Хынмин'] },
+  { k: 'mbappe', pid: 'pxwrxlhze0dryk0', sport: 'football', sq: ['kylian mbappe'], leagues: ['vl7oqdehlyr510j'], names: ['음바페', '킬리안 음바페', 'Kylian Mbappé', 'Mbappé', 'Mbappe', 'キリアン・エムバペ', 'エムバペ', 'ムバッペ', '姆巴佩', '基利安·姆巴佩', 'किलियन एम्बाप्पे', 'एम्बाप्पे', 'คีลียาน เอ็มบัปเป', 'เอ็มบัปเป', 'Килиан Мбаппе', 'Мбаппе'] },
+  { k: 'haaland', pid: '2y8m4zhzd27ql07', sport: 'football', sq: ['erling haaland'], leagues: ['jednm9whz0ryox8'], names: ['홀란드', '엘링 홀란드', '홀란', 'Erling Haaland', 'Haaland', 'Håland', 'アーリング・ハーランド', 'ハーランド', '哈兰德', '埃尔林·哈兰德', 'एर्लिंग हालैंड', 'हालैंड', 'เออร์ลิง ฮาลันด์', 'ฮาลันด์', 'Эрлинг Холанд', 'Холанд'] },
+  { k: 'salah', pid: 'pxwrxlh1o1yryk0', sport: 'football', sq: ['mohamed salah'], leagues: ['jednm9whz0ryox8', 'j1l4rjnh66nm7vx', 'z8yomo4h7wq0j6l'], names: ['살라', '모하메드 살라', 'Mohamed Salah', 'Salah', 'Mo Salah', 'モハメド・サラー', 'サラー', '萨拉赫', '穆罕默德·萨拉赫', 'मोहम्मद सलाह', 'सलाह', 'โมฮาเหม็ด ซาลาห์', 'ซาลาห์', 'Мохамед Салах', 'Салах'] },
+  { k: 'kane', pid: 'ednm9wh9z22ryox', sport: 'football', sq: ['harry kane'], leagues: ['gy0or5jhg6qwzv3', 'jednm9whz0ryox8', 'z8yomo4h7wq0j6l'], names: ['케인', '해리 케인', 'Harry Kane', 'Kane', 'ハリー・ケイン', 'ケイン', '凯恩', '哈里·凯恩', 'हैरी केन', 'केन', 'แฮร์รี เคน', 'เคน', 'Гарри Кейн', 'Кейн'] },
   { k: 'neymar', sport: 'football', sq: ['neymar', 'neymar jr', 'neymar junior'], leagues: ['4zp5rzgh9zq82w1', 'j1l4rjnh66nm7vx'], names: ['네이마르', 'Neymar', 'Neymar Jr', 'ネイマール', '内马尔', 'नेमार', 'เนย์มาร์', 'Неймар'] },
-  { k: 'yamal', sport: 'football', sq: ['lamine yamal'], leagues: ['vl7oqdehlyr510j'], names: ['야말', '라민 야말', 'Lamine Yamal', 'Yamal', 'ラミン・ヤマル', 'ヤマル', '亚马尔', '拉明·亚马尔', 'लामिन यामल', 'यामल', 'ลามีน ยามาล', 'ยามาล', 'Ламин Ямаль', 'Ямаль'] },
-  { k: 'bellingham', sport: 'football', sq: ['jude bellingham'], leagues: ['vl7oqdehlyr510j'], names: ['벨링엄', '주드 벨링엄', 'Jude Bellingham', 'Bellingham', 'ジュード・ベリンガム', 'ベリンガム', '贝林厄姆', '裘德·贝林厄姆', 'जूड बेलिंगहैम', 'बेलिंगहैम', 'จูด เบลลิงแฮม', 'เบลลิงแฮม', 'Джуд Беллингем', 'Беллингем'] },
-  { k: 'vinicius', sport: 'football', sq: ['vinicius', 'vinicius junior', 'vinicius jr'], leagues: ['vl7oqdehlyr510j'], names: ['비니시우스', '비니시우스 주니오르', 'Vinícius Júnior', 'Vinicius Junior', 'Vinícius', 'Vini Jr', 'ヴィニシウス', 'ヴィニシウス・ジュニオール', '维尼修斯', '维尼修斯·儒尼奥尔', 'विनीसियस जूनियर', 'विनीसियस', 'วินิซิอุส', 'วินิซิอุส จูเนียร์', 'Винисиус', 'Винисиус Жуниор'] },
-  { k: 'lewandowski', sport: 'football', sq: ['robert lewandowski'], leagues: ['vl7oqdehlyr510j', 'j1l4rjnh66nm7vx', 'kn54qllhg2qvy9d', 'z8yomo4h7wq0j6l'], names: ['레반도프스키', '로베르트 레반도프스키', 'Robert Lewandowski', 'Lewandowski', 'ロベルト・レヴァンドフスキ', 'レヴァンドフスキ', '莱万多夫斯基', '莱万', 'रॉबर्ट लेवांडोव्स्की', 'लेवांडोव्स्की', 'โรเบิร์ต เลวานดอฟสกี', 'เลวานดอฟสกี', 'Роберт Левандовски', 'Левандовски'] },
-  { k: 'leekangin', sport: 'football', sq: ['lee kang-in', 'kang-in lee'], leagues: ['vl7oqdehlyr510j', 'yl5ergphnzr8k0o', 'z8yomo4h7wq0j6l'], names: ['이강인', 'Lee Kang-in', 'Kang-in Lee', 'Lee Kangin', 'イ・ガンイン', '李刚仁', '李康仁', 'ली कांग-इन', 'อี คัง-อิน', 'Ли Кан Ин'] },
-  { k: 'kimminjae', sport: 'football', sq: ['kim min-jae', 'min-jae kim'], leagues: ['gy0or5jhg6qwzv3', 'z8yomo4h7wq0j6l'], names: ['김민재', 'Kim Min-jae', 'Min-jae Kim', 'Kim Minjae', 'キム・ミンジェ', '金玟哉', '金敏载', 'किम मिन-जे', 'คิม มิน-แจ', 'Ким Мин Чжэ', 'Ким Минджэ'] },
-  { k: 'kubo', sport: 'football', sq: ['takefusa kubo'], leagues: ['vl7oqdehlyr510j'], names: ['쿠보', '구보 다케후사', '쿠보 타케후사', 'Takefusa Kubo', 'Kubo', '久保建英', '久保', 'ताकेफुसा कुबो', 'कुबो', 'ทาเกฟูซะ คูโบะ', 'คูโบะ', 'Такэфуса Кубо', 'Кубо'] },
-  { k: 'morant', sport: 'basketball', sq: ['ja morant'], leagues: ['nba'], names: ['모랜트', '자 모랜트', 'Ja Morant', 'Morant', 'ジャ・モラント', 'モラント', '莫兰特', '贾·莫兰特', 'जा मोरेंट', 'จา มอแรนต์', 'Джа Морант', 'Морант'] },
-  { k: 'doncic', sport: 'basketball', sq: ['luka doncic'], leagues: ['nba'], names: ['돈치치', '루카 돈치치', 'Luka Dončić', 'Luka Doncic', 'Doncic', 'ルカ・ドンチッチ', 'ドンチッチ', '东契奇', '卢卡·东契奇', 'लुका डोनसिक', 'ลูกา ดอนชิช', 'Лука Дончич', 'Дончич'] },
-  { k: 'lebron', sport: 'basketball', sq: ['lebron james'], leagues: ['nba'], names: ['르브론', '르브론 제임스', 'LeBron James', 'LeBron', 'レブロン・ジェームズ', 'レブロン', '勒布朗·詹姆斯', '勒布朗', 'लेब्रोन जेम्स', 'เลอบรอน เจมส์', 'Леброн Джеймс', 'Леброн'] },
-  { k: 'curry', sport: 'basketball', sq: ['stephen curry'], leagues: ['nba'], names: ['커리', '스테판 커리', '스테픈 커리', 'Stephen Curry', 'Steph Curry', 'Curry', 'ステフィン・カリー', 'カリー', '库里', '斯蒂芬·库里', 'स्टीफन करी', 'สเตฟเฟน เคอร์รี', 'Стефен Карри', 'Карри'] },
+  { k: 'yamal', pid: '4jwq2ghxjzkvm0v', sport: 'football', sq: ['lamine yamal'], leagues: ['vl7oqdehlyr510j'], names: ['야말', '라민 야말', 'Lamine Yamal', 'Yamal', 'ラミン・ヤマル', 'ヤマル', '亚马尔', '拉明·亚马尔', 'लामिन यामल', 'यामल', 'ลามีน ยามาล', 'ยามาล', 'Ламин Ямаль', 'Ямаль'] },
+  { k: 'bellingham', pid: '3glrw7hj71ldqdy', sport: 'football', sq: ['jude bellingham'], leagues: ['vl7oqdehlyr510j'], names: ['벨링엄', '주드 벨링엄', 'Jude Bellingham', 'Bellingham', 'ジュード・ベリンガム', 'ベリンガム', '贝林厄姆', '裘德·贝林厄姆', 'जूड बेलिंगहैम', 'बेलिंगहैम', 'จูด เบลลิงแฮม', 'เบลลิงแฮม', 'Джуд Беллингем', 'Беллингем'] },
+  { k: 'vinicius', pid: '1l4rjnhe42vm7vx', sport: 'football', sq: ['vinicius', 'vinicius junior', 'vinicius jr'], leagues: ['vl7oqdehlyr510j'], names: ['비니시우스', '비니시우스 주니오르', 'Vinícius Júnior', 'Vinicius Junior', 'Vinícius', 'Vini Jr', 'ヴィニシウス', 'ヴィニシウス・ジュニオール', '维尼修斯', '维尼修斯·儒尼奥尔', 'विनीसियस जूनियर', 'विनीसियस', 'วินิซิอุส', 'วินิซิอุส จูเนียร์', 'Винисиус', 'Винисиус Жуниор'] },
+  { k: 'lewandowski', pid: '2y8m4zh3x11ql07', sport: 'football', sq: ['robert lewandowski'], leagues: ['vl7oqdehlyr510j', 'j1l4rjnh66nm7vx', 'kn54qllhg2qvy9d', 'z8yomo4h7wq0j6l'], names: ['레반도프스키', '로베르트 레반도프스키', 'Robert Lewandowski', 'Lewandowski', 'ロベルト・レヴァンドフスキ', 'レヴァンドフスキ', '莱万多夫斯基', '莱万', 'रॉबर्ट लेवांडोव्स्की', 'लेवांडोव्स्की', 'โรเบิร์ต เลวานดอฟสกี', 'เลวานดอฟสกี', 'Роберт Левандовски', 'Левандовски'] },
+  { k: 'leekangin', pid: 'l7oqdehed20r510', sport: 'football', sq: ['lee kang-in', 'kang-in lee'], leagues: ['vl7oqdehlyr510j', 'yl5ergphnzr8k0o', 'z8yomo4h7wq0j6l'], names: ['이강인', 'Lee Kang-in', 'Kang-in Lee', 'Lee Kangin', 'イ・ガンイン', '李刚仁', '李康仁', 'ली कांग-इन', 'อี คัง-อิน', 'Ли Кан Ин'] },
+  { k: 'kimminjae', pid: '4wyrn4h7evnq86p', sport: 'football', sq: ['kim min-jae', 'min-jae kim'], leagues: ['gy0or5jhg6qwzv3', 'z8yomo4h7wq0j6l'], names: ['김민재', 'Kim Min-jae', 'Min-jae Kim', 'Kim Minjae', 'キム・ミンジェ', '金玟哉', '金敏载', 'किम मिन-जे', 'คิม มิน-แจ', 'Ким Мин Чжэ', 'Ким Минджэ'] },
+  { k: 'kubo', pid: '23xmvkhxn9zqg8n', sport: 'football', sq: ['takefusa kubo'], leagues: ['vl7oqdehlyr510j'], names: ['쿠보', '구보 다케후사', '쿠보 타케후사', 'Takefusa Kubo', 'Kubo', '久保建英', '久保', 'ताकेफुसा कुबो', 'कुबो', 'ทาเกฟูซะ คูโบะ', 'คูโบะ', 'Такэфуса Кубо', 'Кубо'] },
+  { k: 'morant', pid: 'z8yomovtnpeq0j6', sport: 'basketball', sq: ['ja morant'], leagues: ['nba'], names: ['모랜트', '자 모랜트', 'Ja Morant', 'Morant', 'ジャ・モラント', 'モラント', '莫兰特', '贾·莫兰特', 'जा मोरेंट', 'จา มอแรนต์', 'Джа Морант', 'Морант'] },
+  { k: 'doncic', pid: 'jednm9kt365ryox', sport: 'basketball', sq: ['luka doncic'], leagues: ['nba'], names: ['돈치치', '루카 돈치치', 'Luka Dončić', 'Luka Doncic', 'Doncic', 'ルカ・ドンチッチ', 'ドンチッチ', '东契奇', '卢卡·东契奇', 'लुका डोनसिक', 'ลูกา ดอนชิช', 'Лука Дончич', 'Дончич'] },
+  { k: 'lebron', pid: 'z318q6ntpkjmo9j', sport: 'basketball', sq: ['lebron james'], leagues: ['nba'], names: ['르브론', '르브론 제임스', 'LeBron James', 'LeBron', 'レブロン・ジェームズ', 'レブロン', '勒布朗·詹姆斯', '勒布朗', 'लेब्रोन जेम्स', 'เลอบรอน เจมส์', 'Леброн Джеймс', 'Леброн'] },
+  { k: 'curry', pid: 'p4jwq25ty01q0ve', sport: 'basketball', sq: ['stephen curry'], leagues: ['nba'], names: ['커리', '스테판 커리', '스테픈 커리', 'Stephen Curry', 'Steph Curry', 'Curry', 'ステフィン・カリー', 'カリー', '库里', '斯蒂芬·库里', 'स्टीफन करी', 'สเตฟเฟน เคอร์รี', 'Стефен Карри', 'Карри'] },
   { k: 'kangsohwi', sport: 'volleyball', sq: [], leagues: [], names: ['강소휘', 'Kang So-hwi', 'Kang Sohwi', 'カン・ソフィ', '姜素辉'] },
   { k: 'mcdavid', sport: 'hockey', sq: [], leagues: [], names: ['맥데이비드', '코너 맥데이비드', 'Connor McDavid', 'McDavid', 'コナー・マクデビッド', '麦克戴维', 'कॉनर मैकडेविड', 'คอนเนอร์ แม็คเดวิด', 'Коннор Макдэвид', 'Макдэвид'] }
 ];
@@ -6212,10 +6212,29 @@ async function _plLeagueTeams(sport, lid) {
   const want = lid === 'nba' ? /national basketball association/i : null;
   return idx.filter(t => t.sport === sport && (!want || want.test(t.league || ''))).map(t => ({ id: t.id, name: t.name, league: t.league || '', leagueId: t.leagueId || '' }));
 }
+// v738: 선수 번호 → 선수 기록(team_id) → 소속팀 선수단 대조. 축구는 with_stat/list(인증 경로), 농구는 player/list.
+async function plRecord(sport, pid) {
+  const paths = sport === 'football' ? ['/football/player/with_stat/list', '/football/player/list'] : ['/' + sport + '/player/list'];
+  for (const path of paths) { const r = await tsFetch(path, { uuid: pid }, 6 * 3600e3, 9000).catch(() => null); const p = r && Array.isArray(r.results) ? r.results[0] : null; if (p && String(p.id) === String(pid)) return p; }
+  return null;
+}
+async function plByPid(d) {
+  const rec = await plRecord(d.sport, d.pid); if (!rec || !rec.team_id) return null;
+  const tid = String(rec.team_id); const sq = await _plSquad(d.sport, tid).catch(() => []);
+  const p = (sq || []).find(x => String(x.id) === String(d.pid)); if (!p) return null;   // 선수단에 같은 번호가 없으면 연결하지 않음
+  const team = await _tsPlayerTeamName(d.sport, tid).catch(() => '') || '';
+  let league = '', leagueId = '';
+  if (d.sport === 'basketball') { const ix = ((typeof _discTeamsIndex === 'function' ? _discTeamsIndex() : []) || []).find(t => t.id === tid); if (ix) { league = ix.league || ''; leagueId = ix.leagueId || ''; } }
+  else { const ix = ((typeof _discTeamsIndex === 'function' ? _discTeamsIndex() : []) || []).find(t => t.id === tid); if (ix) league = ix.league || ''; }
+  const photo = p.photo || rec.logo || await tsPlayerPhoto(d.sport, d.pid).catch(() => '') || '';
+  return { id: String(d.pid), name: p.name || rec.name || '', number: p.number || (rec.shirt_number != null ? String(rec.shirt_number) : ''), pos: p.pos || rec.position || '', teamId: tid, team, league, leagueId, sport: d.sport, key: d.k, photo, via: 'pid' };
+}
 const _plLoc = new Map();   // k → { t, v:{...} | null }
 async function plLocate(d, budgetMs) {
   const c = _plLoc.get(d.k); if (c && Date.now() - c.t < (c.v ? 6 : 1) * 3600e3) return c.v;
   if (d.sport !== 'football' && d.sport !== 'basketball') return null;
+  // v738 (2차 ①): 선수 번호(TheSports player id)가 확인된 선수는 선수 기록의 현재 팀 → 그 팀 공식 선수단에 같은 번호가 있을 때만 연결(이름만 같은 선수 연결 안 함)
+  if (d.pid) { const v0 = await plByPid(d).catch(() => undefined); if (v0) { _plLoc.set(d.k, { t: Date.now(), v: v0 }); return v0; } }
   const want = d.sq.map(_plNorm), until = Date.now() + (budgetMs || 15000);
   const lists = []; for (const lid of d.leagues) lists.push(await _plLeagueTeams(d.sport, lid).catch(() => []));
   const idx = ((typeof _discTeamsIndex === 'function' ? _discTeamsIndex() : []) || []).filter(t => t.sport === d.sport).map(t => ({ id: t.id, name: t.name, league: t.league || '', leagueId: t.leagueId || '' }));
@@ -8911,7 +8930,7 @@ app.get('/api/basketball/seasonstats', async (req, res) => {
     const tName = id => { const v = tnm && tnm[id]; return (v && (v.name || v)) || ''; };
     const tLogo = id => { const v = tnm && tnm[id]; return (v && v.logo) || ''; };
     const players = P.map(r => { const g = _n0(r.matches) || 0; const pinfo = nm[r.player_id] || {};
-      return { id: r.player_id, name: pinfo.name || '', number: pinfo.number || '', pos: pinfo.pos || '', teamId: r.team_id, team: tName(String(r.team_id)), gp: g, gs: _n0(r.first),
+      return { id: r.player_id, name: pinfo.name || '', number: pinfo.number || '', pos: pinfo.pos || '', photo: pinfo.photo || '', teamId: r.team_id,   // v738 (2차 ②): 선수단 사진 주소 전달(종전 누락 → 경기 전 주요 선수 사진 공란) team: tName(String(r.team_id)), gp: g, gs: _n0(r.first),
         mpg: _avg(_n0(r.minutes_played), g), ppg: _avg(_n0(r.points), g), rpg: _avg(_n0(r.rebounds), g), apg: _avg(_n0(r.assists), g), spg: _avg(_n0(r.steals), g), bpg: _avg(_n0(r.blocks), g), tpg: _avg(_n0(r.turnovers), g),
         fgp: _pctv(_n0(r.field_goals_scored), _n0(r.field_goals_total)), tpp: _pctv(_n0(r.three_points_scored), _n0(r.three_points_total)), ftp: _pctv(_n0(r.free_throws_scored), _n0(r.free_throws_total)),
         tpmpg: _avg(_n0(r.three_points_scored), g), dd: _n0(r.double_doubles), td: _n0(r.triple_doubles), ts: _n0(r.true_shooting_percentage), per: _n0(r.player_impact_estimate) };
