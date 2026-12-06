@@ -2334,7 +2334,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
       } else {
       sl=(games||[]).filter(function(g){ if((g.sport||"")!==sp.k)return false; if(isYouthGame(g)||isDeadGame(g))return false; var st=stateOf(g); if(st==="finished")return false; if(st==="live")return !isStaleLive(g); return true; });
       if(!sl.length) return;
-      anySport=true; sl.sort(heroCmp);
+      anySport=true; sl.sort(sp.k==="football"?uniCmp:heroCmp);   // v734: 축구 목록은 진행 중(주요 축구 → K리그1·J1 → 그 밖)이 몇 시간 뒤 시작할 경기보다 먼저
       }
       var wrap=el("div","hm-spwrap");
       var hd=el("div","hm-sphead"); hd.innerHTML='<span class="hm-spic">'+sp.ic+'</span><span class="hm-spnm">'+esc(t(sp.k))+'</span>'+(eff==="live"?'<span class="hm-spcnt" data-n="'+sl.length+'">● '+sl.length+'</span>':'');   /* v714: 카드 12개 제한과 별개로 실제 진행 경기 수 */
@@ -2854,6 +2854,11 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     if(isSeniorIntlGame(g)) return r===0&&!FRIENDLY_RE.test(String(g.league||""));    // 주요 성인 공식 A매치(월드컵·예선·대륙 대회 등)만
     return r===1||(r>=3&&r<=7);                                                         // 클럽: UCL(1)·EPL·라리가·세리에A·분데스리가·리그1(3~7)
   }
+  /* v734 (2차 §홈 순서): 진행 중 K리그1·J1이 KBL·WKBL·V리그·B1·B2 아래로 밀려 주요 경기 8칸에서 빠짐.
+     원인 — 단계 2(그 밖의 진행 중) 안에서 heroCmp가 종목별 리그 순번(KBL 2·B리그 등 vs 축구 K리그1·J1 큰 번호)을 종목 사이에 그대로 비교.
+     조치 — 단계 2를 나눔: 2 진행 중 NBA(기존 상위 유지) → 2.2 진행 중 K리그1·J1(성인 남자) → 2.5 그 밖의 진행 중. 예정(3)·주요 축구(0·1)는 그대로. */
+  var UNI_KJ1_RE=/^(kor(ea|ean)\s+)?k[\s-]?league\s*1$|^(japan(ese)?\s+)?j1[\s-]?league$|^(japan(ese)?\s+)?j\.?\s?league\s*(division\s*)?1$/i;
+  function isLiveKJ1(g){ return (g.sport||S.sport)==="football"&&!isWomenGame(g)&&!isYouthGame(g)&&UNI_KJ1_RE.test(String(g.league||"").trim()); }
   function uniTier(g){
     var live=stateOf(g)==="live";
     if(isMajorFb(g)){
@@ -2861,7 +2866,12 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var ts=g.date?new Date(g.date).getTime():0;
       if(ts&&ts-Date.now()<=UNI_SOON_MS) return 1;
     }
-    return live?2:3;
+    if(live){
+      if((g.sport||S.sport)==="basketball"&&effLeagueRank("basketball",g)===0) return 2;   // NBA
+      if(isLiveKJ1(g)) return 2.2;
+      return 2.5;
+    }
+    return 3;
   }
   function uniCmp(a,b){ var ta=uniTier(a), tb=uniTier(b); if(ta!==tb) return ta-tb; return heroCmp(a,b); }
   // ✅ 빅매치·주요경기 공통 자격검사(모든 선정 함수 앞단 동일 적용) — 시간만 보고 상태를 만들지 않는다.
@@ -3749,7 +3759,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var cov=g&&g.cov; var mlive=(!cov||cov.mlive), hasLu=(!cov||cov.lineup);
       var av=(_dt&&_dt.avail)||{};
       var a=[["overview",t("overview")],trkTab()];
-      if(mlive&&av.stats!==false)a.push(["stats",t("statsTab")]);
+      if(mlive&&av.stats!==false&&stateOf(g)!=="scheduled")a.push(["stats",t("statsTab")]);   // v734: 시작 전 경기는 기록이 없으므로 '기록' 탭 숨김(시작되면 다시 그림)
       if((hasLu||av.luData)&&av.lineup!==false)a.push(["lineup",t("lineup")]);   // v709: 표시값이 0이어도 실제 라인업 자료를 받으면 탭 생성
       if(mlive&&av.events===true)a.push(["events",t("eventsTab")]);
       a.push(["fbh2h","H2H"]); a.push(["fbrank",t("leagueRank")]); a.push(["chat",t("chat")]);
@@ -4346,7 +4356,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         items=items.filter(function(n){ return /^https:\/\//.test(String((n&&(n.image||n.thumbnail))||"")); });   // v721: 경기 상세 뉴스는 사진 있는 기사만
         if(!items.length){
           if(j&&j.status==="failed"){ box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div>'+fbNewsRender({status:{x:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); }
-          else box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div><div class="fbn-state" style="font-size:13px;color:var(--muted,#8a93a3)">📰 '+tl({en:"No "+(sp==="volleyball"?"volleyball ":"")+"news right now.",ko:(sp==="volleyball"?"배구 ":"")+"기사 없음",ja:(sp==="volleyball"?"バレーボールの":"")+"記事はありません",zh:"暂无"+(sp==="volleyball"?"排球":"")+"新闻"})+'</div>';
+          else box.innerHTML="";   // v734: 정상 조회 후 관련 기사 0건 → 뉴스 제목·빈칸 숨김(주요 뉴스는 아래 ovMainNews가 있을 때만 붙음)
           ovMainNews(box,[],live); return;
         }
         var srcTxt=tl({en:"Read original",ko:"원문 보기",ja:"原文を見る",zh:"查看原文",es:"Ver original",hi:"मूल देखें",vi:"Xem gốc",th:"อ่านต้นฉบับ",ru:"Оригинал",de:"Original lesen",fr:"Lire l'original",it:"Leggi originale"});
@@ -4362,6 +4372,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     fetch("/api/footballnews?"+qs+fbnLang()).then(function(r){return r.json()}).then(function(j){
       if(!live())return;
       if(!j||!j.ok){ box.innerHTML=fbNewsRender({status:{thisMatch:"failed"}},[],retry); fbNewsBindRetry(box,retry); ovMainNews(box,[],live); return; }
+      { var _st=j.status||{}, _anyN=["thisMatch","h2h","home","away","league"].some(function(k){ return (j[k]||[]).length; }), _anyF=Object.keys(_st).some(function(k){ return _st[k]==="failed"; });
+        if(!_anyN&&!_anyF&&!(j.general||[]).length){ box.innerHTML=""; ovMainNews(box,[],live); return; } }   // v734: 정상 조회·관련 기사 0건 → 제목·빈칸 숨김
       fbnFillPhoto(j,{thisMatch:g.leagueLogo||g.homeLogo,h2h:g.leagueLogo||g.homeLogo,home:g.homeLogo,away:g.awayLogo,league:g.leagueLogo}); box.setAttribute("data-photo-req","1");
       box.innerHTML=fbNewsRender(j,[
         ["thisMatch","📰",tl({en:"This match",ko:"이번 경기 직접 기사",ja:"この試合の記事",zh:"本场比赛报道",es:"Este partido",hi:"यह मैच",vi:"Trận này",th:"นัดนี้",ru:"Этот матч",de:"Dieses Spiel",fr:"Ce match",it:"Questa partita"})],
@@ -4716,7 +4728,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var tk=_dtTok;
     fetch("/api/asports/fbstats?fixture="+encodeURIComponent(g.apiFixture||g.id)).then(function(r){return r.json()}).then(function(j){
       if(tk!==_dtTok)return; var box=$("#ovStats"); if(!box)return;
-      var tms=(j&&j.teams)||[]; if(tms.length<2){ box.innerHTML=''; return; }
+      var tms=(j&&j.teams)||[]; if(tms.length<2){ box.innerHTML=''; if(_dt&&_dt.g===g) fbHideNA("stats"); return; }   // v734
       var hm=tms[0].stats||[], aw=tms[1].stats||[];
       function find(re){ for(var i=0;i<hm.length;i++){ if(re.test(String(hm[i].type))){ var av=(aw[i]&&aw[i].value); return {h:hm[i].value,a:av}; } } return null; }
       var poss=find(/possession/i), sh=find(/^total shots|shots total|total shots/i)||find(/shots$/i)||find(/total shots/i), sot=find(/shots on goal|on goal|shots on target/i), yc=find(/yellow/i), rc=find(/red/i);
@@ -4732,7 +4744,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         body+='<div class="cards-row"><span class="cc">'+cardsCell("h")+'</span><span class="cl">'+statLabel("Yellow Cards")+' / '+statLabel("Red Cards")+'</span><span class="cc">'+cardsCell("a")+'</span></div>';
       }
       box.innerHTML= body? (h+body) : '';
-    }).catch(function(){ var box=$("#ovStats"); if(box)box.innerHTML=''; });
+      if(!body&&_dt&&_dt.g===g) fbHideNA("stats");   // v734: TheSports·대체 모두 미제공 → 제목·빈칸·기록 바로가기 숨김
+    }).catch(function(){ if(tk!==_dtTok)return; var box=$("#ovStats"); if(box){ box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📊 '+t("keyStats")+'</div><div class="fbn-state" style="font-size:13px">⚠️ '+t("loadFailRetry")+' <button class="refbtn" id="ovStRetry">↻ '+t("retry")+'</button></div>'; var rb=$("#ovStRetry"); if(rb)rb.onclick=function(){ box.innerHTML=''; loadOverviewStats(g); }; } });   // v734: 조회 실패 → 재시도 안내
   }
   // 01 '오늘의 주요선수' — API-Football 경기별 평점(공급값) 상위 3명. apiFixture 없으면 비표시(정직).
   function loadOverviewStars(g){
@@ -5230,6 +5243,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(j&&j.error) throw 0;
       var teams=(j&&j.teams)||[]; var anyXI=teams.some(function(tt){ return tt.startXI&&tt.startXI.length; });
       if(anyXI){ _dt.avail=_dt.avail||{}; _dt.avail.luData=true; renderDetail(); return; }   // 실제 자료 → 탭·바로가기 열림
+      if(true){ box.innerHTML=""; _dt._fbNA=_dt._fbNA||{}; _dt._fbNA.lineup=Date.now(); return; }   // v734: 미발표·미제공 → 안내 칸까지 숨김(나중에 들어오면 fbReprobe가 다시 표시). 아래 안내 문구는 사용 안 함
       var cc=luCompCov(g);
       if(cc.kind==="covered") pill(tl({en:"Lineups not announced yet",ko:"선발 라인업 아직 발표 전",ja:"スタメン未発表",zh:"首发尚未公布",es:"Alineaciones aún no anunciadas",hi:"लाइनअप अभी घोषित नहीं",vi:"Chưa công bố đội hình",th:"ยังไม่ประกาศรายชื่อตัวจริง",ru:"Составы ещё не объявлены",de:"Aufstellungen noch nicht bekannt",fr:"Compositions pas encore annoncées",it:"Formazioni non ancora annunciate"}));
       else if(cc.kind==="uncovered") pill(tl({en:"Lineups likely not provided for this competition",ko:"이 대회는 공급사 라인업 미제공으로 보임",ja:"この大会はスタメン提供なしの可能性",zh:"该赛事可能不提供首发",es:"Probablemente sin alineaciones en esta competición",hi:"इस प्रतियोगिता में लाइनअप शायद उपलब्ध नहीं",vi:"Giải này có thể không có đội hình",th:"รายการนี้อาจไม่มีรายชื่อตัวจริง",ru:"Составы, вероятно, не предоставляются",de:"Aufstellungen hier vermutlich nicht verfügbar",fr:"Compositions probablement non fournies",it:"Formazioni probabilmente non fornite"})+' ('+cc.n+')');
@@ -5249,8 +5263,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var anyXI=teams.some(function(tt){return tt.startXI&&tt.startXI.length;});
       if(!teams.length||!anyXI){
         // 예정 경기 = 아직 미발표 / 진행·종료 경기 = 이 경기는 라인업 미제공 (조회실패와 구분)
-        var msg = stateOf(g)==="scheduled" ? t("notAnnounced") : t("notProvided");
-        dtBody('<div class="msg"><div class="big">📋</div>'+msg+'</div>'); return;
+        fbHideNA("lineup"); return;   // v734: 미발표·미제공 → '선발 라인업' 탭·바로가기·빈칸 숨김(나중에 들어오면 다시 표시)
       }
       // 04 — 팀 전환(한 팀씩) + 포메이션 + 평면 경기장 + 교체명단 + 감독.
       var luSel=0;
@@ -5273,7 +5286,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         }
       }
       renderLu();
-    }).catch(function(){ dtBody('<div class="msg"><div class="big">⚠️</div>'+t("m_luFail")+'</div>'); });
+    }).catch(function(){ dtErr(tk,function(){ loadFootballLineup(g); }); });   // v734: 조회 실패 → 재시도 안내
   }
   function ratingColor(r){ var n=parseFloat(r); if(isNaN(n))return 'var(--muted)'; if(n>=8)return '#0e8a46'; if(n>=7)return '#1aa65a'; if(n>=6)return '#e0a500'; return '#e5603a'; }
   function pitchHtml(xi){
@@ -5564,7 +5577,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     fetch("/api/asports/fbstats?fixture="+encodeURIComponent(g.apiFixture||g.id)).then(function(r){return r.json()}).then(function(j){
       if(!dtFresh(tk))return;
       var tms=(j&&j.teams)||[];
-      if(tms.length<2){ dtBody('<div class="msg"><div class="big">📊</div>'+t("noStatsShow")+'</div>'); return; }
+      if(tms.length<2){ fbHideNA("stats"); return; }   // v734: 기록 미제공 → '기록' 탭·바로가기·빈칸 숨김(나중에 들어오면 fbReprobe가 다시 표시)
       var hm=tms[0].stats||[], aw=tms[1].stats||[];
       var teamRow='<div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:6px"><span>'+esc(g.home)+'</span><span>'+esc(g.away)+'</span></div>';
       var bars='', shown=0;
@@ -5577,7 +5590,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         var hn=parseFloat(String(hv).replace("%",""))||0, an=parseFloat(String(av).replace("%",""))||0, tot=hn+an||1;
         bars+='<div class="stbar"><div class="lab"><span>'+esc(hv==null?"-":String(hv))+'</span><span style="color:#8a93a3">'+esc(statLabel(s.type))+'</span><span>'+esc(av==null?"-":String(av))+'</span></div><div class="tr"><div class="h" style="width:'+(hn/tot*100)+'%"></div><div class="a" style="width:'+(an/tot*100)+'%"></div></div></div>';
       });
-      if(!shown){ dtBody('<div class="msg"><div class="big">📊</div>'+t("noStatsShow")+'</div>'); return; }
+      if(!shown){ fbHideNA("stats"); return; }   // v734: 실제 값 0은 위에서 표시됨(null만 제외) — 전부 미제공일 때만 숨김
       // 03 — 전체/전반/후반 전환. 공급사(API-Football)는 경기 전체값만 제공 → 전/후반은 복제하지 않고 사유 표시.
       var stSeg="all";
       var halfNote='<div class="msg" style="padding:24px"><div class="big">⏱️</div>'+tl({en:"Half-by-half stats aren't provided for this match.",ko:"이 경기는 전·후반 분리 통계가 제공되지 않습니다.",ja:"前後半別統計は提供されません。",zh:"本场不提供半场分项数据。",es:"Sin estadísticas por tiempo.",hi:"हाफ-वार आँकड़े नहीं।",vi:"Không có thống kê theo hiệp.",th:"ไม่มีสถิติแยกครึ่ง",ru:"Нет статистики по таймам.",de:"Keine Halbzeit-Statistik.",fr:"Pas de stats par mi-temps.",it:"Nessuna statistica per tempo."})+'</div>';
@@ -5586,7 +5599,21 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       dtBody('<div class="st-seg" id="stSeg">'+segs.map(function(s){return '<button class="segb'+(s[0]==="all"?" on":"")+'" data-s="'+s[0]+'">'+s[1]+'</button>';}).join("")+'</div><div id="stBody"></div>');
       renderSt();
       $("#stSeg").querySelectorAll(".segb").forEach(function(b){ b.onclick=function(){ stSeg=b.dataset.s; $("#stSeg").querySelectorAll(".segb").forEach(function(x){x.classList.toggle("on",x===b);}); renderSt(); }; });
-    }).catch(function(){ dtBody('<div class="msg"><div class="big">⚠️</div>'+t("loadFailRetry")+'</div>'); });
+    }).catch(function(){ dtErr(tk,function(){ loadFootballStats(g); }); });   // v734: 조회 실패 → 재시도 안내
+  }
+  /* v734 (2차 §축구 상세 공란): 기록·선발 라인업이 미제공이면 제목(탭·바로가기)과 빈칸을 숨김. 조회 실패는 재시도 안내(숨기지 않음).
+     숨긴 뒤에도 상세가 열려 있으면 60초마다 다시 확인(fbReprobe) → 자료가 들어오면 탭·바로가기 다시 표시. */
+  function fbSyncJump(){ if(!_dt)return; var av=_dt.avail||{}; document.querySelectorAll("#dtBody .ov-jump .ovj").forEach(function(b){ var go=b.getAttribute("data-go"); if(go==="stats"||go==="lineup") b.style.display=(av[go]===false)?"none":""; }); }
+  function fbHideNA(tab){ if(!_dt)return; _dt.avail=_dt.avail||{}; if(tab==="lineup")delete _dt.avail.luData; _dt._fbNA=_dt._fbNA||{}; _dt._fbNA[tab]=Date.now(); dtDrop(tab); fbSyncJump(); }
+  var _fbReprobeAt=0;
+  function fbReprobe(g){
+    if(!_dt||_dt.g!==g||_dt.sport!=="football")return; var na=_dt._fbNA||{}; if(!na.stats&&!na.lineup)return;
+    if(Date.now()-_fbReprobeAt<60000)return; _fbReprobeAt=Date.now(); var tk=_dtTok;
+    var back=function(tab){ if(!_dt||_dt.g!==g||tk!==_dtTok)return; delete _dt._fbNA[tab]; if(_dt.avail){ delete _dt.avail[tab]; if(tab==="lineup")_dt.avail.luData=true; } if(_dt.tab==="overview")renderDetail(); else { refreshTabsBar(); } };
+    if(na.stats) fetch("/api/football/tsstats?id="+encodeURIComponent(g.tsid||g.id)+(g.homeTid?"&h="+encodeURIComponent(g.homeTid):"")).then(function(r){return r.json();}).then(function(j){
+      if(!j||!j.found)return; var H=j.home||{},A=j.away||{}; if(Object.keys(H).concat(Object.keys(A)).some(function(k){ return H[k]!=null||A[k]!=null; })) back("stats"); }).catch(function(){});
+    if(na.lineup) fetch(fbLineupUrl(g)).then(function(r){ if(!r.ok)throw 0; return r.json(); }).then(function(j){
+      if(j&&!j.error&&((j.teams||[]).some(function(tt){ return tt.startXI&&tt.startXI.length; }))) back("lineup"); }).catch(function(){});
   }
   function statLabel(x){
     var a=STAT[x]||STAT[String(x).replace("Ball possession","Ball Possession")];
@@ -9607,6 +9634,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var fresh=(res.games||[]).filter(function(x){return String(x.id)===String(g.id);})[0];
       if(!fresh)return;
       // 최신 라이브 필드만 복사(단일 최신 상태 기준) — 점수 감소도 공급사 정정으로 반영(I06)
+      var _fbWasSch=(sport==="football"&&stateOf(g)==="scheduled");   // v734
       var _copyKeys=["hs","as","status","statusLong","state","endNote","period","timer","timerSec","timerUpd","timerRun","elapsed","neutral","setScores","livePts","inningHalf","curInning","bso","bases","box","homeFouls","awayFouls","periodLabel","isHalves","ftTs","ftBase","ftRun","ftCap","homeLogo","awayLogo","league","country"];
       // 🏐 진행 중 배구(ts)는 세트 점수·승수를 detail_live(syncVolleyLive)가 단독 관리 → diary(지연 캐시)가 최신값을 덮어쓰지 않도록 제외.
       var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&stateOf(g)==="live");
@@ -9617,6 +9645,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var sig=(g.hs==null?"-":g.hs)+":"+(g.as==null?"-":g.as)+":"+(g.state||"")+":"+(g.period||"")+":"+(g.status||"")+":"+((g.setScores||[]).map(function(p){return p.home+"/"+p.away;}).join(","));
       var _sigCh=(sig!==_dtLastSig);
       if(sig!==_dtLastSig){ _dtLastSig=sig; if(_dt.tab==="overview"){ if(sport==="volleyball")loadVolleyOverview(g); else renderOverview(g,sport); } }
+      if(_fbWasSch&&stateOf(g)!=="scheduled"&&_dt&&_dt.g===g){ renderDetail(); }   // v734: 시작되면 '기록' 탭·바로가기 다시 그림
+      if(sport==="football")fbReprobe(g);   // v734: 숨긴 기록·라인업 자료가 나중에 들어오면 다시 표시
       if(sport==="basketball")bskBoxAutoRefresh(g,_sigCh);   // v728: 진행 중 선수 기록 탭 재진입 없이 갱신   // 점수/상태/세트 바뀌면 개요만 재렌더(종목별 라우팅)
       // 🏐 배구: 실시간 detail_live(초단위)로 세트 승수·세트별 점수를 트래커와 동일하게 덮어씀(diary 캐시 지연 보정).
       if(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&stateOf(g)!=="scheduled") syncVolleyLive(g);

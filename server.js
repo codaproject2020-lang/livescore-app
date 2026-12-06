@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v733';
+const APP_VERSION = 'v734';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1090,7 +1090,11 @@ async function _gnGuardLoadDb() { try { if (typeof configCol !== 'undefined' && 
 function _gnRetryAt(ck) { const q = ck ? _gnQFail.get(ck) : null; const t = Math.max(_gnSearch429Until > Date.now() ? _gnSearch429Until : 0, q && q.until > Date.now() ? q.until : 0, _gnGuardPendingUntil > Date.now() ? _gnGuardPendingUntil : 0); return t || 0; }
 function _gnTag(arr, st, at, err, retryAt) { if (retryAt) Object.defineProperty(arr, '_retryAt', { value: retryAt, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_st', { value: st, enumerable: false, writable: true, configurable: true }); Object.defineProperty(arr, '_at', { value: at || 0, enumerable: false, writable: true, configurable: true }); if (err) Object.defineProperty(arr, '_err', { value: err, enumerable: false, writable: true, configurable: true }); return arr; }
 function _gnTrip(reason) { if (Date.now() < _gnSearch429Until && !_gnProbe) { if (!_gnTripReason) _gnTripReason = reason; return; }   /* v690: 이미 차단 중이면 단계 상승 안 함 — 동시 원문해석 429 여러 건이 한 번에 10→60분으로 올리던 원인(운영 12/1 07:16Z resolve-blocked-429 ×8, backoff 60분) */
-  const mins = Math.min(60, 10 * Math.pow(2, _gnLevel)); _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
+  /* v734 (2차 뉴스 누락): 실제 차단(429·503·비정상 본문)만 단계를 올림. 시간초과·연결 오류는 Google 차단이 아니므로 10분 고정, 단계 유지.
+     원인 — 운영 12/6 07:41Z: 이전 차단 단계(3)가 파일·DB에서 복원된 상태에서 시험 호출 1건(5분간 호출 1건)이 시간초과 → 곧바로 60분 차단 →
+     그동안 모든 축구 경기 뉴스가 '관련 기사를 불러오지 못했습니다'(재시도 60분 뒤). */
+  const _hard = /^blocked-|^bad-body/.test(String(reason || ''));
+  const mins = _hard ? Math.min(60, 10 * Math.pow(2, _gnLevel)) : 10; if (_hard) _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
 function _gnRecover() { const had = _gnSearch429Until || _gnLevel; _gnFails = []; _gnLevel = 0; _gnSearch429Until = 0; _gnTripReason = ''; if (had) _gnGuardSave(); }
 function _gnErrKind(e, phase) { if (e && e.name === 'AbortError') return phase === 'body' ? 'timeout-body' : 'timeout-headers'; const c = e && e.cause && (e.cause.code || e.cause.name); return 'net-' + String(c || (e && e.code) || (e && e.name) || 'error').slice(0, 30); }
 async function _gnDnsCheck() {   // 시간초과 원인 분리용 — 같은 시점 DNS 조회 소요(10분에 1회)
