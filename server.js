@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v739';
+const APP_VERSION = 'v740';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1045,6 +1045,7 @@ function parseGNews(xml) {
    - 기한 후에는 1건만 시험 호출(half-open), 성공하면 차단 상태 해제. 무제한 재시도·우회 없음.
    - 반환 배열에 비열거 속성 _st('ok'|'empty'|'stale'|'failed'|'naver') · _at(조회 시각) — 실패를 정상 0건으로 위장하지 않음. 실패 응답은 캐시하지 않음. */
 let _gnSearch429Until = 0, _gnLevel = 0, _gnProbe = false, _gnFails = [], _gnTripReason = '', _gnDns = null, _gnTripCtx = null; const _gnDiag = [];
+let _gnLevelAt = 0, _gnLastOkAt = 0, _gnRetryAfterMin = 0;   // v740: 단계가 마지막으로 오른 시각·마지막 성공 시각·공급처 지정 대기(분)
 /* v688 보호 보강
    ① 전체 Google 호출 집계: 검색·원문해석(기사페이지·RPC)·진단 경로를 모두 출처(화면 경로)와 함께 60분 기록 → 429/503 발생 시점 직전 5분 호출량을 tripContext 로 남김(인과 판단 근거).
    ② 로컬 호출 한도(토큰 버킷, 기본 분당 20회, NEWS_GOOGLE_PER_MIN): 검색 우선, 원문해석은 여유분(>5)일 때만.
@@ -1064,15 +1065,20 @@ function _gTake(kind) {
   return true;
 }
 function _gCallSummary(win) { const now = Date.now(); const by = {}, byO = {}; let n = 0; for (const c of _gCalls) { if (now - c.t > win) continue; n++; by[c.kind] = (by[c.kind] || 0) + 1; byO[c.origin] = (byO[c.origin] || 0) + 1; } return { n, byKind: by, byOrigin: byO }; }
+const _GN_LEVEL_TTL = 3 * 3600e3;   // v740: 차단 단계 유지 시간 — 마지막 차단 후 3시간이 지나면 단계 0부터 다시 셈
+function _gnLevelNow() { if (_gnLevel && (!_gnLevelAt || Date.now() - _gnLevelAt >= _GN_LEVEL_TTL)) _gnLevel = 0; return _gnLevel; }
 const _gnQFail = new Map();   // 검색어 키 → { until, n, kind }
 function _gnQFailSet(ck, kind) { const prev = _gnQFail.get(ck); const n = prev ? prev.n + 1 : 1; const _soft = /^timeout|^net-/.test(String(kind || '')); const until = Date.now() + Math.min(_soft ? 5 * 60e3 : 15 * 60e3, 60e3 * Math.pow(2, n - 1));   /* v736: 시간초과·연결 오류는 그 검색어만 최대 5분 */ _gnQFail.set(ck, { until, n, kind }); if (_gnQFail.size > 500) _gnQFail.delete(_gnQFail.keys().next().value); _gnGuardSave(); return until; }
 const _GN_GUARD_FILE = process.env.NEWS_GUARD_FILE || path.join(_osMod.tmpdir(), 'liveup_gnews_guard.json');
 let _gnGuardSaveT = null, _gnGuardPendingUntil = (typeof MONGODB_URI !== 'undefined' && MONGODB_URI) ? Date.now() + 10000 : 0;
-function _gnGuardData() { const now = Date.now(); return { until: _gnSearch429Until, level: _gnLevel, reason: _gnTripReason, rUntil: (typeof _gn429Until !== 'undefined' ? _gn429Until : 0), trip: _gnTripCtx, qfail: [..._gnQFail.entries()].filter(([, v]) => v.until > now).slice(-300), savedAt: now }; }
+function _gnGuardData() { const now = Date.now(); return { until: _gnSearch429Until, level: _gnLevel, levelAt: _gnLevelAt, lastOkAt: _gnLastOkAt, reason: _gnTripReason, rUntil: (typeof _gn429Until !== 'undefined' ? _gn429Until : 0), trip: _gnTripCtx, qfail: [..._gnQFail.entries()].filter(([, v]) => v.until > now).slice(-300), savedAt: now }; }
 function _gnGuardApply(d) {
   if (!d || typeof d !== 'object') return;
   if (d.until > _gnSearch429Until && !/^timeouts$|^timeout-|^net-/.test(String(d.reason || ''))) { _gnSearch429Until = d.until; _gnTripReason = d.reason || _gnTripReason; }   // v736: 시간초과로 저장된 전체 대기는 복원하지 않음
-  if (d.level > _gnLevel) _gnLevel = Math.min(3, d.level);
+  /* v740 (12/7 뉴스 60분 대기): 저장된 단계는 시각과 함께 복원하고, 마지막 성공보다 오래됐거나 3시간 넘게 지난 단계는 버림.
+     원인 — 운영 12/7 05:21:30Z: Google 503 1건(5분간 호출 5건)에 이전부터 남아 있던 단계 3이 적용돼 곧바로 60분 전체 대기(베트남 13:21까지). */
+  if (d.level > _gnLevel) { const la = Number(d.levelAt) || 0; const ok = Number(d.lastOkAt) || 0; if (la && Date.now() - la < _GN_LEVEL_TTL && la >= ok) { _gnLevel = Math.min(3, d.level); _gnLevelAt = la; } }
+  if (Number(d.lastOkAt) > _gnLastOkAt) _gnLastOkAt = Number(d.lastOkAt);
   if (d.rUntil && typeof _gn429Until !== 'undefined' && d.rUntil > _gn429Until) _gn429Until = d.rUntil;
   if (d.trip && !_gnTripCtx) _gnTripCtx = d.trip;
   const now = Date.now(); for (const [k, v] of (d.qfail || [])) { if (v && v.until > now) { const cur = _gnQFail.get(k); if (!cur || cur.until < v.until) _gnQFail.set(k, v); } }
@@ -1094,8 +1100,10 @@ function _gnTrip(reason) { if (Date.now() < _gnSearch429Until && !_gnProbe) { if
      원인 — 운영 12/6 07:41Z: 이전 차단 단계(3)가 파일·DB에서 복원된 상태에서 시험 호출 1건(5분간 호출 1건)이 시간초과 → 곧바로 60분 차단 →
      그동안 모든 축구 경기 뉴스가 '관련 기사를 불러오지 못했습니다'(재시도 60분 뒤). */
   const _hard = /^blocked-|^bad-body/.test(String(reason || ''));
-  const mins = _hard ? Math.min(60, 10 * Math.pow(2, _gnLevel)) : 10; if (_hard) _gnLevel = Math.min(_gnLevel + 1, 3); _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
-function _gnRecover() { const had = _gnSearch429Until || _gnLevel; _gnFails = []; _gnLevel = 0; _gnSearch429Until = 0; _gnTripReason = ''; if (had) _gnGuardSave(); }
+  /* v740: ① 오래된 단계는 버리고(_gnLevelNow) ② 공급처가 Retry-After로 대기 시간을 지정하면 그 시간을 그대로 지킴(1~120분). */
+  const _lv = (typeof _gnLevelNow === 'function') ? _gnLevelNow() : _gnLevel; const _ra = (_hard && typeof _gnRetryAfterMin !== 'undefined') ? _gnRetryAfterMin : 0; if (typeof _gnRetryAfterMin !== 'undefined') _gnRetryAfterMin = 0;
+  const mins = _ra ? _ra : (_hard ? Math.min(60, 10 * Math.pow(2, _lv)) : 10); if (_hard) { _gnLevel = Math.min(_lv + 1, 3); _gnLevelAt = Date.now(); } _gnSearch429Until = Date.now() + mins * 60e3; _gnTripReason = reason; const w = _gCallSummary(300e3); _gnTripCtx = { at: new Date().toISOString(), reason, backoffMin: mins, levelBefore: _lv, retryAfterMin: _ra || null, callsPrev5m: w.n, byKind: w.byKind, byOrigin: w.byOrigin, callsPrev60m: _gCallSummary(3600e3).n }; _gnGuardSave(); }
+function _gnRecover() { const had = _gnSearch429Until || _gnLevel; _gnFails = []; _gnLevel = 0; _gnLevelAt = 0; _gnLastOkAt = Date.now(); _gnSearch429Until = 0; _gnTripReason = ''; if (had) _gnGuardSave(); }
 function _gnErrKind(e, phase) { if (e && e.name === 'AbortError') return phase === 'body' ? 'timeout-body' : 'timeout-headers'; const c = e && e.cause && (e.cause.code || e.cause.name); return 'net-' + String(c || (e && e.code) || (e && e.name) || 'error').slice(0, 30); }
 async function _gnDnsCheck() {   // 시간초과 원인 분리용 — 같은 시점 DNS 조회 소요(10분에 1회)
   if (_gnDns && Date.now() - Date.parse(_gnDns.at) < 600000) return;
@@ -1157,6 +1165,7 @@ async function _gnewsSearchRaw(q, loc) {
     const body = await r.text(); clearTimeout(to);
     if (!r.ok) {
       const kind = (r.status === 429 || r.status === 503) ? 'blocked-' + r.status : 'http-' + r.status;
+      { const _rah = r.headers && r.headers.get && r.headers.get('retry-after'); if (_rah && kind.indexOf('blocked') === 0) { let _s = /^\d+$/.test(_rah.trim()) ? Number(_rah) : (Date.parse(_rah) - Date.now()) / 1000; if (isFinite(_s) && _s > 0) _gnRetryAfterMin = Math.min(120, Math.max(1, Math.ceil(_s / 60))); } }   // v740: 공급처 지정 대기
       if (kind.indexOf('blocked') === 0 || probing) _gnTrip(kind); else _gnQFailSet(ck, kind);
       _gnDiagPush({ q: q.slice(0, 60), status: kind, ms: Date.now() - t0, bytes: body.length, items: 0, body: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) });
       return await _gnFallback(q, loc, hit, kind, ck);   // 오류 페이지를 '0건'으로 캐시하지 않음
@@ -1210,7 +1219,7 @@ async function _gnFallback(q, loc, hit, why, ck) {
 }
 /* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
 function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
-function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐) — 단 원문 주소·대표 이미지는 파일+DB 보존(v710)', mediaStore: (function(){ let r=0,o=0; for (const [,c] of _glResolveCache) if (c&&c.v&&c.v.via==='publisher') r++; for (const [,c] of ogCache) if (c&&c.img) o++; return { resolved: r, images: o, restored: _nmLoaded }; })() }; }
+function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, levelAt: _gnLevelAt ? new Date(_gnLevelAt).toISOString() : null, lastOkAt: _gnLastOkAt ? new Date(_gnLastOkAt).toISOString() : null, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐) — 단 원문 주소·대표 이미지는 파일+DB 보존(v710)', mediaStore: (function(){ let r=0,o=0; for (const [,c] of _glResolveCache) if (c&&c.v&&c.v.via==='publisher') r++; for (const [,c] of ogCache) if (c&&c.img) o++; return { resolved: r, images: o, restored: _nmLoaded }; })() }; }
 app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10) }); });
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
@@ -1234,8 +1243,10 @@ function _termRe(term) {
   _reCache.set(key, re); return re;
 }
 function _relevant(it, termSets) {
-  const text = String((it.title || '') + ' ' + (it.desc || '')).toLowerCase();
-  return termSets.every(set => set.some(term => { const re = _termRe(term); return re ? re.test(text) : _fbNorm(text).includes(_fbNorm(term)); }));
+  /* v740: 라틴 악센트 무시(Gijón=Gijon, Atlético=Atletico, Castellón=Castellon) — Google 검색은 악센트를 같은 글자로 찾아 오지만 관련 판정은 글자 그대로 비교해 버리던 차이 제거. 한글·일본어는 NFD→NFC로 원래대로 복원. */
+  const _fold = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+  const text = _fold(String((it.title || '') + ' ' + (it.desc || ''))).toLowerCase();
+  return termSets.every(set => set.some(term0 => { const term = _fold(term0); const re = _termRe(term); return re ? re.test(text) : _fbNorm(text).includes(_fbNorm(term)); }));
 }
 function _dedup(list) { const seen = new Set(); const out = []; for (const it of list) { const k = _fbNorm(it.title).slice(0, 48); if (!k || seen.has(k)) continue; seen.add(k); out.push(it); } return out; }
 // 성인 1군 경기와 무관한 기사 제외: 유스·하위·여자팀·리저브.
@@ -4558,6 +4569,10 @@ const TS_HKY_LIVE = new Set([30, 31, 32, 331, 332, 6, 10, 8, 13]);   // v684 공
 // v680b: 공식 문서 확인(docs.thesports.com/ice-hockey/status-code/match-status): 0 ABNORMAL(숨김 권장)·14 POSTPONED·15 DELAYED·16 CANCELED·17 INTERRUPTED·19 Cut in half·99 TBD.
 //   종전 집합 {11..16}은 추정치였고 13=PENALTY_SHOOTING(진행 중)·11·12(미정의)가 섞여 있었음 → 공식 코드로 교체.
 const TS_HKY_NOPLAY = new Set([0, 14, 15, 16, 17, 19, 99]);   // 결과 없는(전적 제외) 상태
+/* v740 (12/7 하키 몰수승): 공식 문서 표에 없는 상태 27 — 운영 실측 2경기(12/4 Cracovia–STS Sanok 1:0, 12/6 MMKS Podhale–STS Sanok 1:0) 모두
+   피리어드 점수·사건 없이 1:0, 공급사 트래커 안내 '选手2违约，选手1获胜'(원정 기권, 홈 승). 실시간 피드(detail_live)에 남아 있어 '1P 19:48' 진행 중으로 보였음.
+   → 상태 27 + 승패가 갈린 점수 + 피리어드 점수 없음일 때만 '몰수승 종료'(endNote 'FF')로 확정. 그 외 27은 기존 판정 그대로. */
+const TS_HKY_FORFEIT = new Set([27]);
 const TS_HKY_STLBL = { 0: 'ABN', 14: 'PST', 15: 'DELAYED', 16: 'CANC', 17: 'INT', 19: 'ABD', 99: 'TBD' };
 function tsHkyState(st, inLive, m) {
   const now = Math.floor(Date.now() / 1000);
@@ -4624,13 +4639,18 @@ async function tsHockeyGames(date, tz) {
       let period = null, timerSec = null, timerRun = 0, timerUpd = 0;
       if (lv) {
         if (lv.score && lv.score[3]) scores = lv.score[3];
-        if (lv.timer) { timerRun = lv.timer[0] || 0; period = lv.timer[1] || null; timerUpd = lv.timer[2] || 0; const cap = lv.timer[3] || 1200; const el = timerUpd ? Math.max(0, Math.floor(Date.now() / 1000) - timerUpd) : 0; timerSec = Math.max(0, cap - el); }
+        if (lv.timer) { timerRun = lv.timer[0] || 0; timerUpd = lv.timer[2] || 0; const cap = (lv.timer[3] != null ? +lv.timer[3] : 1200); const el = (timerRun && timerUpd) ? Math.max(0, Math.floor(Date.now() / 1000) - timerUpd) : 0; timerSec = Math.max(0, cap - el); }
+        /* v740 (공식 문서 ice-hockey real-time-data LiveTimer 재확인): timer = [초 진행 여부(1/0), 카운트다운 여부(1/0), 갱신 시각, 현재 피리어드 남은 초].
+           종전엔 ① timer[1](카운트다운 여부, 늘 1)을 피리어드로 써서 상태코드 미매핑 경기가 '1P'로, ② 시계가 멈춘(0) 경기도 경과시간을 빼서 서버 응답마다 줄어듦
+           → 몰수승 경기(상태 27, 시계 정지)가 '1P 19:48→18:57→17:31'로 흐르는 것처럼 보였음. 멈춘 시계는 남은 초 그대로, 피리어드는 공식 상태코드로만. */
       }
       const _fin = hkyFinal(scores); let hs = _fin.hs, as = _fin.as;
       const setScores = hkySetScores(scores);
       const _stN = (_stL != null && !isNaN(_stL)) ? _stL : Number(m.status_id);   /* v685: 실시간 피드 상태(score[1])가 일정표보다 최신 */
       { const _PER = { 30: 1, 31: 2, 32: 3, 331: 1, 332: 2, 6: 4, 10: 4, 8: 5, 13: 5 }; if (_PER[_stN]) period = _PER[_stN]; }   /* v685: 피리어드는 공식 상태코드로 — 종전 timer[1](피리어드 아님)을 써서 2P 경기가 '1P'로 표시 */
       const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
+      const _ff = (TS_HKY_FORFEIT.has(_stN) || TS_HKY_FORFEIT.has(Number(m.status_id))) && hs != null && as != null && hs !== as && !setScores;   // v740: 몰수승 확정
+      if (_ff) { state = 'finished'; period = null; timerSec = null; timerRun = 0; }
       const deadNoPlay = !inLive && _noPlay && ((TS_HKY_NOPLAY.has(_stN) && _stN !== 15 && _stN !== 99) || (_stN === 1 && state === 'finished'));
       if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지
       const _HKY_STP = { 30: 'P1', 31: 'P2', 32: 'P3', 331: 'BRK1', 332: 'BRK2', 6: 'OT', 10: 'OT', 8: 'SO', 13: 'SO' };   /* v684: 실시간 피드에 없을 때 공식 상태코드로 라벨 */
@@ -4645,7 +4665,7 @@ async function tsHockeyGames(date, tz) {
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         // v692 (4차 D-2): timerSec 는 이미 '서버 계산 시각' 기준 남은 초 → 클라이언트 보간 기준시각도 같은 시각이어야 함(원 timer[2] 기준이면 경과가 두 번 빠짐).
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd: (timerSec != null && timerUpd) ? Math.floor(Date.now() / 1000) : timerUpd, timerSrcUpd: timerUpd,
-        setScores, endNote: state === 'finished' ? _fin.endNote : '', date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
+        setScores, endNote: state === 'finished' ? (_ff ? 'FF' : _fin.endNote) : '', forfeitWinner: _ff ? (hs > as ? 'home' : 'away') : undefined, date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
       });
     }
   }

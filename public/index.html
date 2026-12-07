@@ -1889,7 +1889,13 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function saveFavs(){ try{localStorage.setItem("lu2_favs",JSON.stringify([].concat.apply([],[Array.from(S.favs)])))}catch(e){} }
 
   // ====== 상태 라벨 ======
-  function stateOf(g){ return g.state|| (g.hs!=null?"live":"scheduled"); }
+  /* v740 (12/7 하키 몰수승): 서버가 몰수승을 확정하면 endNote 'FF'. 이전 서버 응답(상태 27이 진행 중으로 오던 v739)도 화면에서 같은 조건으로 정리:
+     하키 · 공급 상태 27 · 승패가 갈린 점수 · 피리어드 점수 없음 → 종료(몰수승), 라이브 목록 제외, 시계·피리어드 숨김. */
+  function isHkyForfeit(g){ if(!g)return false; if(g.endNote==="FF")return true;
+    return (g.sport==="hockey"||(!g.sport&&typeof S!=="undefined"&&S&&S.sport==="hockey"))&&String(g.statusLong||"")==="27"&&g.hs!=null&&g.as!=null&&+g.hs!==+g.as&&!(g.setScores&&g.setScores.length); }
+  function hkyForfeitNorm(g){ if(!isHkyForfeit(g))return g; g.state="finished"; g.endNote="FF"; g.status=""; g.period=null; g.periodLabel=""; g.timer=null; g.timerSec=null; g.timerRun=0; if(!g.forfeitWinner)g.forfeitWinner=(+g.hs>+g.as)?"home":"away"; return g; }
+  function hkyFfLabel(){ return tl({en:"Forfeit",ko:"몰수승",ja:"不戦勝",zh:"弃权胜",es:"Victoria por forfeit",hi:"फ़ोरफ़िट जीत",vi:"Thắng xử",th:"ชนะบาย",ru:"Техническая победа",de:"Forfait-Sieg",fr:"Victoire par forfait",it:"Vittoria a tavolino"}); }
+  function stateOf(g){ if(typeof isHkyForfeit==="function"&&isHkyForfeit(g))return "finished"; return g.state|| (g.hs!=null?"live":"scheduled"); }
   // 시작 시각이 지났는데도 '예정'으로 남은(공급사 종료 미수신) 경기의 안내 라벨.
   //   시작 후 20분+: '경기 상태 확인 중' / 4시간+: '결과 미수신'. 그 외엔 '곧 시작'. 시간만으로 종료 추정하지 않음.
   /* v694 (6차 R07~R10): 공급사 공식 비정상 상태(abnStatus: postponed·delayed·canceled·interrupted·halved·tbd·unknown) 라벨 — 시간 추정과 분리 */
@@ -1920,6 +1926,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var sp=S.sport, st=String(g.status||"").toUpperCase(), ko=(LANG==="ko");
     if(g.abnStatus||(g.noPlay&&isDeadGame(g))) return deadLabel(g);   // v694 (6차 R09): 공식 비정상 상태(연기·취소 등)는 '종료'/'예정'보다 먼저 — 점수 없는 '종료' 표시 방지
     if(stateOf(g)==="scheduled") return schLabel(g);
+    if(typeof isHkyForfeit==="function"&&isHkyForfeit(g)) return t("finished")+" ("+hkyFfLabel()+")";   // v740: 몰수승 — 최종 점수 + '몰수승', 시계 없음
     if(stateOf(g)==="finished"){ if(g.endNote==="OT") return t("finished")+" ("+tl({en:"OT",ko:"연장",ja:"延長",zh:"加时",es:"Prórroga",hi:"ओवरटाइम",vi:"Hiệp phụ",th:"ต่อเวลา",ru:"ОТ",de:"n.V.",fr:"Prol.",it:"Suppl."})+")"; if(g.endNote==="SO") return t("finished")+" ("+tl({en:"SO",ko:"승부치기",ja:"SO",zh:"点球",es:"Penales",hi:"शूटआउट",vi:"Đá luân lưu",th:"ยิงจุดโทษ",ru:"Буллиты",de:"n.P.",fr:"TAB",it:"Rigori"})+")"; return (st==="PEN"?t("finished")+" ("+t("penalties")+")":t("finished")); }
     // ⏸ 연기·취소·중단은 '진행 중'으로 표시하지 않음(가짜 시계 금지). 공급사 상태를 그대로 반영.
     if(isDeadGame(g)) return deadLabel(g);
@@ -3935,6 +3942,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var box=$("#dtTrk"); if(!box)return; var tk=_dtTok;
     // v727: 응답이 도착했을 때 화면의 경기(제목·점수)와 이 요청의 경기가 같을 때만 그린다. 늦게 온 이전 경기 응답은 버림.
     var _mid=String(g.id||""); var _own=function(){ var b=$("#dtTrk"); return (b&&_dt&&_dt.g&&String(_dt.g.id||"")===_mid&&b.getAttribute("data-mid")===_mid)?b:null; };
+    if(sport==="hockey"&&typeof isHkyForfeit==="function"&&isHkyForfeit(g)){ hkyForfeitCard(box,g); return; }   // v740: 외부 트래커는 몰수승을 중국어 안내('选手2违约，选手1获胜')로만 표시(내부 변경 불가) → 이 상태에만 결과 카드
     var uuid=trkUuid(g,sport);
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
@@ -3943,6 +3951,14 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(!j||!j.url){ b.remove(); return; }   // 트래커 없으면 고정영역 제거(상세 본문은 그대로)
       b.innerHTML='<iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe>';
     }).catch(function(){ var b=_own(); if(b)b.remove(); });
+  }
+  function hkyForfeitCard(box,g){ var w=g.forfeitWinner||((+g.hs>+g.as)?"home":"away"), win=tnTeam(w==="home"?g.home:g.away,"hockey")||(w==="home"?g.home:g.away), lose=tnTeam(w==="home"?g.away:g.home,"hockey")||(w==="home"?g.away:g.home);
+    box.classList.add("na","hk-ff"); box.style.aspectRatio="auto"; box.style.height="auto"; box.style.minHeight="0"; box.style.background="transparent";
+    box.innerHTML='<div class="hk-ff-card" style="margin:10px 12px;padding:14px 16px;border-radius:12px;background:var(--soft,#f3f5f8);text-align:center">'+
+      '<div style="font-size:12px;font-weight:800;color:#c62828;letter-spacing:.02em">🏒 '+esc(hkyFfLabel())+'</div>'+
+      '<div style="margin-top:6px;font-size:15px;font-weight:800">'+esc(tnTeam(g.home,"hockey")||g.home)+' <span style="font-size:20px">'+esc(String(g.hs))+' : '+esc(String(g.as))+'</span> '+esc(tnTeam(g.away,"hockey")||g.away)+'</div>'+
+      '<div style="margin-top:6px;font-size:12.5px;color:var(--muted,#5b6472)">'+esc(tl({en:"{l} forfeited — {w} awarded the win",ko:"{l} 기권으로 {w} 몰수승",ja:"{l}の棄権により{w}の不戦勝",zh:"{l}弃权，{w}获胜",vi:"{l} bỏ cuộc — {w} được xử thắng",es:"{l} no se presentó — victoria para {w}",de:"{l} hat verzichtet — Sieg für {w}",fr:"{l} a déclaré forfait — victoire de {w}",it:"{l} ha rinunciato — vittoria a {w}",ru:"{l} не явился — победа {w}",th:"{l} สละสิทธิ์ — {w} ชนะ",hi:"{l} ने मैच छोड़ा — {w} विजेता"}).replace("{l}",lose).replace("{w}",win))+'</div>'+
+      '<div style="margin-top:4px;font-size:11px;color:var(--muted,#8a93a3)">'+esc(tl({en:"Official result from the data provider · no period scores or events",ko:"공급사 공식 결과 · 피리어드 점수·경기 기록 없음",ja:"提供元の公式結果・ピリオド得点や記録なし",zh:"数据商官方结果 · 无分节比分与事件"}))+'</div></div>';
   }
   function dtBody(h){ var b=$("#dtBody"); if(b)b.innerHTML=h; }
   function dtLoading(){ dtBody('<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>'); }
@@ -4027,6 +4043,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   }
   function loadTracker(g,sport){
     dtLoading(); var tk=_dtTok;
+    if(sport==="hockey"&&typeof isHkyForfeit==="function"&&isHkyForfeit(g)){ var _fb=$("#dtBody"); if(_fb){ _fb.innerHTML='<div id="hkFfTab"></div>'; hkyForfeitCard($("#hkFfTab"),g); } return; }   // v740: 몰수승 — 외부 트래커 대신 결과 카드
     var uuid=trkUuid(g,sport);
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
@@ -4369,9 +4386,10 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var live=function(){ var b=$("#ovNews"); return tk===_dtTok&&b===box&&box.isConnected&&box.getAttribute("data-news-key")===gkey; };
     var retry=function(){ if(live())loadMatchNewsNF(g,sp); };
     if(!ctx){ box.innerHTML=""; return; }   // 피드 문맥이 다른 대회 → 관련 기사 0건으로 비움(조회하지 않음)
-    fetch("/api/news?cat="+encodeURIComponent(nmnFeedCat(ctx))+"&limit=30").then(function(r){return r.json()}).then(function(j){
+    fetch("/api/news?cat="+encodeURIComponent(nmnFeedCat(ctx))+"&limit=30").then(function(r){return r.json()}).catch(function(){ return {status:"failed"}; }).then(function(j){   // v740: 연결 실패도 같은 경로(받은 기사 유지)
       if(!live())return;
-      var items=(j&&(j.items||j.news||j.articles))||[];
+      var items=(j&&(j.items||j.news||j.articles))||[], _kept=0;
+      { var _kk=(typeof fbnKeepMerge==="function"?fbnKeepMerge:function(k,j){return j||{};})(gkey,{ok:!(j&&j.status==="failed"),status:{items:(j&&j.status==="failed")?"failed":"ok"},items:items},["items"]); if(_kk._kept){ items=_kk.items; _kept=_kk.fetchedAt.items; } }   // v740: 이미 받은 기사 유지(피드 실패 시)
       if(!items.length&&j&&j.status==="failed"){ box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div>'+fbNewsRender({status:{x:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); return; }
       var o=nmnPick(items,g,ctx);
       window.__nmnStage=window.__nmnStage||{}; window.__nmnStage[String(g.id)]={received:items.length,match:o.thisMatch.length,home:o.home.length,away:o.away.length};   // v738 (2차 ③): 단계 기록(수신 → 관련 판정)
@@ -4383,7 +4401,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var _NM=(LANG!=="ko")?null:(ctx==="volleyball"?NMN_VB:((ctx==="kbl"||ctx==="wkbl")?NMN_KB:null));   // v725: 국내 농구도 한글 구단명
       var _vh=_NM?_NM[String(g.homeTid||"")]:null, _va=_NM?_NM[String(g.awayTid||"")]:null;   // 배구 한국어 화면: 점수판과 같은 한글 구단명
       var hn=esc((_vh&&_vh.a[0])||tnTeam(g.home,sp)||g.home), an=esc((_va&&_va.a[0])||tnTeam(g.away,sp)||g.away), nw=tl({en:"news",ko:"뉴스",ja:"ニュース",zh:"新闻",es:"noticias",hi:"समाचार",vi:"tin",th:"ข่าว",ru:"новости",de:"News",fr:"actus",it:"notizie"});
-      o.status={thisMatch:"ok",home:"ok",away:"ok"};
+      o.status=_kept?{thisMatch:"stale",home:"stale",away:"stale"}:{thisMatch:"ok",home:"ok",away:"ok"}; if(_kept)o.fetchedAt={thisMatch:_kept,home:_kept,away:_kept};
       box.innerHTML=fbNewsRender(o,[["thisMatch","📰",tl({en:"This match",ko:"이번 경기 기사",ja:"この試合の記事",zh:"本场比赛报道",es:"Este partido",hi:"यह मैच",vi:"Trận này",th:"นัดนี้",ru:"Этот матч",de:"Dieses Spiel",fr:"Ce match",it:"Questa partita"})],["home","🏠",hn+" "+nw],["away","🚌",an+" "+nw]],retry);
     }).catch(function(){ if(!live())return; box.innerHTML='<div class="dt-sec-t" style="margin-top:18px">📰 '+t("news")+'</div>'+fbNewsRender({status:{x:"failed"}},[],retry); fbNewsBindRetry(box,retry); });
   }
@@ -4432,7 +4450,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var qs="mode=overview&date="+encodeURIComponent(mdate)+"&team="+encodeURIComponent(hEn)+"&teamKo="+encodeURIComponent(hKo)+"&opp="+encodeURIComponent(aEn)+"&oppKo="+encodeURIComponent(aKo)+"&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo);
     fetch("/api/footballnews?"+qs+fbnLang()).then(function(r){return r.json()}).then(function(j){
       if(!live())return;
-      if(!j||!j.ok){ box.innerHTML=fbNewsRender({status:{thisMatch:"failed"}},[],retry); fbNewsBindRetry(box,retry); ovMainNews(box,[],live); return; }
+      if(!j||!j.ok){ j={ok:false,status:{thisMatch:"failed",home:"failed",away:"failed",league:"failed"},retryAt:j&&j.retryAt}; j=(typeof fbnKeepMerge==="function"?fbnKeepMerge:function(k,j){return j||{};})(gkey,j,["thisMatch","home","away","league"]); if(!j._kept){ box.innerHTML=fbNewsRender({status:{thisMatch:"failed"},retryAt:j.retryAt},[],retry); fbNewsBindRetry(box,retry); ovMainNews(box,[],live); return; } }
+      else j=(typeof fbnKeepMerge==="function"?fbnKeepMerge:function(k,j){return j||{};})(gkey,j,["thisMatch","home","away","league"]);   // v740: 이미 받은 관련 기사 유지
       { var _st=j.status||{}, _anyN=["thisMatch","h2h","home","away","league"].some(function(k){ return (j[k]||[]).length; }), _anyF=Object.keys(_st).some(function(k){ return _st[k]==="failed"; });
         if(!_anyN&&!_anyF&&!(j.general||[]).length){ box.innerHTML=""; ovMainNews(box,[],live); return; } }   // v734: 정상 조회·관련 기사 0건 → 제목·빈칸 숨김
       fbnFillPhoto(j,{thisMatch:g.leagueLogo||g.homeLogo,h2h:g.leagueLogo||g.homeLogo,home:g.homeLogo,away:g.awayLogo,league:g.leagueLogo}); box.setAttribute("data-photo-req","1");
@@ -4443,7 +4462,9 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         ["league","🗞️",(j.leagueName?esc(j.leagueName)+" ":"")+tl({en:"league news",ko:"리그 뉴스",ja:"リーグニュース",zh:"联赛新闻",es:"noticias de liga",hi:"लीग समाचार",vi:"tin giải đấu",th:"ข่าวลีก",ru:"новости лиги",de:"Liga-News",fr:"actus de la ligue",it:"notizie lega"})]],retry);
       fbNewsBindRetry(box,retry);
       if(!box.querySelector(".fbn-row")) ovMainNews(box,[],live);   // v722: 어떤 경우에도 뉴스 빈 화면 없음(12/4 지시)
-    }).catch(function(){ if(!live())return; box.innerHTML=fbNewsRender({status:{thisMatch:"failed"}},[],retry); fbNewsBindRetry(box,retry); ovMainNews(box,[],live); });
+    }).catch(function(){ if(!live())return; var kj=(typeof fbnKeepMerge==="function"?fbnKeepMerge:function(k,j){return j||{};})(gkey,{ok:false,status:{thisMatch:"failed",home:"failed",away:"failed",league:"failed"}},["thisMatch","home","away","league"]);
+      if(kj._kept){ box.innerHTML=fbNewsRender(kj,[["thisMatch","📰",tl({en:"This match",ko:"이번 경기 직접 기사"})],["home","🏠",esc(tnTeam(g.home,"football")||g.home)+" "+tl({en:"news",ko:"뉴스"})],["away","🚌",esc(tnTeam(g.away,"football")||g.away)+" "+tl({en:"news",ko:"뉴스"})],["league","🗞️",tl({en:"league news",ko:"리그 뉴스"})]],retry); fbNewsBindRetry(box,retry); return; }   // v740: 연결 실패여도 받은 기사 유지
+      box.innerHTML=fbNewsRender({status:{thisMatch:"failed"}},[],retry); fbNewsBindRetry(box,retry); ovMainNews(box,[],live); });
   }
   /* v735 (NBA 주요 선수 카드): 트래커 아래 양 팀 2명씩. 경기 전=시즌 평균(공식 시즌 기록), 진행 중=이번 경기 득점·리바운드·도움·출전 시간·파울,
      종료=최종 기록(기존 선수 기록 bskBox 그대로). 출전 명단이 오면 그 명단 안의 선수만(시즌 득점 상위 → 없으면 이번 경기 득점 상위), 선발 확정 후에도 카드 유지.
@@ -6582,15 +6603,31 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     if(!anyItems&&anyFail) h+=failMsg;
     else if(!anyItems&&!gen.length) h+='<div class="fbn-state" style="margin-top:14px;font-size:13px;color:var(--muted,#8a93a3)">📰 '+tl({en:"No related articles.",ko:"관련 뉴스가 없습니다",ja:"関連記事はありません",zh:"暂无相关文章",es:"Sin artículos relacionados.",hi:"कोई संबंधित लेख नहीं।",vi:"Không có bài liên quan.",th:"ไม่มีบทความที่เกี่ยวข้อง",ru:"Нет связанных статей.",de:"Keine passenden Artikel.",fr:"Aucun article lié.",it:"Nessun articolo correlato."})+'</div>';
     else if(anyFail) h+='<div class="fbn-state" style="margin-top:8px;font-size:11.5px;color:var(--muted,#8a93a3)">⚠️ '+tl({en:"Some article searches failed.",ko:"일부 기사 조회에 실패했습니다.",ja:"一部の記事を取得できませんでした。",zh:"部分文章获取失败。",es:"Algunas búsquedas fallaron.",hi:"कुछ खोजें विफल रहीं।",vi:"Một số tìm kiếm thất bại.",th:"การค้นหาบางส่วนล้มเหลว",ru:"Часть запросов не удалась.",de:"Einige Suchen fehlgeschlagen.",fr:"Certaines recherches ont échoué.",it:"Alcune ricerche non riuscite."})+' <button class="refbtn fbn-retry" data-retry-at="'+ra+'" style="margin-left:4px;font-size:11px">'+tl({en:"Retry",ko:"다시 시도",ja:"再試行",zh:"重试",es:"Reintentar",hi:"पुनः प्रयास",vi:"Thử lại",th:"ลองใหม่",ru:"Повторить",de:"Erneut",fr:"Réessayer",it:"Riprova"})+'</button></div>';
+    if(!anyItems&&!anyFail&&gen.length) h+='<div class="fbn-state fbn-zero" style="margin-top:12px;font-size:12px;color:var(--muted,#8a93a3)">📰 '+tl({en:"No articles about this match or teams (search OK, 0 results)",ko:"이 경기·팀 관련 기사 0건 (정상 조회)",ja:"この試合・チームの記事 0件(正常取得)",zh:"本场/球队相关文章 0 篇(查询正常)",es:"0 artículos sobre este partido/equipos (búsqueda correcta)",vi:"0 bài về trận/đội này (tra cứu bình thường)",de:"0 Artikel zu Spiel/Teams (Abfrage ok)",fr:"0 article sur ce match/ces équipes (recherche OK)",it:"0 articoli su partita/squadre (ricerca ok)",ru:"0 статей о матче/командах (запрос выполнен)",th:"ไม่มีบทความเกี่ยวกับนัด/ทีมนี้ (ค้นหาปกติ)",hi:"इस मैच/टीम पर 0 लेख (खोज सामान्य)"})+'</div>';   // v740: 정상 조회 0건 + 일반 ESPN만 있을 때 '관련 0건'을 따로 표시(수신 실패와 구분)
     if(gen.length) h+=fbNewsSecT("🌐",tl({en:"All football news",ko:"전체 축구 뉴스",ja:"サッカー全般ニュース",zh:"足球综合新闻",es:"Noticias de fútbol",hi:"संपूर्ण फुटबॉल समाचार",vi:"Tin bóng đá chung",th:"ข่าวฟุตบอลทั่วไป",ru:"Футбольные новости",de:"Fußball-News",fr:"Actus football",it:"Notizie calcio"})+' <span style="font-size:11px;font-weight:600;color:var(--muted,#8a93a3)">· '+tl({en:"general (ESPN), not about this match/team",ko:"종목 일반 기사(ESPN) · 이 경기·팀 기사 아님",ja:"一般記事(ESPN)・この試合/チームの記事ではありません",zh:"综合(ESPN)·非本场/本队",es:"general (ESPN), no de este partido/equipo",hi:"सामान्य (ESPN)",vi:"tin chung (ESPN), không về trận/đội này",th:"ทั่วไป (ESPN)",ru:"общие (ESPN), не об этом матче",de:"allgemein (ESPN), nicht zu diesem Spiel",fr:"général (ESPN), pas sur ce match",it:"generali (ESPN), non su questa partita"})+'</span>')+gen.map(fbNewsCard).join("");
     return h;
   }
   /* v688: '다시 시도'는 서버 대기 시각(retryAt) 전에는 비활성 — 화면에서 반복 호출을 만들지 않음(서버도 같은 보호로 Google 호출 차단). 시각이 지나면 자동 활성. */
+  /* v740 (12/7 뉴스): 대기 안내 '약 N분 후 자동 재시도 · 베트남 13:21'. 남은 분은 절대 시각 차이라 한국·베트남 등 어느 기기에서도 같고, 시각만 선택 시간대로 표시. */
+  function tzPlace(tz){ tz=String(tz||""); var m={"Asia/Ho_Chi_Minh":{ko:"베트남",en:"Vietnam",vi:"Việt Nam",ja:"ベトナム",zh:"越南"},"Asia/Saigon":{ko:"베트남",en:"Vietnam",vi:"Việt Nam",ja:"ベトナム",zh:"越南"},"Asia/Seoul":{ko:"한국",en:"Korea",vi:"Hàn Quốc",ja:"韓国",zh:"韩国"},"Asia/Tokyo":{ko:"일본",en:"Japan",vi:"Nhật Bản",ja:"日本",zh:"日本"},"UTC":{ko:"UTC",en:"UTC"},"Etc/UTC":{ko:"UTC",en:"UTC"},"Europe/London":{ko:"영국",en:"UK"},"America/New_York":{ko:"미국 동부",en:"US East"}}[tz];
+    if(m)return tl(m); var c=tz.split("/").pop().replace(/_/g," "); return c||tz; }
+  function fbNewsWaitTxt(ra,now){ now=now||Date.now(); var n=Math.max(1,Math.ceil((ra-now)/60000)); var hm=""; var o={hour:"2-digit",minute:"2-digit",hour12:false};
+    try{ if(TZ)o.timeZone=TZ; hm=new Date(ra).toLocaleTimeString("en-GB",o); }catch(e){ delete o.timeZone; hm=new Date(ra).toLocaleTimeString("en-GB",o); }
+    var pl=tzPlace((typeof TZ!=="undefined"&&TZ)||""); var w=tl({en:"Auto-retry in about {n} min",ko:"약 {n}분 후 자동 재시도",ja:"約{n}分後に自動再試行",zh:"约{n}分钟后自动重试",es:"Reintento automático en ~{n} min",hi:"लगभग {n} मिनट में स्वतः पुनः प्रयास",vi:"Tự động thử lại sau khoảng {n} phút",th:"ลองใหม่อัตโนมัติในอีกประมาณ {n} นาที",ru:"Автоповтор примерно через {n} мин",de:"Automatischer Neuversuch in ca. {n} Min.",fr:"Nouvel essai auto dans ~{n} min",it:"Nuovo tentativo automatico tra ~{n} min"}).replace("{n}",n);
+    return w+" · "+(pl?pl+" ":"")+hm; }
+  /* v740: 이미 받은 관련 기사 유지 — 같은 경기·언어 화면(data-news-key)에서 성공으로 받은 구역 기사를 기억해 두고,
+     다음 조회가 그 구역을 실패로 돌려주면 지우지 않고 '이전에 받은 기사'로 계속 표시. 정상 조회 0건(실패 아님)은 기억한 기사로 채우지 않음. */
+  var _fbnKeep={};
+  function fbnKeepMerge(key,j,secs){ if(!key)return j; var k=_fbnKeep[key]||(_fbnKeep[key]={}); j=j||{}; j.status=j.status||{}; j.fetchedAt=j.fetchedAt||{};
+    secs.forEach(function(sc){ var a=j[sc]||[]; if(a.length){ if(j.status[sc]!=="stale"||!k[sc]) k[sc]={items:a.slice(),at:(j.status[sc]==="stale"&&j.fetchedAt[sc])?Date.parse(j.fetchedAt[sc])||Date.now():Date.now()}; }
+      else if(k[sc]&&k[sc].items.length&&(j.status[sc]==="failed"||j.ok===false)){ j[sc]=k[sc].items.slice(); j.status[sc]="stale"; j.fetchedAt[sc]=new Date(k[sc].at).toISOString(); j._kept=(j._kept||0)+1; } });
+    return j; }
   function fbNewsBindRetry(box,fn){ if(!box||!fn)return; box.querySelectorAll(".fbn-retry").forEach(function(b){
     var ra=Date.parse(b.getAttribute("data-retry-at")||"")||0, label=b.textContent;
     var arm=function(){ b.disabled=false; b.textContent=label; };
-    if(ra>Date.now()){ b.disabled=true; b.textContent=fbNewsTime(new Date(ra).toISOString())+" "+tl({en:"retry after",ko:"이후 다시 시도",ja:"以降に再試行",zh:"之后重试",es:"reintentar después",hi:"के बाद पुनः प्रयास",vi:"thử lại sau",th:"ลองใหม่หลัง",ru:"повтор после",de:"danach erneut",fr:"réessayer après",it:"riprova dopo"});
-      var tm=setTimeout(function(){ if(b.isConnected)arm(); }, Math.min(ra-Date.now()+500, 3600e3)); if(tm&&tm.unref)tm.unref(); }
+    if(ra>Date.now()){ b.disabled=true; b.textContent=(typeof fbNewsWaitTxt==="function")?fbNewsWaitTxt(ra):(fbNewsTime(new Date(ra).toISOString())+" "+tl({en:"retry after",ko:"이후 다시 시도"})); b.setAttribute("data-wait","1");   // v740: '약 N분 후 자동 재시도 · 베트남 13:21'(30초마다 남은 분 갱신)
+      var iv=setInterval(function(){ if(!b.isConnected||Date.now()>=ra){ clearInterval(iv); return; } if(typeof fbNewsWaitTxt==="function")b.textContent=fbNewsWaitTxt(ra); },30000);
+      var tm=setTimeout(function(){ clearInterval(iv); if(b.isConnected){ b.removeAttribute("data-wait"); arm(); } }, Math.min(ra-Date.now()+500, 3600e3)); if(tm&&tm.unref)tm.unref(); }
     b.onclick=function(e){ e.preventDefault(); if(b.disabled)return; if((Date.parse(b.getAttribute("data-retry-at")||"")||0)>Date.now())return; b.disabled=true; fn(); };
   }); if(typeof fbNewsAuto==="function")fbNewsAuto(box,fn); }
   /* v736 (뉴스 자동 복구): 조회 실패 안내가 떠 있는 동안 새로고침 없이 자동으로 다시 조회.
@@ -9599,7 +9636,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     return fetch(url,{headers:{"accept":"application/json"},cache:"no-store"}).then(function(r){ if(!r.ok)throw 0; return r.json(); })
       .then(function(j){
         if(j&&j.needKey) return { error:true, needKey:true, games:[], count:0, _demo:false }; // 키 미설정 → 오류(예시 아님)
-        var _gs=(j&&j.games)||[]; regGamesKo(_gs);
+        var _gs=(j&&j.games)||[]; regGamesKo(_gs); if(sport==="hockey"&&typeof hkyForfeitNorm==="function") _gs.forEach(hkyForfeitNorm);   // v740: 몰수승 → 종료(라이브 제외)
         return { games:_gs, count:(j&&j.count)||0, src:(j&&j.src)||null, ageSec:(j&&j.ageSec!=null?j.ageSec:null), delayed:false, _demo:false };
       }).catch(function(){ return { error:true, games:[], count:0, _demo:false }; }); // 조회 실패 → 오류(예시 아님)
   }
@@ -9814,7 +9851,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(!fresh)return;
       // 최신 라이브 필드만 복사(단일 최신 상태 기준) — 점수 감소도 공급사 정정으로 반영(I06)
       var _fbWasSch=(sport==="football"&&stateOf(g)==="scheduled");   // v734
-      var _copyKeys=["hs","as","status","statusLong","state","endNote","period","timer","timerSec","timerUpd","timerRun","elapsed","neutral","setScores","livePts","inningHalf","curInning","bso","bases","box","homeFouls","awayFouls","periodLabel","isHalves","ftTs","ftBase","ftRun","ftCap","homeLogo","awayLogo","league","country"];
+      var _copyKeys=["hs","as","status","statusLong","state","endNote","period","timer","timerSec","timerUpd","timerRun","elapsed","neutral","setScores","livePts","inningHalf","curInning","bso","bases","box","homeFouls","awayFouls","periodLabel","isHalves","ftTs","ftBase","ftRun","ftCap","homeLogo","awayLogo","league","country","forfeitWinner"];
       // 🏐 진행 중 배구(ts)는 세트 점수·승수를 detail_live(syncVolleyLive)가 단독 관리 → diary(지연 캐시)가 최신값을 덮어쓰지 않도록 제외.
       var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&(stateOf(g)==="live"||(g._vbEnded&&fresh.state==="live")));
       var _vbHold=(sport==="volleyball"&&g._vbEnded&&fresh.state==="live");   // v735: 실시간 종료 확인 후 늦은 목록의 '진행 중'으로 되돌리지 않음
