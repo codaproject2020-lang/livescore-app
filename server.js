@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v740';
+const APP_VERSION = 'v741';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -1113,9 +1113,15 @@ async function _gnDnsCheck() {   // 시간초과 원인 분리용 — 같은 시
 }
 /* v694 (6차 R01): 선택 언어 → Google News 판(언어/지역). 미지정('')은 종전과 같은 한국어 판(기존 호출·캐시 호환). */
 function _gnLocParams(loc) {
-  const M = { ko: 'hl=ko&gl=KR&ceid=KR:ko', ja: 'hl=ja&gl=JP&ceid=JP:ja', en: 'hl=en-US&gl=US&ceid=US:en', es: 'hl=es-419&gl=MX&ceid=MX:es-419', fr: 'hl=fr&gl=FR&ceid=FR:fr', de: 'hl=de&gl=DE&ceid=DE:de', it: 'hl=it&gl=IT&ceid=IT:it', vi: 'hl=vi&gl=VN&ceid=VN:vi', th: 'hl=th&gl=TH&ceid=TH:th', ru: 'hl=ru&gl=RU&ceid=RU:ru', hi: 'hl=hi&gl=IN&ceid=IN:hi', zh: 'hl=zh-TW&gl=TW&ceid=TW:zh-Hant' };
+  const M = { esES: 'hl=es&gl=ES&ceid=ES:es', ko: 'hl=ko&gl=KR&ceid=KR:ko', ja: 'hl=ja&gl=JP&ceid=JP:ja', en: 'hl=en-US&gl=US&ceid=US:en', es: 'hl=es-419&gl=MX&ceid=MX:es-419', fr: 'hl=fr&gl=FR&ceid=FR:fr', de: 'hl=de&gl=DE&ceid=DE:de', it: 'hl=it&gl=IT&ceid=IT:it', vi: 'hl=vi&gl=VN&ceid=VN:vi', th: 'hl=th&gl=TH&ceid=TH:th', ru: 'hl=ru&gl=RU&ceid=RU:ru', hi: 'hl=hi&gl=IN&ceid=IN:hi', zh: 'hl=zh-TW&gl=TW&ceid=TW:zh-Hant' };
   return M[String(loc || 'ko')] || M.en;
 }
+/* v741 (12/7 2차 ② 히혼–그라나다 0건): 한국어 화면은 Google 한국판만 검색 → 스페인 현지 매체 기사는 처음부터 받지 못함(코드 경로 확인).
+   리그 국가의 현지판에서 '이번 경기' 기사만 1회 추가 검색(두 팀 핵심 이름 동시 언급 기사만 채택, 15분 캐시·요청 재사용 적용). */
+function _fbLocalLoc(league) { const l = String(league || ''); if (/spanish|la ?liga|segunda|copa del rey/i.test(l)) return 'esES'; if (/italian|serie [abc]\b|coppa italia/i.test(l)) return 'it'; if (/french|ligue [12]|coupe de france/i.test(l)) return 'fr'; if (/bundesliga|german|dfb/i.test(l)) return 'de'; if (/english|premier league|championship|fa cup|efl/i.test(l)) return 'en'; return ''; }
+const _FB_GENERIC_TOK = new Set(['fc', 'cf', 'cd', 'sd', 'ad', 'ud', 'sc', 'ac', 'as', 'ss', 'us', 'rc', 'afc', 'real', 'club', 'de', 'la', 'el', 'calcio', 'balompie', 'sad', 'futbol', 'football', 'acd', 'virtus', 'sv', 'vfb', 'vfl', 'tsg', '07', '1899', 'ogc', 'olympique', 'stade', 'hotspur', 'sporting', 'hellas', 'inter', 'racing', 'deportivo', 'united', 'city', 'athletic', 'atletico']);
+function _fbCoreName(name) { const toks = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(t => t.length >= 3 && !_FB_GENERIC_TOK.has(t)); if (!toks.length) return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); return toks[toks.length - 1]; }   // 구단명 마지막 고유어(대개 도시명): Sporting Gijon→gijon, Granada CF→granada
+function _fbHasCore(it, core) { const tx = ((it.title || '') + ' ' + (it.desc || '')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return new RegExp('(^|[^a-z])' + core.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)').test(tx); }
 /* v694: 화면 언어가 한국어가 아니면 한글 검색어(구단 한글명·한글 별칭·한글 리그명)를 빼서 해당 언어 판 기사만 찾음. 남는 검색어가 없으면 원래 목록 유지(0건 방지). */
 function _fbTermsForLang(terms, lang) {
   if (!lang || lang === 'ko') return terms;
@@ -1220,7 +1226,7 @@ async function _gnFallback(q, loc, hit, why, ck) {
 /* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
 function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
 function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, levelAt: _gnLevelAt ? new Date(_gnLevelAt).toISOString() : null, lastOkAt: _gnLastOkAt ? new Date(_gnLastOkAt).toISOString() : null, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐) — 단 원문 주소·대표 이미지는 파일+DB 보존(v710)', mediaStore: (function(){ let r=0,o=0; for (const [,c] of _glResolveCache) if (c&&c.v&&c.v.via==='publisher') r++; for (const [,c] of ogCache) if (c&&c.img) o++; return { resolved: r, images: o, restored: _nmLoaded }; })() }; }
-app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10) }); });
+app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10), fbTrace: (typeof _fbnTraceLog !== 'undefined' ? _fbnTraceLog.slice(-10) : []), respReuse: (typeof _fbnResp !== 'undefined' ? _fbnResp.size : 0) }); });   // v741: 경기 개요 뉴스 단계 기록·재사용 응답 수
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
 // 관련성: 제목/요약에 팀 용어가 '경계 있는 토큰'으로 등장할 때만 직접 기사로 인정.
@@ -1322,6 +1328,21 @@ function _teamNews(items, teamTerms, refTs) {
     return longHit || _FBCUE_RE.test(txt);
   });
 }
+/* v741 (12/7 2차 ② 뉴스 0건 원인): 경기 개요 팀 기사의 단계별 통과 수와 빠진 기사 표본(제목·날짜·단계)을 남김.
+   외부 호출 없음. 응답 trace + /api/news/diag fbTrace(최근 20건)로 자연 유입만으로 '받았는지 / 어느 단계에서 빠졌는지' 확인. */
+const _fbnTraceLog = [];
+function _fbnTrace(raw, terms, refTs, nowTs) {
+  const st = { received: (raw || []).length }, drop = [];
+  let cur = raw || [];
+  const step = (name, fn) => { const keep = []; cur.forEach(it => { if (fn(it)) keep.push(it); else if (drop.length < 6) drop.push({ stage: name, title: String(it.title || '').slice(0, 90), date: it.ts ? new Date(it.ts).toISOString().slice(0, 10) : '' }); }); cur = keep; st[name] = keep.length; };
+  step('article', _isArticle);
+  step('notYouthWomen', it => !_EXCL_RE.test((it.title || '') + ' ' + (it.desc || '')));
+  step('football', it => _sportOk(it));
+  step('within1y', it => _fresh(it, refTs, 365));
+  step('teamOrCue', it => { const txt = (it.title || '') + ' ' + (it.desc || ''); return terms.some(t => String(t).replace(/\s/g, '').length >= 5 && _relevant({ title: txt }, [[t]])) || _FBCUE_RE.test(txt); });
+  step('within30d', it => !it.ts || ((nowTs || Date.now()) - it.ts) <= 30 * 86400000);
+  return { stages: st, dropped: drop };
+}
 // 같은 사건의 재게시/다른 각도 기사 묶기: 토큰 겹침(자카드) 또는 핵심어(인물·사건) 공유로 판정.
 //   매체별 리워딩·다른 각도의 같은 소식을 1건으로. 다른 프리뷰/결과(핵심어 다름)는 분리 유지.
 const _STOP = new Set(['the', 'and', 'for', 'with', '에서', '경기', '대한', '관련', '위해', '오늘', '선수', '그리고']);
@@ -1422,7 +1443,15 @@ function _urlIdOk(u) {
   return true;
 }
 const _NOTFOUND_RE = /기사를\s*찾을\s*수\s*없|존재하지\s*않는\s*기사|삭제된\s*기사|페이지를\s*찾을\s*수\s*없|요청하신\s*페이지(를|가)|잘못된\s*접근|page\s*not\s*found|404\s*not\s*found|article\s*not\s*found|記事が見つかりません/i;
+/* v741: 원문 주소 해석(기사 1건 = Google 호출 최대 2회)도 검색과 같은 Google 한도를 씀 → ① 같은 기사 동시 해석은 1회 ② 전체 대기 후 확인 요청(시험 검색)이 끝나기 전엔 해석 안 함
+   ③ 한 요청에서 새로 해석하는 기사는 최대 4건(나머지는 Google 기사 주소 그대로 — 눌러서 열 수 있음, 다음 조회 때 이어서 해석). */
 async function _resolveGNews(link) {
+  const _glInflight = _resolveGNews._inf || (_resolveGNews._inf = new Map());
+  const _m0 = /\/(?:articles|read)\/([^?\/]+)/.exec(String(link || '')); const _ik = _m0 ? _m0[1] : '';
+  if (_ik && _glInflight.has(_ik)) return await _glInflight.get(_ik);
+  const _p = _resolveGNews0(link); if (_ik) { _glInflight.set(_ik, _p); _p.finally(() => _glInflight.delete(_ik)).catch(() => {}); }
+  return await _p;
+  async function _resolveGNews0(link) {
   if (!link) return { url: '', ok: false };
   if (!/news\.google\.com\/(rss\/)?(articles|read)/.test(link)) return { url: link, ok: /^https?:/.test(link) };
   const idm = link.match(/\/(?:articles|read)\/([^?\/]+)/); if (!idm) return { url: link, ok: false };
@@ -1431,7 +1460,9 @@ async function _resolveGNews(link) {
   // 폴백: 디코드 실패해도 Google News URL은 사용자 기기에서 발행사로 리다이렉트되므로 클릭 가능하게 둔다.
   const gurl = _gnewsCanon(id, link);
   let out = { url: gurl, ok: true, via: 'gnews' };
-  if (Date.now() < _gn429Until || Date.now() < _gnSearch429Until || Date.now() < _gnGuardPendingUntil || !_gTake('resolve')) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }   // v680: Google 429 직후 보류 · v688: 검색 차단 중·호출 한도 초과 시에도 원문해석 호출 안 함(공통 보호)
+  if (_gnSearch429Until > 0 || (typeof _gnProbe !== 'undefined' && _gnProbe)) return out;   // v741: 전체 대기 중이거나 끝난 뒤 시험 검색이 아직 성공하지 않았으면 해석 보류(캐시 안 함 — 회복 후 바로 해석)
+  { const _st = (typeof _gnAls !== 'undefined') ? _gnAls.getStore() : null; if (_st) { _st.resN = (_st.resN || 0) + 1; if (_st.resN > 4) return out; } }   // v741: 요청당 새 해석 최대 4건
+  if (Date.now() < _gn429Until || Date.now() < _gnGuardPendingUntil || !_gTake('resolve')) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }   // v680: Google 429 직후 보류 · v688: 검색 차단 중·호출 한도 초과 시에도 원문해석 호출 안 함(공통 보호)
   try {
     // 1) 기사 페이지에서 서명(data-n-a-sg)·타임스탬프(data-n-a-ts) 추출 (정식 /articles/ 경로)
     const ctrl1 = new AbortController(); const to1 = setTimeout(() => ctrl1.abort(), 5000);
@@ -1461,6 +1492,7 @@ async function _resolveGNews(link) {
   _glResolveCache.set(ck, { t: Date.now(), v: out });
   if (out.via === 'publisher' && typeof _nmSave === 'function') _nmSave();   // v710: 정상 원문 주소만 저장
   return out;
+  }
 }
 // 동시 해결(최대 8건 병렬 배치)로 지연 억제. 캐시 후엔 즉시.
 // v674: 기사 썸네일 — Google News RSS에는 이미지 URL이 없음(포항-광주 표본 전부 공란 확인).
@@ -1508,7 +1540,28 @@ async function _resolveList(items) {
   _linkVerdict(arr);
   return arr;
 }
-app.get('/api/footballnews', async (req, res) => {
+/* v741 (12/7 2차 ① 뉴스 검색 횟수): 같은 조건의 축구 뉴스 요청은 한 번만 만들고 결과를 재사용.
+   - 동시에 들어온 같은 요청(여러 사용자·재진입)은 먼저 들어온 요청의 결과를 그대로 받음(외부 검색·원문 해석 0회).
+   - 완성된 응답은 3분 재사용. 일부 실패·이전 기사 응답은 서버 재시도 시각까지만(최대 2분) 재사용 → 대기 중 반복 조회 없음.
+   근거 — 운영 12/7 09:15Z: 5분간 Google 호출 12건(검색 6·원문 해석 6, 모두 축구 경기 개요)만으로 429 차단. */
+const _fbnResp = new Map(), _fbnInflight = new Map();
+function _fbnWrap(handler) {
+  return async (req, res) => {
+    const rk = 'fbn|' + JSON.stringify(Object.keys(req.query || {}).sort().map(k => [k, String(req.query[k])]));
+    const hit = _fbnResp.get(rk);
+    if (hit && Date.now() < hit.until) { res.set('Cache-Control', hit.cc || 'no-store'); return res.json(Object.assign({}, hit.body, { reused: 'cache' })); }
+    const inf = _fbnInflight.get(rk);
+    if (inf) { const b = await inf.catch(() => null); if (b) { res.set('Cache-Control', 'no-store'); return res.json(Object.assign({}, b, { reused: 'inflight' })); } }
+    let done; const p = new Promise(r => { done = r; }); _fbnInflight.set(rk, p);
+    const json0 = res.json.bind(res); let sent = null;
+    res.json = o => { sent = o; try { const sts = Object.values((o && o.status) || {}); const bad = sts.some(v => v === 'failed' || v === 'stale');
+        const ttl = (!o || o.ok === false || res.statusCode >= 400) ? 0 : (bad ? Math.max(0, Math.min(120e3, (Date.parse(o.retryAt || '') || 0) - Date.now())) : 180e3);
+        if (ttl > 0) { _fbnResp.set(rk, { until: Date.now() + ttl, body: o, cc: res.get('Cache-Control') }); if (_fbnResp.size > 400) _fbnResp.delete(_fbnResp.keys().next().value); } } catch (e) {}
+      return json0(o); };
+    try { await handler(req, res); } finally { _fbnInflight.delete(rk); done(sent); }
+  };
+}
+app.get('/api/footballnews', _fbnWrap(async (req, res) => {
   _gnAls.enterWith({ origin: 'footballnews:' + String(req.query.mode || 'team').slice(0, 10) });
   res.set('Cache-Control', 'public, max-age=300');
   res.set('X-Naver-Ready', (process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) ? '1' : '0');   // v676: 키 값은 노출하지 않고 설정 여부만
@@ -1566,7 +1619,9 @@ app.get('/api/footballnews', async (req, res) => {
         if (_mentionsLoose(it, oppT)) return true;                                   // 상대팀 명시(종전 로직)
         return _PREVIEW_RE.test(tx) && _inMatchWin(it, matchTs) && (_lgHit(tx, lgPromo) || _mentionsLoose(it, oppT));   // 프리뷰+창+대회명(본문-only 경기 명시 보완)
       };
-      const vsCand = rawVs.filter(it => _relevant(it, [teamTerms]) || _relevant(it, [oppTerms]));
+      let _locVs = []; const _locL = _fbLocalLoc(league);
+      if (_locL && _locL.replace(/ES$/, '') !== (gl || 'ko')) { try { const cA = _fbCoreName(team), cB = _fbCoreName(opp); if (cA && cB && cA !== cB) { const rawLoc = await _gnewsSearch('"' + cA + '" "' + cB + '"', _locL); _locVs = rawLoc.filter(it => _fbHasCore(it, cA.toLowerCase()) && _fbHasCore(it, cB.toLowerCase())); _locVs.forEach(it => { it._localEd = _locL; }); } } catch (e) {} }   // v741: 리그 현지판 이번 경기 기사
+      const vsCand = rawVs.filter(it => _relevant(it, [teamTerms]) || _relevant(it, [oppTerms])).concat(_locVs);
       const promoH = rawH.filter(it => _promote(it, oppTerms));
       const promoA = rawA.filter(it => _promote(it, teamTerms));
       // v677: 경기 전(프리뷰·은퇴식 등)과 경기 후 기사를 나눠 각각 상한 — 경기 후 기사가 늘면서 상위 6개에서 신광훈 은퇴식(11/24) 기사가 밀려나던 원인
@@ -1589,6 +1644,7 @@ app.get('/api/footballnews', async (req, res) => {
       const _hk = new Set(home.map(x => _fbNorm(x.title).slice(0, 48))), _hl = new Set(home.map(x => x.link).filter(Boolean));
       const away = _dedupStory(_teamNews(_dedup([...rawA, ..._espnFor(oppTerms, opp)]), Array.from(new Set([...oppTerms, ..._enAl(opp)])), matchTs), _ignW).filter(it => !inTm(it) && !_hk.has(_fbNorm(it.title).slice(0, 48)) && !(it.link && _hl.has(it.link))).slice(0, 5).map(map);
       _scope(thisMatch, 'match'); _scope(home, 'team'); _scope(away, 'team');
+      let _trace = null; try { _trace = { at: new Date().toISOString(), match: (team + ' – ' + opp).slice(0, 80), lang, home: _fbnTrace(rawH, teamTerms, matchTs, _nowTs), away: _fbnTrace(rawA, oppTerms, matchTs, _nowTs), shown: { thisMatch: thisMatch.length, home: home.length, away: away.length } }; _fbnTraceLog.push(_trace); if (_fbnTraceLog.length > 20) _fbnTraceLog.shift(); } catch (e) {}   // v741
       const stM = { thisMatch: _secSt([rawVs, rawH, rawA], thisMatch), home: _secSt([rawH], home), away: _secSt([rawA], away) };
       const atM = { thisMatch: _secAt([rawVs, rawH, rawA]), home: _secAt([rawH]), away: _secAt([rawA]) };
       if (mode === 'match') {
@@ -1648,7 +1704,7 @@ app.get('/api/footballnews', async (req, res) => {
     const _lf = arr => arr.slice().sort((a, b) => (b.linkOk ? 1 : 0) - (a.linkOk ? 1 : 0));
     send({ ok: true, mode, teamName: lang === 'ko' ? (teamKo || team) : team, lang, leagueName: lang === 'ko' ? (leagueKo || league) : league, direct: _lf(direct), league: _lf(leagueNews), general: generalT, status: stT, fetchedAt: atT });
   } catch (e) { res.set('Cache-Control', 'no-store'); res.json({ ok: false, mode, error: String((e && e.message) || e), direct: [], league: [], h2h: [], home: [], away: [], general: [], status: { all: 'failed' } }); }
-});
+}));
 // 🔎 진단: 축구 뉴스 공급량 확인(원시 건수·관련성 통과·샘플). 운영에서 1회 호출해 표본 확인.
 // 🔎 진단: Google News 링크 1건 해결 — 단계별 상세(어디서 막히는지). verbose=1이면 각 단계 노출.
 app.get('/api/debug/glresolve', async (req, res) => {
@@ -4649,7 +4705,10 @@ async function tsHockeyGames(date, tz) {
       const _stN = (_stL != null && !isNaN(_stL)) ? _stL : Number(m.status_id);   /* v685: 실시간 피드 상태(score[1])가 일정표보다 최신 */
       { const _PER = { 30: 1, 31: 2, 32: 3, 331: 1, 332: 2, 6: 4, 10: 4, 8: 5, 13: 5 }; if (_PER[_stN]) period = _PER[_stN]; }   /* v685: 피리어드는 공식 상태코드로 — 종전 timer[1](피리어드 아님)을 써서 2P 경기가 '1P'로 표시 */
       const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
-      const _ff = (TS_HKY_FORFEIT.has(_stN) || TS_HKY_FORFEIT.has(Number(m.status_id))) && hs != null && as != null && hs !== as && !setScores;   // v740: 몰수승 확정
+      /* v741 (2차 ④ '코드 27만 보고 확정 금지'): 몰수승은 네 근거가 모두 맞을 때만 — ① 상태 27 ② 승패가 갈린 점수 ③ 피리어드 점수 없음 ④ 실시간 기록에 득점 사건 없음 + 예정 시작 시각이 지남 */
+      const _noGoalEv = !(lv && Array.isArray(lv.incidents) && lv.incidents.some(ic => ic && (ic.type === 2 || ic.type === 9)));
+      const _started = !!(m.match_time && m.match_time * 1000 <= Date.now());
+      const _ff = (TS_HKY_FORFEIT.has(_stN) || TS_HKY_FORFEIT.has(Number(m.status_id))) && hs != null && as != null && hs !== as && !setScores && _noGoalEv && _started;
       if (_ff) { state = 'finished'; period = null; timerSec = null; timerRun = 0; }
       const deadNoPlay = !inLive && _noPlay && ((TS_HKY_NOPLAY.has(_stN) && _stN !== 15 && _stN !== 99) || (_stN === 1 && state === 'finished'));
       if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지

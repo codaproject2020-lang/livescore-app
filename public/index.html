@@ -1892,7 +1892,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   /* v740 (12/7 하키 몰수승): 서버가 몰수승을 확정하면 endNote 'FF'. 이전 서버 응답(상태 27이 진행 중으로 오던 v739)도 화면에서 같은 조건으로 정리:
      하키 · 공급 상태 27 · 승패가 갈린 점수 · 피리어드 점수 없음 → 종료(몰수승), 라이브 목록 제외, 시계·피리어드 숨김. */
   function isHkyForfeit(g){ if(!g)return false; if(g.endNote==="FF")return true;
-    return (g.sport==="hockey"||(!g.sport&&typeof S!=="undefined"&&S&&S.sport==="hockey"))&&String(g.statusLong||"")==="27"&&g.hs!=null&&g.as!=null&&+g.hs!==+g.as&&!(g.setScores&&g.setScores.length); }
+    return (g.sport==="hockey"||(!g.sport&&typeof S!=="undefined"&&S&&S.sport==="hockey"))&&String(g.statusLong||"")==="27"&&g.hs!=null&&g.as!=null&&+g.hs!==+g.as&&!(g.setScores&&g.setScores.length)&&!(g.date&&Date.parse(g.date)>Date.now()); }   // v741: 시작 전이면 판정 안 함
   function hkyForfeitNorm(g){ if(!isHkyForfeit(g))return g; g.state="finished"; g.endNote="FF"; g.status=""; g.period=null; g.periodLabel=""; g.timer=null; g.timerSec=null; g.timerRun=0; if(!g.forfeitWinner)g.forfeitWinner=(+g.hs>+g.as)?"home":"away"; return g; }
   function hkyFfLabel(){ return tl({en:"Forfeit",ko:"몰수승",ja:"不戦勝",zh:"弃权胜",es:"Victoria por forfeit",hi:"फ़ोरफ़िट जीत",vi:"Thắng xử",th:"ชนะบาย",ru:"Техническая победа",de:"Forfait-Sieg",fr:"Victoire par forfait",it:"Vittoria a tavolino"}); }
   function stateOf(g){ if(typeof isHkyForfeit==="function"&&isHkyForfeit(g))return "finished"; return g.state|| (g.hs!=null?"live":"scheduled"); }
@@ -3486,14 +3486,22 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     // 그룹 순위 = 소속 경기의 최저(=최상위) effLeagueRank. '국제 친선'이라도 전부 U16이면 1300으로 하단.
     function grpRank(grp){ var best=9999; grp.games.forEach(function(g){ var r=effLeagueRank(g.sport||S.sport,g); if(r<best)best=r; }); return best; }
     function grpSt(grp){ var b=9; grp.games.forEach(function(g){ var s=stateOf(g); var v=s==="live"?0:(s==="scheduled"?1:2); if(v<b)b=v; }); return b; }
+    function fbDeadG(g){ return !!(g&&(g.noPlay||g.abnStatus||isDeadGame(g))); }
+    function fbGrpDead(grp){ return grp.games.length>0&&grp.games.every(fbDeadG); }
+    function fbGrpCls(grp){ var b=9, now=Date.now(); grp.games.forEach(function(g){ if(fbDeadG(g))return; var s=stateOf(g), v; if(s==="live")v=0; else if(s==="finished")v=2; else { var x=g.date?+new Date(g.date):0; v=(x&&x-now<=UNI_SOON_MS)?1:3; } if(v<b)b=v; }); return b; }
+    function fbGrpLastT(grp){ var t=0; grp.games.forEach(function(g){ if(stateOf(g)==="finished"&&!fbDeadG(g)){ var x=g.date?+new Date(g.date):0; if(x>t)t=x; } }); return t; }
     function grpT(grp){ var t=1e15; grp.games.forEach(function(g){ var s=stateOf(g); if(s==="finished")return; var x=g.date?+new Date(g.date):0; if(x&&x<t)t=x; }); return t; }
     // v731: 축구 탭은 대회 단계(fbTier) → 진행 중 → 곧 시작 → 모두 종료 순. 주요 빅매치가 든 리그(1.0)를 맨 위로. 고정 리그는 호출부에서 맨 위(기존).
     var _fbT=null;
-    if((S.sport==="football")&&groups.length){ var _big=null; try{ var _sb=pickSportBig(list); if(_sb&&_sb.mode!=="none"&&_sb.list&&_sb.list[0]&&stateOf(_sb.list[0])!=="finished")_big=_sb.list[0]; }catch(e){}
-      _fbT=function(grp){ var best=99; grp.games.forEach(function(g){ var t=(_big&&g===_big)?1.0:fbTier(g); if(t<best)best=t; }); return best; }; }   // v732: 스타 소속팀 가산 제거(대회 순위대로)
+    if((S.sport==="football")&&groups.length){ var _big=null; try{ var _sb=pickSportBig(list); if(_sb&&_sb.mode!=="none"&&_sb.list&&_sb.list[0])_big=_sb.list[0]; }catch(e){}   // v741: 실제 선정된 빅매치(화면 대표 카드와 같은 경기)
+      _fbT=function(grp){ var best=99; grp.games.forEach(function(g){ var t=(_big&&g===_big)?0.5:fbTier(g);   /* v741: 빅매치 리그가 같은 ① 등급 리그보다도 먼저 */ if(t<best)best=t; }); return best; }; }   // v732: 스타 소속팀 가산 제거(대회 순위대로)
     groups.sort(function(a,b){
-      if(_fbT){ var fa0=grpSt(a)===2?1:0, fb0=grpSt(b)===2?1:0; if(fa0!==fb0)return fa0-fb0;   // v732: 모두 끝난 리그는 진행 중 리그 전부보다 아래(고정 리그는 호출부에서 맨 위)
-        var fa=_fbT(a),fb=_fbT(b); if(fa!==fb)return fa-fb; var s1=grpSt(a),s2=grpSt(b); if(s1!==s2)return s1-s2; var t1=grpT(a),t2=grpT(b); if(t1!==t2)return t1-t2; }
+      if(_fbT){ /* v741 (12/7 2차 ③ 축구 '전체' 순서): 고정 리그(호출부) → 실제 선정 빅매치 리그 → 합의한 대회 순위(fbTier).
+          같은 등급 안에서는 진행 중 → 곧 시작(1시간 이내) → 최근 종료 → 나머지 예정. 연기·취소만 있는 리그는 자동 정렬 맨 아래.
+          종전(v732): '모두 끝난 리그'를 등급과 관계없이 진행·예정 리그 전부 아래로 → 라리가·세리에 A 결과가 하위 리그 예정·연기 경기보다 뒤로 밀렸음. */
+        var da=fbGrpDead(a)?1:0, db=fbGrpDead(b)?1:0; if(da!==db)return da-db;
+        var fa=_fbT(a),fb=_fbT(b); if(fa!==fb)return fa-fb; var s1=fbGrpCls(a),s2=fbGrpCls(b); if(s1!==s2)return s1-s2;
+        if(s1===2){ var e1=fbGrpLastT(a),e2=fbGrpLastT(b); if(e1!==e2)return e2-e1; } else { var t1=grpT(a),t2=grpT(b); if(t1!==t2)return t1-t2; } }
       var ra=grpRank(a),rb=grpRank(b);
       if(ra!==rb)return ra-rb;
       // v662: 배구 같은 우선순위(V리그 남녀부)는 진행 상태 → 시작 시간으로
