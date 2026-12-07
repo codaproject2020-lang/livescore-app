@@ -744,6 +744,7 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .m-list .m-row>*{pointer-events:none}   /* 자식(아이콘·텍스트·›)이 터치를 가로채 '첫 터치 무시'되던 문제 해결 → 칸 전체가 하나의 클릭 영역 */
 .m-list .m-row:last-child{border-bottom:none}
 .m-row .mi{font-size:18px;width:22px;text-align:center}
+.lgp-row{gap:14px}.lgp-fl{width:26px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;border-radius:3px;font-size:31px;line-height:1;box-shadow:0 0 0 1px rgba(0,0,0,.08)}.lgp-nm{flex:1;min-width:0}.lgp-ck{margin-left:auto;color:var(--navy);font-size:20px;font-weight:800;padding-right:4px}   /* v739 언어 목록 */
 .m-row .rv{margin-left:auto;color:var(--muted);font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px}
 .m-row .chev{margin-left:auto;color:#c9d0db;font-size:18px}
 .m-row .rv+.chev{margin-left:8px}
@@ -4455,11 +4456,12 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var box=$("#ovBskStars"); if(!box||!_dt||_dt.g!==g)return; var tk=_dtTok, st=stateOf(g);
     bskSeasonFor(g,function(season){ if(tk!==_dtTok||!$("#ovBskStars"))return;
       var draw=function(bx){ if(tk!==_dtTok)return; var b=$("#ovBskStars"); if(!b)return;
+        var seasonAll=(season||[]).concat((_dt.cache&&_dt.cache.bskRecent)||[]);   // v739: 시즌 기록이 빈 팀은 최근 경기 기록(실제 박스) 평균으로 보완
         var has=bx&&((bx.home||[]).length||(bx.away||[]).length);
         function pick(side,tid){ var roster=has?(bx[side]||[]):null, out=[];
-          var sp=(season||[]).filter(function(p){ return String(p.teamId)===String(tid); }).sort(function(a,b2){ return (b2.ppg||0)-(a.ppg||0); });
+          var sp=seasonAll.filter(function(p){ return String(p.teamId)===String(tid); }).sort(function(a,b2){ return (b2.ppg||0)-(a.ppg||0); });
           sp.forEach(function(p){ if(out.length>=2)return; if(roster){ var r=roster.filter(function(x){ return String(x.id)===String(p.id); })[0]; if(!r)return; out.push({s:p,b:r}); } else out.push({s:p,b:null}); });
-          if(roster&&out.length<2){ roster.slice().sort(function(a,b2){ return (+b2.pts||0)-(+a.pts||0); }).forEach(function(r){ if(out.length>=2||out.some(function(o){return o.b===r;}))return; out.push({s:(season||[]).filter(function(p){return String(p.id)===String(r.id);})[0]||null,b:r}); }); }
+          if(roster&&out.length<2){ roster.slice().sort(function(a,b2){ return (+b2.pts||0)-(+a.pts||0); }).forEach(function(r){ if(out.length>=2||out.some(function(o){return o.b===r;}))return; out.push({s:seasonAll.filter(function(p){return String(p.id)===String(r.id);})[0]||null,b:r}); }); }
           return out; }
         var H=pick("home",g.homeTid), A=pick("away",g.awayTid); if(!H.length&&!A.length){ b.innerHTML=""; return; }
         var Lb={pts:tl({en:"PTS",ko:"득점",ja:"得点",zh:"得分",es:"PTS",hi:"अंक",vi:"Điểm",th:"แต้ม",ru:"Очки",de:"Pkt",fr:"Pts",it:"Punti"}),reb:tl({en:"REB",ko:"리바운드",ja:"リバウンド",zh:"篮板",es:"REB",hi:"रिबाउंड",vi:"Bật bóng",th:"รีบาวด์",ru:"Подборы",de:"Reb",fr:"Reb",it:"Rimb"}),ast:tl({en:"AST",ko:"도움",ja:"アシスト",zh:"助攻",es:"AST",hi:"असिस्ट",vi:"Kiến tạo",th:"แอสซิสต์",ru:"Передачи",de:"Ass",fr:"Pd",it:"Assist"}),min:tl({en:"MIN",ko:"출전 시간",ja:"出場時間",zh:"时间",es:"MIN",hi:"मिनट",vi:"Phút",th:"นาที",ru:"Мин",de:"Min",fr:"Min",it:"Min"}),pf:tl({en:"PF",ko:"파울",ja:"ファウル",zh:"犯规",es:"Faltas",hi:"फाउल",vi:"Lỗi",th:"ฟาวล์",ru:"Фолы",de:"Fouls",fr:"Fautes",it:"Falli"})};
@@ -4467,11 +4469,12 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         var pending=(st==="live")&&(!has||(g.hs!=null&&g.as!=null&&(hpts!==+g.hs||apts!==+g.as)));
         var nv=function(v){ return (v==null||v==="")?"-":v; };
         function cell(o){ var p=o.b||{}, s2=o.s||{}; var nm=p.name||s2.name||""; var pid=String(p.id||s2.id||""); var ph=p.photo||s2.photo||(_bksPh[pid]&&_bksPh[pid]!==1?_bksPh[pid]:""); var pos=s2.pos||p.pos||"";   // v738: 사진 = 박스 → 시즌 기록(선수단 사진) → 선수 번호로 받은 사진
-          var line; if(st==="scheduled"||!o.b){ line=s2.ppg!=null?(tl({en:"Season avg",ko:"시즌 평균",ja:"シーズン平均",zh:"赛季场均",es:"Prom. temporada",hi:"सीज़न औसत",vi:"TB mùa",th:"เฉลี่ยฤดูกาล",ru:"В среднем",de:"Saisonschnitt",fr:"Moy. saison",it:"Media stagione"})+' · '+Lb.pts+' '+nv(s2.ppg)+' · '+Lb.reb+' '+nv(s2.rpg)+' · '+Lb.ast+' '+nv(s2.apg)):'-'; }
+          var line; if(st==="scheduled"||!o.b){ line=s2.ppg!=null?((s2._rec?bksRecLbl(s2.gp):tl({en:"Season avg",ko:"시즌 평균",ja:"シーズン平均",zh:"赛季场均",es:"Prom. temporada",hi:"सीज़न औसत",vi:"TB mùa",th:"เฉลี่ยฤดูกาล",ru:"В среднем",de:"Saisonschnitt",fr:"Moy. saison",it:"Media stagione"}))+' · '+Lb.pts+' '+nv(s2.ppg)+' · '+Lb.reb+' '+nv(s2.rpg)+' · '+Lb.ast+' '+nv(s2.apg)):'-'; }
           else line=Lb.pts+' <b>'+nv(p.pts)+'</b> · '+Lb.reb+' '+nv(p.reb)+' · '+Lb.ast+' '+nv(p.ast)+' · '+Lb.min+' '+nv(p.min)+' · '+Lb.pf+' '+nv(p.pf);
           if(!ph&&pid&&!_bksPh[pid]) _bksNeed.push(pid);
           return '<div class="bks-p" data-pid="'+esc(pid)+'">'+(ph?'<img class="bks-ph" src="'+esc(ph)+'" onerror="bksImgFail(this)">':'<span class="bks-ph ph">🏀</span>')+'<div class="bks-tx"><div class="bks-nm">'+esc(nm)+(pos?' <span class="bks-pos">· '+esc(pos)+'</span>':'')+(p.starter?' <span class="bks-st">'+tl({en:"Starter",ko:"선발",ja:"先発",zh:"首发",es:"Titular",hi:"स्टार्टर",vi:"Đá chính",th:"ตัวจริง",ru:"Старт",de:"Starter",fr:"Titulaire",it:"Titolare"})+'</span>':'')+'</div><div class="bks-ln">'+line+'</div></div></div>'; }
-        var title=st==="scheduled"?tl({en:"Key players · season average",ko:"주요 선수 · 시즌 평균",ja:"注目選手・シーズン平均",zh:"关键球员·赛季场均",es:"Jugadores clave · promedio",hi:"मुख्य खिलाड़ी · सीज़न औसत",vi:"Cầu thủ chính · TB mùa",th:"ผู้เล่นหลัก · เฉลี่ยฤดูกาล",ru:"Ключевые игроки · сезон",de:"Schlüsselspieler · Saison",fr:"Joueurs clés · saison",it:"Giocatori chiave · stagione"})
+        var _allRec=H.concat(A).every(function(o){ return o.s&&o.s._rec; });
+        var title=(st==="scheduled"&&_allRec)?tl({en:"Key players · recent games",ko:"주요 선수 · 최근 경기 평균",ja:"注目選手・直近試合平均",zh:"关键球员·近期场均",es:"Jugadores clave · últimos partidos",hi:"मुख्य खिलाड़ी · हाल के मैच",vi:"Cầu thủ chính · trận gần đây",th:"ผู้เล่นหลัก · เกมล่าสุด",ru:"Ключевые игроки · последние матчи",de:"Schlüsselspieler · letzte Spiele",fr:"Joueurs clés · derniers matchs",it:"Giocatori chiave · ultime partite"}):st==="scheduled"?tl({en:"Key players · season average",ko:"주요 선수 · 시즌 평균",ja:"注目選手・シーズン平均",zh:"关键球员·赛季场均",es:"Jugadores clave · promedio",hi:"मुख्य खिलाड़ी · सीज़न औसत",vi:"Cầu thủ chính · TB mùa",th:"ผู้เล่นหลัก · เฉลี่ยฤดูกาล",ru:"Ключевые игроки · сезон",de:"Schlüsselspieler · Saison",fr:"Joueurs clés · saison",it:"Giocatori chiave · stagione"})
           :(st==="finished"?tl({en:"Key players · final",ko:"주요 선수 · 최종 기록",ja:"注目選手・最終記録",zh:"关键球员·最终数据",es:"Jugadores clave · final",hi:"मुख्य खिलाड़ी · अंतिम",vi:"Cầu thủ chính · chung cuộc",th:"ผู้เล่นหลัก · สถิติสุดท้าย",ru:"Ключевые игроки · итог",de:"Schlüsselspieler · Endstand",fr:"Joueurs clés · final",it:"Giocatori chiave · finale"}):tl({en:"Key players · this game",ko:"주요 선수 · 이번 경기",ja:"注目選手・この試合",zh:"关键球员·本场",es:"Jugadores clave · partido",hi:"मुख्य खिलाड़ी · यह मैच",vi:"Cầu thủ chính · trận này",th:"ผู้เล่นหลัก · เกมนี้",ru:"Ключевые игроки · матч",de:"Schlüsselspieler · Spiel",fr:"Joueurs clés · match",it:"Giocatori chiave · partita"}));
         var h='<div class="dt-sec-t" style="margin-top:14px">⭐ '+title+(pending?' <span class="bks-upd">· '+tl({en:"Updating stats",ko:"기록 갱신 중",ja:"記録更新中",zh:"数据更新中",es:"Actualizando",hi:"आँकड़े अपडेट हो रहे हैं",vi:"Đang cập nhật",th:"กำลังอัปเดต",ru:"Обновление",de:"Wird aktualisiert",fr:"Mise à jour",it:"Aggiornamento"})+'</span>':'')+'</div>'+
           '<div class="bks-wrap"><div class="bks-col"><div class="bks-tm">'+esc(tnTeam(g.home,"basketball")||g.home)+'</div>'+H.map(cell).join("")+'</div><div class="bks-col"><div class="bks-tm">'+esc(tnTeam(g.away,"basketball")||g.away)+'</div>'+A.map(cell).join("")+'</div></div>';
@@ -4480,7 +4483,21 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         if(_bksNeed.length){ var need=_bksNeed.filter(function(x,i,a){return a.indexOf(x)===i;}); _bksNeed=[]; need.forEach(function(x){ _bksPh[x]=1; });
           fetch("/api/players/photos?sport=basketball&ids="+encodeURIComponent(need.join(","))).then(function(r){return r.json();}).then(function(j){ var ph=(j&&j.photos)||{}, got=0; need.forEach(function(x){ if(ph[x]){ _bksPh[x]=ph[x]; got++; } }); if(got&&tk===_dtTok) draw(_bksLast); }).catch(function(){ need.forEach(function(x){ if(_bksPh[x]===1) delete _bksPh[x]; }); }); } };
       bskBox(g,function(bx){ _bksLast=bx; draw(bx); });
+      // v739 (후속 1): 공급사 시즌 선수 기록이 0행인 팀(운영 12/7 실측: NBA 시즌 player stats 0행)은 그 팀 최근 경기 3개 실제 박스로 평균을 만들어 늦게라도 자동 반영
+      var _need=[g.homeTid,g.awayTid].filter(function(t){ return t&&!(season||[]).some(function(p){ return String(p.teamId)===String(t); }); });
+      if(_need.length) bskRecentForm(g,_need,function(){ if(tk===_dtTok) draw(_bksLast); });
     }); }
+  /* v739: 최근 경기 평균(시즌 기록 미수신 팀 전용). 팀 최근 경기 목록(teamrecent, 같은 대회) → 최근 3경기 박스(/api/basketball/lineup) → 선수별 평균(출전 경기만). 값을 만들지 않음. */
+  function bksRecLbl(n){ return tl({en:"Last "+n+" games avg",ko:"최근 "+n+"경기 평균",ja:"直近"+n+"試合平均",zh:"近"+n+"场场均",es:"Prom. últimos "+n,hi:"पिछले "+n+" मैच औसत",vi:"TB "+n+" trận gần đây",th:"เฉลี่ย "+n+" เกมล่าสุด",ru:"Средн. за "+n+" матча",de:"Schnitt letzte "+n,fr:"Moy. "+n+" derniers",it:"Media ultime "+n}); }
+  function bskRecentForm(g,tids,cb){ _dt.cache=_dt.cache||{}; var c=_dt.cache; if(c.bskRecentP)return c.bskRecentP.then(cb,function(){});
+    c.bskRecentP=bskRecFetch(g).then(function(j){ if(!j||!j.found)return; var jobs=[];
+      tids.forEach(function(tid){ var arr=String(tid)===String(g.homeTid)?((j.home||{}).games||[]):((j.away||{}).games||[]);
+        var same=arr.filter(function(m){ return !g.leagueId||!m.compId||String(m.compId)===String(g.leagueId); }); if(same.length)arr=same;
+        arr.slice(0,3).forEach(function(m){ jobs.push(fetch("/api/basketball/lineup?id=ts"+encodeURIComponent(String(m.id).replace(/^ts/,""))).then(function(r){return r.json();}).then(function(bx){ return {tid:tid,side:String(m.homeId)===String(tid)?"home":"away",bx:bx}; },function(){ return null; })); }); });
+      return Promise.all(jobs).then(function(rs){ var acc={};
+        rs.forEach(function(x){ if(!x||!x.bx)return; (x.bx[x.side]||[]).forEach(function(p){ if(!p||!p.id||!(+p.min>0))return; var a=acc[p.id]||(acc[p.id]={id:p.id,name:p.name,photo:p.photo||"",teamId:x.tid,gp:0,pts:0,reb:0,ast:0,_rec:true}); a.gp++; a.pts+=(+p.pts||0); a.reb+=(+p.reb||0); a.ast+=(+p.ast||0); if(!a.photo&&p.photo)a.photo=p.photo; }); });
+        c.bskRecent=Object.keys(acc).map(function(k){ var a=acc[k], r1=function(v){ return Math.round(v/a.gp*10)/10; }; return {id:a.id,name:a.name,photo:a.photo,teamId:a.teamId,gp:a.gp,ppg:r1(a.pts),rpg:r1(a.reb),apg:r1(a.ast),_rec:true}; }); }); });
+    c.bskRecentP.then(cb,function(){}); return c.bskRecentP; }
   var _bksPh={}, _bksNeed=[], _bksLast=null;   // v738: 주요 선수 사진(선수 번호 → 주소). 1=요청 중
   /* v738: 사진 주소는 있는데 이미지 로딩이 실패한 경우 — 주소 누락과 구분해 기록하고 🏀 표시 */
   function bksImgFail(im){ try{ var c=im.closest(".bks-p"); window.__bksImgFail=(window.__bksImgFail||0)+1; if(c)c.setAttribute("data-imgfail","1"); var sp=document.createElement("span"); sp.className="bks-ph ph"; sp.textContent="🏀"; im.replaceWith(sp); }catch(e){ im.remove(); } }
@@ -9646,7 +9663,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   }
   function openLangPicker(){
     var o=overlay("ovLang");
-    var rows=LANGS.map(function(l){ return '<div class="m-row" data-l="'+l+'" style="cursor:pointer">'+(l===LANG?'<span class="mi">✓</span>':'<span class="mi" style="opacity:0">•</span>')+LANGNAMES[l]+'</div>'; }).join("");
+    // v739 (후속 3): 승인 시안 — 언어명 왼쪽에 상단 버튼과 같은 국기(26×18), 선택한 행 오른쪽에만 ✓. 순서·전환 동작은 그대로.
+    var rows=LANGS.map(function(l){ return '<div class="m-row lgp-row'+(l===LANG?' on':'')+'" data-l="'+l+'" style="cursor:pointer"><span class="lgp-fl" aria-hidden="true">'+(LANGFLAG[l]||"🌐")+'</span><span class="lgp-nm">'+LANGNAMES[l]+'</span>'+(l===LANG?'<span class="lgp-ck" aria-label="selected">✓</span>':'')+'</div>'; }).join("");
     o.innerHTML='<div class="dt-bar"><button class="bk" id="lgpBack">‹</button><div class="ti">'+t("langLabel")+'</div></div><div class="dt-body m-list">'+rows+'</div>';
     $("#lgpBack").onclick=function(){ closeOverlay("ovLang"); };
     o.querySelectorAll("[data-l]").forEach(function(r){ r.onclick=function(){ setLangV(r.dataset.l); closeOverlay("ovLang"); applyI18n(); }; });

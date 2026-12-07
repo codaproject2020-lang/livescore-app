@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v738';
+const APP_VERSION = 'v739';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -8914,6 +8914,8 @@ app.get('/api/basketball/seasonstats', async (req, res) => {
       tsFetch('/basketball/season/recent/team/stats', { uuid: sid }, 1800e3, 12000).catch(() => null)
     ]);
     let P = (pr && Array.isArray(pr.results)) ? pr.results : [], T = (tr && Array.isArray(tr.results)) ? tr.results : [];
+    // v739 (후속 1): 공급사 시즌 선수 기록 수신 상태(행 수·코드·오류) — 0행이면 화면이 최근 경기 기록으로 대체하고, 원인 확인용으로 응답에 남김
+    const playerSrc = { rows: P.length, code: pr && pr.code != null ? pr.code : null, err: pr ? String(pr.err || pr.msg || '').slice(0, 120) : 'fetch-failed' };
     const ps = _bkMainScope(P), ts = _bkMainScope(T);
     P = P.filter(r => String(r.scope) === String(ps)); T = T.filter(r => String(r.scope) === String(ts));
     const want = String(req.query.teams || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -8941,7 +8943,7 @@ app.get('/api/basketball/seasonstats', async (req, res) => {
         fgp: _pctv(_n0(r.field_goals_scored), _n0(r.field_goals_total)), tpp: _pctv(_n0(r.three_pointers_scored), _n0(r.three_pointers_total)), ftp: _pctv(_n0(r.free_throws_scored), _n0(r.free_throws_total)),
         ortg: _n0(r.offensive_rating), drtg: _n0(r.defensive_rating), net: _n0(r.net_rating), paint: _n0(r.points_in_the_paint), fastbreak: _n0(r.fast_break_points) };
     }).filter(t => t.gp > 0);
-    res.json({ found: players.length > 0 || teams.length > 0, seasonId: sid, scope: ps, players, teams });
+    res.json({ found: players.length > 0 || teams.length > 0, seasonId: sid, scope: ps, players, teams, playerSrc });
   } catch (e) { res.json({ found: false, error: String((e && e.message) || e) }); }
 });
 app.get('/api/football/tsstanding', async (req, res) => {
@@ -9147,7 +9149,10 @@ app.get('/api/football/tslivestats', async (req, res) => {
   if (hit && now - hit.t < 45000) return res.json(hit.v);
   try {
     const { games } = await buildGamesCoreCached('football', date, tz).catch(() => ({ games: [] }));
-    const live = (games || []).filter(g => g.state === 'live');
+    // v739 (후속 2): 화면은 '어제 시작해 아직 진행 중'인 경기도 오늘 목록에 합쳐 보여줌(전날 목록 carry). 통계도 전날 날짜 목록의 진행 중 경기를 함께 조회 — 시작일과 무관하게 경기 번호로 연결.
+    const _pd = (() => { const p = date.split('-'); const d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+    const prevG = /^\d{4}-\d{2}-\d{2}$/.test(date) ? ((await buildGamesCoreCached('football', _pd, tz).catch(() => ({ games: [] }))).games || []) : [];
+    const live = (games || []).concat(prevG).filter(g => g.state === 'live');
     const byRaw = {}; live.forEach(g => { byRaw[String(g.id).replace(/^ts(?=[a-z0-9]{10,})/, '')] = g; });
     const lv = await tsFetch('/football/match/detail_live', {}, 5000, 9000).catch(() => null);
     const out = {}; const need = [];
