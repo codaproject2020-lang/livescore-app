@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v741';
+const APP_VERSION = 'v742';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -4705,11 +4705,26 @@ async function tsHockeyGames(date, tz) {
       const _stN = (_stL != null && !isNaN(_stL)) ? _stL : Number(m.status_id);   /* v685: 실시간 피드 상태(score[1])가 일정표보다 최신 */
       { const _PER = { 30: 1, 31: 2, 32: 3, 331: 1, 332: 2, 6: 4, 10: 4, 8: 5, 13: 5 }; if (_PER[_stN]) period = _PER[_stN]; }   /* v685: 피리어드는 공식 상태코드로 — 종전 timer[1](피리어드 아님)을 써서 2P 경기가 '1P'로 표시 */
       const _noPlay = !setScores || setScores.every(p => !p.home && !p.away);
-      /* v741 (2차 ④ '코드 27만 보고 확정 금지'): 몰수승은 네 근거가 모두 맞을 때만 — ① 상태 27 ② 승패가 갈린 점수 ③ 피리어드 점수 없음 ④ 실시간 기록에 득점 사건 없음 + 예정 시작 시각이 지남 */
-      const _noGoalEv = !(lv && Array.isArray(lv.incidents) && lv.incidents.some(ic => ic && (ic.type === 2 || ic.type === 9)));
-      const _started = !!(m.match_time && m.match_time * 1000 <= Date.now());
-      const _ff = (TS_HKY_FORFEIT.has(_stN) || TS_HKY_FORFEIT.has(Number(m.status_id))) && hs != null && as != null && hs !== as && !setScores && _noGoalEv && _started;
-      if (_ff) { state = 'finished'; period = null; timerSec = null; timerRun = 0; }
+      /* v742 (12/7 최종 ① 하키 종료·몰수 판정): 결과는 공급사가 명시한 값으로만 확정.
+         - 종료: 공식 종료 코드(100·105·110) 또는 실시간 기록의 공식 종료 표지(사건 type 1, extra 100 정규·105 연장·110 승부치기).
+         - 몰수승: 공급사 경기 설명(description)에 기권·몰수가 적혀 있을 때만(코드 27·무득점·시각 경과·피리어드 점수로 추정하지 않음 — v740·v741 추정 규칙 제거).
+         - 실시간 목록(detail_live)에 남아 있어도 공식 진행 코드(피리어드·휴식·연장·승부치기)가 아니면 '진행 중'으로 두지 않음.
+           원인 — 운영 12/7 11:49Z 수라함마르–윙스 알란다(ts318q6wb1l85omo9): 공급사 상태 19(중단, 공급사 트래커도 '중단됨'), 3:1·피리어드 1-0/1-0/1-1,
+           실시간 목록에 남아 있어 서버가 진행 중(시계 20:00)으로 판정 → 라이브·상세에 진행 중. 공식 종료 표지는 이 응답에서 확인되지 않음. */
+      const _endMk = (lv && Array.isArray(lv.incidents)) ? (lv.incidents.filter(ic => ic && Number(ic.type) === 1 && [100, 105, 110].indexOf(Number(ic.extra)) >= 0).map(ic => Number(ic.extra)).pop() || null) : null;
+      const _desc = String(m.description || '').trim();
+      const _ffTxt = /违约|弃权|walk\s*-?\s*over|forfeit|不战|기권|몰수|awarded/i.test(_desc);
+      let _abn = null;
+      if (_endMk) { state = 'finished'; }
+      else if (inLive && !TS_HKY_LIVE.has(_stN) && !TS_HKY_FIN.has(_stN)) {
+        if (_stN === 1 || _stN === 15 || _stN === 99) state = 'scheduled';
+        else { state = (hs != null) ? 'finished' : 'scheduled'; _abn = TS_HKY_NOPLAY.has(_stN) ? ({ 0: 'unknown', 14: 'postponed', 16: 'canceled', 17: 'interrupted', 19: 'halved' })[_stN] : 'unknown'; }
+      }
+      if (!_endMk && state === 'finished' && !TS_HKY_FIN.has(_stN) && !TS_HKY_NOPLAY.has(_stN) && !TS_HKY_LIVE.has(_stN) && _stN !== 1) _abn = _abn || 'unknown';   // 문서에 없는 코드(예: 27)로 끝난 경기 → '경기 상태 확인 중'(점수만 표시, 결과 확정 안 함)
+      const _ff = _ffTxt && hs != null && as != null && hs !== as;
+      const _ffWin = !_ff ? undefined : (/选手2违约|选手1获胜|away (team )?forfeit/i.test(_desc) ? 'home' : (/选手1违约|选手2获胜|home (team )?forfeit/i.test(_desc) ? 'away' : (hs > as ? 'home' : 'away')));
+      if (_ff) { state = 'finished'; _abn = null; }
+      if (state !== 'live') { period = null; timerSec = null; timerRun = 0; }
       const deadNoPlay = !inLive && _noPlay && ((TS_HKY_NOPLAY.has(_stN) && _stN !== 15 && _stN !== 99) || (_stN === 1 && state === 'finished'));
       if (deadNoPlay) { hs = null; as = null; }   // 미진행 경기에 0:0 '종료' 표기 금지
       const _HKY_STP = { 30: 'P1', 31: 'P2', 32: 'P3', 331: 'BRK1', 332: 'BRK2', 6: 'OT', 10: 'OT', 8: 'SO', 13: 'SO' };   /* v684: 실시간 피드에 없을 때 공식 상태코드로 라벨 */
@@ -4720,11 +4735,11 @@ async function tsHockeyGames(date, tz) {
         home: ht.name || '', homeLogo: ht.logo || '', away: at.name || '', awayLogo: at.logo || '',
         homeTid: m.home_team_id, awayTid: m.away_team_id,
         hs, as, status: deadNoPlay ? (TS_HKY_STLBL[_stN] || 'PST') : periodLabel, statusLong: String(m.status_id), noPlay: deadNoPlay || undefined, period, periodLabel,
-        abnStatus: (!inLive && TS_HKY_NOPLAY.has(_stN) && _stN !== 0) ? ({ 14: 'postponed', 15: 'delayed', 16: 'canceled', 17: 'interrupted', 19: 'halved', 99: 'tbd' })[_stN] : null,   // v694: 공식 비정상 상태를 화면 라벨용으로 전달
+        abnStatus: _abn ? _abn : (!inLive && TS_HKY_NOPLAY.has(_stN) && _stN !== 0) ? ({ 14: 'postponed', 15: 'delayed', 16: 'canceled', 17: 'interrupted', 19: 'halved', 99: 'tbd' })[_stN] : null,   // v694: 공식 비정상 상태를 화면 라벨용으로 전달
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         // v692 (4차 D-2): timerSec 는 이미 '서버 계산 시각' 기준 남은 초 → 클라이언트 보간 기준시각도 같은 시각이어야 함(원 timer[2] 기준이면 경과가 두 번 빠짐).
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd: (timerSec != null && timerUpd) ? Math.floor(Date.now() / 1000) : timerUpd, timerSrcUpd: timerUpd,
-        setScores, endNote: state === 'finished' ? (_ff ? 'FF' : _fin.endNote) : '', forfeitWinner: _ff ? (hs > as ? 'home' : 'away') : undefined, date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
+        setScores, endNote: state === 'finished' ? (_ff ? 'FF' : (_endMk === 105 ? 'OT' : (_endMk === 110 ? 'SO' : _fin.endNote))) : '', forfeitWinner: _ff ? _ffWin : undefined, note: _desc ? _desc.slice(0, 120) : undefined, endMarker: _endMk || undefined, date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
       });
     }
   }
@@ -4813,7 +4828,8 @@ app.get('/api/hockey/live', async (req, res) => {
     if (shootout && shootout.made && shootout.winner) { const mw = shootout.made.home > shootout.made.away ? 'home' : (shootout.made.away > shootout.made.home ? 'away' : ''); shootout.eventsAgree = mw === shootout.winner; }
     if (shootout && shootout.officialFinal && fin.hs != null) shootout.finalAgree = (shootout.officialFinal[0] === fin.hs && shootout.officialFinal[1] === fin.as);
     const unresolved = events.reduce((n, e) => n + [e.scorer, e.player].concat(e.assists || []).filter(p => p && p.identity !== 'ok').length, 0);
-    res.json({ found: true, src, scores, periods: hkySetScores(scores), events, scoreCheck, shootout, unresolved, rawStats: (req.query.debug ? mine.stats : undefined) });
+    const endMarkers = (mine.incidents || []).filter(ic => ic && Number(ic.type) === 1).map(ic => Number(ic.extra));   // v742: 공식 구간·종료 표지(1·2·3 피리어드 끝, 100 정규 종료, 105 연장 종료, 110 승부치기 종료)
+    res.json({ found: true, src, statusCode: (mine.score && mine.score[1] != null) ? Number(mine.score[1]) : null, endMarkers, scores, periods: hkySetScores(scores), events, scoreCheck, shootout, unresolved, rawStats: (req.query.debug ? mine.stats : undefined) });
   } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
 });
 /* v690 H02: 하키 맞대결(H2H) — 공급사 계정의 diary 조회 허용 기간 안에서만(운영 실측 12/1: 2026-11-01 이전은 'Beyond the scope of account permissions').

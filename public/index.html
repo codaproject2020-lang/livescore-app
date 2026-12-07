@@ -1891,8 +1891,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // ====== 상태 라벨 ======
   /* v740 (12/7 하키 몰수승): 서버가 몰수승을 확정하면 endNote 'FF'. 이전 서버 응답(상태 27이 진행 중으로 오던 v739)도 화면에서 같은 조건으로 정리:
      하키 · 공급 상태 27 · 승패가 갈린 점수 · 피리어드 점수 없음 → 종료(몰수승), 라이브 목록 제외, 시계·피리어드 숨김. */
-  function isHkyForfeit(g){ if(!g)return false; if(g.endNote==="FF")return true;
-    return (g.sport==="hockey"||(!g.sport&&typeof S!=="undefined"&&S&&S.sport==="hockey"))&&String(g.statusLong||"")==="27"&&g.hs!=null&&g.as!=null&&+g.hs!==+g.as&&!(g.setScores&&g.setScores.length)&&!(g.date&&Date.parse(g.date)>Date.now()); }   // v741: 시작 전이면 판정 안 함
+  function isHkyForfeit(g){ return !!(g&&g.endNote==="FF"); }   // v742 (최종 ①): 몰수승은 서버가 공급사 경기 설명(기권·몰수 명시)으로 확정한 경우(FF)만 — 화면에서 코드 27·점수로 추정하지 않음
   function hkyForfeitNorm(g){ if(!isHkyForfeit(g))return g; g.state="finished"; g.endNote="FF"; g.status=""; g.period=null; g.periodLabel=""; g.timer=null; g.timerSec=null; g.timerRun=0; if(!g.forfeitWinner)g.forfeitWinner=(+g.hs>+g.as)?"home":"away"; return g; }
   function hkyFfLabel(){ return tl({en:"Forfeit",ko:"몰수승",ja:"不戦勝",zh:"弃权胜",es:"Victoria por forfeit",hi:"फ़ोरफ़िट जीत",vi:"Thắng xử",th:"ชนะบาย",ru:"Техническая победа",de:"Forfait-Sieg",fr:"Victoire par forfait",it:"Vittoria a tavolino"}); }
   function stateOf(g){ if(typeof isHkyForfeit==="function"&&isHkyForfeit(g))return "finished"; return g.state|| (g.hs!=null?"live":"scheduled"); }
@@ -9863,7 +9862,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       // 🏐 진행 중 배구(ts)는 세트 점수·승수를 detail_live(syncVolleyLive)가 단독 관리 → diary(지연 캐시)가 최신값을 덮어쓰지 않도록 제외.
       var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&(stateOf(g)==="live"||(g._vbEnded&&fresh.state==="live")));
       var _vbHold=(sport==="volleyball"&&g._vbEnded&&fresh.state==="live");   // v735: 실시간 종료 확인 후 늦은 목록의 '진행 중'으로 되돌리지 않음
-      var _bskOlder=(sport==="basketball"&&g.timerUpd&&fresh.timerUpd&&fresh.timerUpd<g.timerUpd);   // v692: 캐시된 목록 시계가 5초 시계보다 오래되면 덮어쓰지 않음
+      var _bskOlder=((sport==="basketball"&&g.timerUpd&&fresh.timerUpd&&fresh.timerUpd<g.timerUpd)||(sport==="hockey"&&g.timerSrcUpd&&fresh.timerSrcUpd&&fresh.timerSrcUpd<g.timerSrcUpd));   // v692 · v742: 하키도 공급사 갱신 시각이 더 오래된 값(늦게 도착한 예전 응답)은 시계·점수를 덮어쓰지 않음   // v692: 캐시된 목록 시계가 5초 시계보다 오래되면 덮어쓰지 않음
       if(sport==="football"&&fresh.cov&&(!g.cov||!!fresh.cov.lineup!==!!g.cov.lineup)){ var _luUp=!!fresh.cov.lineup&&!(g.cov&&g.cov.lineup); g.cov=fresh.cov; if(_luUp){ renderDetail(); } }   // v709: 라인업 수신 표시가 바뀌면 탭·바로가기 다시 계산
       _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_vbHold&&(k==="state"||k==="status"||k==="statusLong"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
       updateDetailHead();
