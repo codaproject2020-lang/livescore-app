@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v742';
+const APP_VERSION = 'v743';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6507,7 +6507,10 @@ function bskStatsFromHistory(item) {
   if (!st[1] || !st[2] || !st[3]) return null;
   const sum = a => (Array.isArray(a) ? a.reduce((x, y) => x + (+y || 0), 0) : null);
   const hq = sum(item.score[3]), aq = sum(item.score[4]);
-  const side = k => ({ tpm: +st[1][k], twopm: +st[2][k], ftm: +st[3][k], ftPct: (st[6] && st[6][k] != null && st[6][k] !== '') ? +st[6][k] : null });
+  /* v743: 공식 기술통계 코드(docs basketball technical-statistics) 1 3점 성공·2 2점 성공·3 자유투 성공·4 남은 작전타임(구간)·5 파울(구간)·6 자유투%·7 작전타임(전체).
+     종전엔 1·2·3·6만 쓰고 5·7을 버림 → 받은 팀 파울·작전타임이 화면에서 빠졌음. 값이 있을 때만 전달(없으면 null, 0으로 채우지 않음). */
+  const _v = (c, k) => (st[c] && st[c][k] != null && st[c][k] !== '') ? +st[c][k] : null;
+  const side = k => ({ tpm: +st[1][k], twopm: +st[2][k], ftm: +st[3][k], ftPct: _v(6, k), foulsSec: _v(5, k), toTotal: _v(7, k) });
   const H = side(0), A = side(1);
   const ph = 3 * H.tpm + 2 * H.twopm + H.ftm, pa = 3 * A.tpm + 2 * A.twopm + A.ftm;
   if (hq == null || aq == null || ph !== hq || pa !== aq) return null;   // 검산 불일치 → 의미 미확정 → 미제공
@@ -6522,12 +6525,21 @@ async function bskBoxEvidence(id) {
   const item = hr && !tsDenied(hr) && hr.results && typeof hr.results === 'object' && !Array.isArray(hr.results) ? hr.results : null;
   const status = item && Array.isArray(item.score) ? +item.score[1] : null;
   const ended = status === 10;
-  const plEmpty = !!(item && Array.isArray(item.players) && item.players.every(a => !Array.isArray(a) || !a.length));
-  const tlEmpty = !!(item && Array.isArray(item.tlive) && item.tlive.every(a => !Array.isArray(a) || !a.length));
+  /* v743 (농구 빈 탭): 진행 중 경기도 '공급사 정상 응답이 비었음'을 판정 — lineup_live 정상 응답에 이 경기가 없고, live/history 정상 응답의 선수·플레이 기록이 비어 있을 때.
+     종전엔 종료 경기만 판정 → 진행 중 올라 로지스틱스–마닐라에서 선수 기록·라인업·팀 통계·경기 흐름 탭이 모두 '자료가 없습니다'로 남았음.
+     history 결과가 빈 객체({})이면 선수·플레이 기록 없음으로 봄(종전엔 필드가 없어 'some'으로 잘못 기록). 화면은 30초마다 다시 확인해 자료가 오면 탭을 되살림. */
+  const plEmpty = !!(item && (!Array.isArray(item.players) || item.players.every(a => !Array.isArray(a) || !a.length)));
+  const tlEmpty = !!(item && (!Array.isArray(item.tlive) || item.tlive.every(a => !Array.isArray(a) || !a.length)));
   const fs = await _snapGet('flow|' + id).catch(() => null);
   const snapFlow = !!(fs && fs.v && Array.isArray(fs.v.events) && fs.v.events.length);
-  return { status, ended, confirmedEmpty: !!(ended && lineupOk && plEmpty), flowConfirmedEmpty: !!(ended && tlEmpty && !snapFlow),
-    teamStats: item ? bskStatsFromHistory(item) : null,
+  const inLineupLive = !!(lineupOk && lr.results.some(x => x && String(x.id) === String(id) && Array.isArray(x.players) && x.players.some(a => Array.isArray(a) && a.length)));
+  let dl = null; if (!ended) { try { const lv = await bskDetailLiveShared(); dl = lv && Array.isArray(lv.results) ? (lv.results.find(x => x && String(x.id || (x.score && x.score[0])) === String(id)) || null) : null; } catch (e) { dl = null; } }
+  const dlNoFlow = !!(dl && !tsBskParseEvents(dl).length);
+  const liveEmpty = !ended && !!dl && lineupOk && !inLineupLive && !!item && plEmpty;   // 진행 중은 공급사 실시간 목록에 경기가 있을 때만(실시간 응답이 정상인 경우)
+  let teamStats = item ? bskStatsFromHistory(item) : null;
+  if (!teamStats && dl) teamStats = bskStatsFromHistory(dl);   // v743: 진행 중엔 detail_live 의 같은 형식 기술통계(검산 통과 시만)
+  return { status: status != null ? status : (dl && dl.score ? +dl.score[1] : null), ended, live: !ended && !!dl, confirmedEmpty: !!((ended && lineupOk && plEmpty) || liveEmpty), flowConfirmedEmpty: !!((ended && tlEmpty && !snapFlow) || (!ended && dl && dlNoFlow && (!item || tlEmpty) && !snapFlow)),
+    teamStats,
     evidence: { lineupLive: lr ? (tsDenied(lr) ? 'denied' : (lineupOk ? 'ok' : 'bad')) : 'failed', history: hr ? (tsDenied(hr) ? 'denied' : (item ? 'ok' : 'bad')) : 'failed', players: item ? (plEmpty ? 0 : 'some') : null, tlive: item ? (tlEmpty ? 0 : 'some') : null, flowSnapshot: snapFlow } };
 }
 app.get('/api/basketball/lineup', async (req, res) => {
@@ -6616,12 +6628,15 @@ app.get('/api/basketball/live', async (req, res) => {
     } catch (e) {}
     const payload = {
       found: true, clock,
-      period: (statePer && !info.isHalves) ? statePer : (info ? info.curP : null), isHalves: info ? info.isHalves : false,
+      /* v743 (농구 빈 탭): 실시간 기록(tlive)이 없는 경기는 info=null → 종전 'info.isHalves' 에서 오류 → catch 로 빠져 비어 있는 예전 스냅샷을 반환(쿼터·현재 기간·시계 누락).
+         운영 12/7 12:44Z 올라 로지스틱스–마닐라(ts2y8m4ptw2d01ml0): detail_live 에 경기 있음(상태 8, 쿼터 21-20-26-4/32-21-12-4)인데 응답은 fromSnapshot·events 0·period null. */
+      period: (statePer && !(info && info.isHalves)) ? statePer : (info ? info.curP : null), isHalves: info ? info.isHalves : false,
       homeFouls: foulsOk ? info.hf : null, awayFouls: foulsOk ? info.af : null,
       quarters: { home: sc[3] || [], away: sc[4] || [] },
       // 최신순, 최대 900개(1쿼터부터 포함). 점수는 "홈-원정"으로 정렬해 전달. pids=선수ID(사진 매핑용)
       events: liveEvents.slice(-900).reverse().map(e => ({ period: e.period, clock: e.clock, team: e.team, home: e.home, away: e.away, text: e.text, pids: e.pids || '' }))
     };
+    payload.flowEmptyLive = !payload.events.length;   // v743: 공급사 실시간 응답은 정상인데 플레이 기록이 비어 있음(탭 숨김 판단용 — 자료가 오면 false)
     if (payload.events.length || (payload.quarters.home && payload.quarters.home.length)) _snapSet('flow|' + id, payload);
     res.json(payload);
   } catch (e) { const s = await _snapGet('flow|' + id); if (s) return res.json(Object.assign({}, s.v, { found: true, fromSnapshot: true })); res.json({ error: String(e.message || e), events: [] }); }
