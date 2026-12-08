@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v746';
+const APP_VERSION = 'v747';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -134,7 +134,11 @@ const HL_EXCLUDE = new Set(); // 'match:'+key | 'vid:'+videoId
 const TS_LANG = {};
 /* v745: 공급사 한국어 대회명 ID별 정정 — 영문과 뜻이 다른 값만 ID로 바로잡음(이름 문자열 일괄 치환 안 함 → 다른 대회 영향 없음).
    kn54qllhx26qvy9 = Mumbai Premier League(축구)인데 공급사 name_ko 가 '인도 매니푸르 주리그'(다른 대회 이름)로 옴. */
-const TS_KO_FIX = { football: { comp: { kn54qllhx26qvy9: '인도 뭄바이 프리미어리그' } } };
+const TS_KO_FIX = { football: { comp: { kn54qllhx26qvy9: '인도 뭄바이 프리미어리그' } },
+  /* v747 (④): 중국 농구 — 팀 ID·대회로 확인(12/8 TheSports team/list·운영 목록). 공급사 한글 번역값이 다른 이름이라 대표명만 정정(ID·경기·기록 연결 그대로).
+     gpxwrx5tongqyk0 = Zhejiang Guangsha Lions (CBA ngy0or5gteqwzv3) — 공급사 '절강동양의약'(2023-24 후원사명)
+     23xmv1to37ymg8n = Hefei Kuangfeng (CNBL kz8yomovtdq0j6l) — 공급사 '푸젠 푸톈싱파'(이전 연고 구단명) */
+  basketball: { team: { gpxwrx5tongqyk0: '저장 광사 라이온스', '23xmv1to37ymg8n': '허페이 쾅펑' } } };
 function tsKoFix(sport, L) { const f = TS_KO_FIX[sport]; if (!f || !L) return L; for (const k of ['team', 'comp']) { if (f[k]) { L[k] = L[k] || {}; Object.assign(L[k], f[k]); } } return L; }
 const TS_LANG_SPORTS = { football: 'football', basketball: 'basketball', baseball: 'baseball', volleyball: 'volleyball', hockey: 'ice_hockey' };
 // 🎬 경기 하이라이트(관리자 수동 등록) — key: "sport:matchId"
@@ -2606,6 +2610,7 @@ app.get('/api/team/squad', async (req, res) => {
       } catch (e) { ev.recentErr = String((e && e.message) || e); }
       return res.json({ players: [], kind: '', note: 'empty', squadSrc: (ev.squad && ev.squad.status) || '', histChecked: (ev.recent && ev.recent.gamesChecked) || 0, histEmpty: ev.recent ? ev.recent.games.filter(g => !g.parsed).length : 0, evidence: ev, src: 'thesports', tid });
     }
+    if (sport === 'volleyball') return res.json({ players: [], note: 'sport-todo', reason: 'vb-contract-na', checked: VB_PLAYER_SCOPE });   // v747 (③): 확인 범위 명시(note 유지)
     return res.json({ players: [], note: 'sport-todo' });
   } catch (e) { return res.json({ players: [], error: String(e.message || e) }); }
 });
@@ -6177,6 +6182,7 @@ const DISC_TEAM_ALIAS = {
 };
 // v678: WKBL 팀 한글 별칭(TheSports 팀 ID 기준 — 이름 추정 연결 아님)
 const DISC_BSK_ALIAS = {
+  'gpxwrx5tongqyk0': ['저장 광사', '광사', '절강동양의약', 'Zhejiang Guangsha', 'Zhejiang Lions'], '23xmv1to37ymg8n': ['허페이', '푸젠 푸톈싱파', 'Hefei'],   // v747 (④): 옛 표기는 검색 별칭으로 유지
   'gpxwrx5t49wqyk0': ['BNK 썸', 'BNK썸', '부산 BNK', 'BNK'], '56ypq3ktyg9md7o': ['삼성생명', '용인 삼성생명', '삼성생명 블루밍스'],
   'jednm9kty6dryox': ['KB스타즈', 'KB 스타즈', '청주 KB'], 'gpxwrx5t87kqyk0': ['우리은행', '아산 우리은행', '우리은행 우리WON'],
   '9k82re8t7z8repz': ['하나은행', '부천 하나은행', '하나은행 하나원큐'], '4zp5rzktv0pr82w': ['신한은행', '인천 신한은행', '신한은행 에스버드', '신한']
@@ -6190,6 +6196,24 @@ const _DISC_LG_ALIAS = {
   'z8yomo4h7wq0j6l': ['UCL', 'Champions League', '챔피언스리그', '챔스'], 'gy0or5jhlxgqwzv': ['K리그', 'K League', 'K리그1'], 'z318q66hl1qo9jd': ['J리그', 'J1', 'J1리그'],
   'kn54qllhg2qvy9d': ['MLS', '메이저리그사커'], 'j1l4rjnh66nm7vx': ['사우디 프로리그', 'Saudi Pro League', 'SPL']
 };
+/* v747 (③): V리그 14팀 — TheSports 팀 ID·대회 ID 기준(12/8 운영 배구 목록에서 팀 ID↔대회 확인). 한글명·별칭은 표시·검색어 인식용.
+   배구 선수단·선수 목록은 현재 계약에서 'URL is not authorized'(12/8 확인)라 팀만 색인. */
+const DISC_VB_TEAMS = [
+  ['56ypq3xh9lvqd7o', 'Suwon KEPCO Vixtorm', '수원 한국전력 빅스톰', 'm', ['한국전력', '한전', 'KEPCO', '빅스톰']],
+  ['z318q67h9k3ro9j', 'Cheonan Hyundai Capital Skywalkers', '천안 현대캐피탈 스카이워커스', 'm', ['현대캐피탈', '스카이워커스']],
+  ['gpxwrxdh4zlmyk0', 'Samsung Blue Fangs', '대전 삼성화재 블루팡스', 'm', ['삼성화재', '블루팡스']],
+  ['gy0or58hyyerwzv', 'KAL Jumbos', '인천 대한항공 점보스', 'm', ['대한항공', '점보스', 'Korean Air']],
+  ['j1l4rjdhw6vr7vx', 'KB Stars', '의정부 KB손해보험 스타즈', 'm', ['KB손해보험', 'KB손보', 'KB Insurance']],
+  ['l965mkdhjzkr1ge', 'Woori', '서울 우리카드 우리WON', 'm', ['우리카드', 'Woori Card']],
+  ['l965mkdhv5zr1ge', 'Rush & Cash', '안산 OK저축은행 읏맨', 'm', ['OK저축은행', 'OK금융그룹', '읏맨']],
+  ['8y39mpwhx9dqojx', 'Hyundai E&C Hillstate Women', '수원 현대건설 힐스테이트', 'w', ['현대건설', '힐스테이트']],
+  ['9k82redh51eqepz', 'IBK Women', '화성 IBK기업은행 알토스', 'w', ['IBK기업은행', 'IBK', '기업은행', '알토스']],
+  ['e4wyrn3hj9nm86p', 'Expressway Co Women', '김천 한국도로공사 하이패스', 'w', ['한국도로공사', '도로공사', '하이패스', 'Hi-pass']],
+  ['kn54qldhgg8rvy9', 'GS Caltex Women', '서울 GS칼텍스 KIXX', 'w', ['GS칼텍스', '지에스칼텍스']],
+  ['n54qldh3k5orvy9', 'AI Peppers Women', '광주 페퍼저축은행 AI페퍼스', 'w', ['페퍼저축은행', '페퍼스']],
+  ['p3glrwjh808qdyj', 'Incheon Heungkuk Pink Spiders Women', '인천 흥국생명 핑크스파이더스', 'w', ['흥국생명', '핑크스파이더스']],
+  ['p3glrwjh8z9qdyj', 'Daejeon KGC Women', '대전 정관장 레드스파크스', 'w', ['정관장 레드스파크스', '레드스파크스', '정관장 배구']]
+].map(([id, name, nameKo, g, aliases]) => ({ type: 'team', id, name, nameKo, logo: '', sport: 'volleyball', league: g === 'm' ? 'V리그 남자부' : 'V리그 여자부', leagueId: g === 'm' ? 'kn54qldhe9nrvy9' : 'd23xmvzhowyqg8n', aliases }));
 // 검색 인덱스 — 리그는 즉시(카탈로그 캐시), 팀은 백그라운드 빌드(검색이 매번 무거운 호출 안 하도록).
 let _discLeagues = null, _discTeams = null, _discTeamsBuilding = false;
 async function _discLeaguesIndex() {
@@ -6227,6 +6251,7 @@ function _discTeamsIndex() {
               teams.push({ type: 'team', id: row.teamId, name: row.team || '', nameKo: row.teamKo || '', logo: row.logo || '', sport: 'basketball', league: bkL[i].name, leagueId: bkL[i].id, aliases: (DISC_BSK_ALIAS[row.teamId] || []) }); });
           });
         } catch (e) {}
+        (typeof DISC_VB_TEAMS !== 'undefined' ? DISC_VB_TEAMS : []).forEach(t => { if (!seen.has(t.id)) { seen.add(t.id); teams.push(Object.assign({}, t)); } });   // v747 (③)
         _discTeams = { t: Date.now(), v: teams };
       } catch (e) {} finally { _discTeamsBuilding = false; }
     })();
@@ -6305,9 +6330,13 @@ const PLAYER_DIR = [
   { k: 'doncic', pid: 'jednm9kt365ryox', sport: 'basketball', sq: ['luka doncic'], leagues: ['nba'], names: ['돈치치', '루카 돈치치', 'Luka Dončić', 'Luka Doncic', 'Doncic', 'ルカ・ドンチッチ', 'ドンチッチ', '东契奇', '卢卡·东契奇', 'लुका डोनसिक', 'ลูกา ดอนชิช', 'Лука Дончич', 'Дончич'] },
   { k: 'lebron', pid: 'z318q6ntpkjmo9j', sport: 'basketball', sq: ['lebron james'], leagues: ['nba'], names: ['르브론', '르브론 제임스', 'LeBron James', 'LeBron', 'レブロン・ジェームズ', 'レブロン', '勒布朗·詹姆斯', '勒布朗', 'लेब्रोन जेम्स', 'เลอบรอน เจมส์', 'Леброн Джеймс', 'Леброн'] },
   { k: 'curry', pid: 'p4jwq25ty01q0ve', sport: 'basketball', sq: ['stephen curry'], leagues: ['nba'], names: ['커리', '스테판 커리', '스테픈 커리', 'Stephen Curry', 'Steph Curry', 'Curry', 'ステフィン・カリー', 'カリー', '库里', '斯蒂芬·库里', 'स्टीफन करी', 'สเตฟเฟน เคอร์รี', 'Стефен Карри', 'Карри'] },
+  { k: 'parkjeonga', sport: 'volleyball', sq: [], leagues: [], names: ['박정아', 'Park Jeong-ah', 'Park Jeong-a', 'Park Jung-ah', 'Jeong-ah Park', 'パク・チョンア', '朴贞娥'] },   // v747 (③): 검색어 인식만 — 선수 ID 미확보(배구 선수 경로 미인증)
+  { k: 'choijeongmin', sport: 'volleyball', sq: [], leagues: [], names: ['최정민', 'Choi Jeong-min', 'Choi Jung-min', 'Jeong-min Choi', 'チェ・ジョンミン', '崔贞珉'] },
   { k: 'kangsohwi', sport: 'volleyball', sq: [], leagues: [], names: ['강소휘', 'Kang So-hwi', 'Kang Sohwi', 'カン・ソフィ', '姜素辉'] },
   { k: 'mcdavid', sport: 'hockey', sq: [], leagues: [], names: ['맥데이비드', '코너 맥데이비드', 'Connor McDavid', 'McDavid', 'コナー・マクデビッド', '麦克戴维', 'कॉनर मैकडेविड', 'คอนเนอร์ แม็คเดวิด', 'Коннор Макдэвид', 'Макдэвид'] }
 ];
+/* v747 (③): 배구 선수 자료 확인 범위 — 12/8 운영 프로브(anyprobe) 결과. 모두 'URL is not authorized to access'. */
+const VB_PLAYER_SCOPE = { date: '2026-12-08', endpoints: ['/volleyball/team/squad/list', '/volleyball/player/list', '/volleyball/player/with_stat/list', '/volleyball/match/lineup/detail', '/volleyball/match/player_stats/list'], result: 'not-authorized' };
 const _plNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toLowerCase().replace(/[\s·・\-‐\.​'’]/g, '');
 // 검색어 → 이름표 항목. 표기 ⊃ 입력(2글자↑) 또는 입력 ⊃ 표기(표기 3글자↑ — '리'처럼 짧은 표기가 아무 입력에나 걸리지 않게).
 function plDirMatch(q) {
@@ -6369,13 +6398,16 @@ async function plLocate(d, budgetMs) {
 }
 app.get('/api/discover/players', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const q = String(req.query.q || '').trim(); const hits = plDirMatch(q).slice(0, 3);
+  const q = String(req.query.q || '').trim(); const spf = String(req.query.sport || '').toLowerCase(); const hits = plDirMatch(q).slice(0, 3);
   const players = [], notFound = [];
   for (const d of hits) {
+    if (d.sport === 'volleyball') { notFound.push({ key: d.k, name: d.names[0], sport: d.sport, reason: 'sport-na', detail: 'vb-contract-na', checked: VB_PLAYER_SCOPE }); continue; }   // v747 (③): reason은 기존 값 유지, 확인 범위는 detail·checked
     if (d.sport !== 'football' && d.sport !== 'basketball') { notFound.push({ key: d.k, name: d.names[0], sport: d.sport, reason: 'sport-na' }); continue; }
     const v = await plLocate(d, 15000).catch(() => undefined);
     if (v) players.push(Object.assign({ label: d.names }, v)); else notFound.push({ key: d.k, name: d.names[0], sport: d.sport, reason: v === undefined ? 'searching' : 'not-in-squads' });
   }
+  // v747 (③): 배구 탭에서 이름 사전에 없는 선수명을 찾으면 빈 결과 대신 확인한 범위를 알림(선수단으로 유도하지 않음)
+  if (spf === 'volleyball' && !hits.length && _plNorm(q).length >= 2) notFound.push({ key: '', name: q, sport: 'volleyball', reason: 'sport-na', detail: 'vb-contract-na', checked: VB_PLAYER_SCOPE });
   res.json({ q, players, notFound, src: 'thesports-squad' });
 });
 // 검색 표본 선수는 서버 시작 뒤 천천히 미리 찾아 둠(첫 검색 지연 줄이기). 한 번에 1명, 선수단 6시간 캐시 재사용.
@@ -10435,12 +10467,17 @@ app.post('/api/push/subscribe', (req, res) => {
   if (!subscription || !subscription.endpoint || !subscription.keys || !subscription.keys.p256dh || !subscription.keys.auth) return res.status(400).json({ ok: false, reason: 'bad-subscription' });
   if (!PUSH_ON) return res.status(503).json({ ok: false, reason: 'push-disabled' });
   /* v744 (알림 복구): 관심 '경기' 번호(종목:경기ID)와 '시작 N분 전' 설정을 함께 저장 — 관심 팀 없이 경기만 등록한 폰도 경기 알림을 받게. */
-  const favGames = pushNormFavGames(req.body && req.body.favGames);
+  let favGames = pushNormFavGames(req.body && req.body.favGames);
+  /* v747: 기기가 관심 경기 목록을 '읽지 못함/기록 없음'(favGamesKeep)이면 빈 목록으로 덮어쓰지 않고 기존 알림 대상을 유지 → 응답 목록으로 기기 쪽 복원.
+     사용자가 전부 해제한 빈 목록(favGamesKeep 없음)은 그대로 비움. */
+  const _prev = subs.get(subscription.endpoint);
+  const keepFav = !!(req.body && req.body.favGamesKeep) && !favGames.length && _prev && Array.isArray(_prev.favGames) && _prev.favGames.length;
+  if (keepFav) favGames = _prev.favGames.slice();
   const pr = Object.assign({}, prefs || {}); pr.preMin = [5, 10, 30].includes(+pr.preMin) ? +pr.preMin : 10; pr.pre = !!pr.pre;
   const isNew = !subs.has(subscription.endpoint);
   subs.set(subscription.endpoint, { sub: subscription, fav: fav || [], favGames, prefs: pr, lang: lang || 'en' });
   if (subsCol) subsCol.updateOne({ endpoint: subscription.endpoint }, { $set: { endpoint: subscription.endpoint, sub: subscription, fav: fav || [], favGames, prefs: pr, lang: lang || 'en', at: new Date() } }, { upsert: true }).catch(e => console.error('[DB] sub 저장 실패:', e.message));
-  res.json({ ok: true, registered: true, isNew, count: subs.size, favTeams: (fav || []).length, favGames: favGames.length, preMin: pr.pre ? pr.preMin : null });
+  res.json({ ok: true, registered: true, isNew, count: subs.size, favTeams: (fav || []).length, favGames: favGames.length, favGamesKept: !!keepFav, favGamesList: favGames.map(x => x.sport + ':' + x.id), preMin: pr.pre ? pr.preMin : null });
 });
 app.post('/api/push/unsubscribe', (req, res) => {
   const ep = req.body && req.body.endpoint; if (ep) subs.delete(ep);
