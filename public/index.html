@@ -10292,6 +10292,50 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     }, {passive:true});
   })();
 
+  // v749: 홈 화면 앱(설치형)에서 당겨서 새로고침 — 설치형 앱은 휴대폰 브라우저가 기본 '당겨서 새로고침'을 꺼 버리므로 앱이 직접 처리.
+  //   브라우저 탭으로 연 경우는 기존처럼 브라우저 기본 기능 사용(중복 방지). 새로고침 전 보던 화면 저장(snapView) → 기존 화면 복원 규칙 그대로.
+  (function(){
+    function standalone(){ try{ return window.__ptrForce===true||(window.matchMedia&&(matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: fullscreen)").matches))||window.navigator.standalone===true; }catch(_){ return false; } }
+    var TH=70, MAX=110, sy=0, sx=0, pull=0, on=false, busy=false, ind=null;
+    function vScrollTop(node){   // 손가락 아래 세로 스크롤 영역이 맨 위인지(상세·메뉴 등 자체 스크롤 화면 포함)
+      for(var e=node; e&&e!==document.body&&e!==document.documentElement; e=e.parentElement){
+        try{ var oy=getComputedStyle(e).overflowY; if((oy==="auto"||oy==="scroll")&&e.scrollHeight>e.clientHeight+2) return e.scrollTop; }catch(_){}
+      }
+      return window.scrollY||document.documentElement.scrollTop||0;
+    }
+    function skipTarget(t){ for(var e=t; e&&e!==document.body; e=e.parentElement){ var tg=e.tagName; if(tg==="INPUT"||tg==="TEXTAREA"||tg==="SELECT"||tg==="CANVAS"||e.isContentEditable) return true; } return false; }
+    function mk(){ if(ind) return ind; ind=document.createElement("div"); ind.id="luPtr";
+      ind.style.cssText="position:fixed;left:50%;top:0;width:38px;height:38px;margin-left:-19px;border-radius:50%;background:#fff;color:var(--navy,#1b2a6b);box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;z-index:10000;pointer-events:none;transform:translateY(-50px);opacity:0;transition:none";
+      ind.textContent="↓"; document.body.appendChild(ind); return ind; }
+    function show(px){ var i=mk(); i.style.transition="none"; i.style.opacity=String(Math.min(1,px/TH)); i.style.transform="translateY("+(px-44)+"px) rotate("+Math.round(px*3)+"deg)"; i.textContent=px>=TH?"↻":"↓"; }
+    function hide(){ if(!ind) return; ind.style.transition="transform .2s,opacity .2s"; ind.style.transform="translateY(-50px)"; ind.style.opacity="0"; }
+    document.addEventListener("touchstart", function(e){
+      on=false; pull=0; if(busy||!standalone()) return;
+      if(!e.touches||e.touches.length!==1||skipTarget(e.target)) return;
+      if(vScrollTop(e.target)>0) return;
+      sx=e.touches[0].clientX; sy=e.touches[0].clientY; on=true;
+    }, {passive:true});
+    document.addEventListener("touchmove", function(e){
+      if(!on||!e.touches||e.touches.length!==1) return;
+      var dy=e.touches[0].clientY-sy, dx=e.touches[0].clientX-sx;
+      if(dy<=0||Math.abs(dx)>dy){ if(pull>0){ pull=0; hide(); } if(Math.abs(dx)>12&&Math.abs(dx)>dy) on=false; return; }   // 위로·가로(종목 넘기기) 제스처는 양보
+      if(vScrollTop(e.target)>0){ on=false; pull=0; hide(); return; }
+      pull=Math.min(MAX, dy*0.5); show(pull);
+    }, {passive:true});
+    function end(){
+      if(!on){ return; } on=false;
+      if(pull>=TH&&!busy){ busy=true; var i=mk(); i.textContent="↻"; i.style.transition="transform .2s"; i.style.transform="translateY("+(TH-44)+"px)";
+        try{ i.animate&&i.animate([{transform:"translateY("+(TH-44)+"px) rotate(0deg)"},{transform:"translateY("+(TH-44)+"px) rotate(360deg)"}],{duration:700,iterations:Infinity}); }catch(_){}
+        try{ snapView(); }catch(_){}
+        window.__ptrReloads=(window.__ptrReloads||0)+1;
+        setTimeout(function(){ if(window.__ptrNoReload){ busy=false; hide(); return; } location.reload(); },250);
+      } else hide();
+      pull=0;
+    }
+    document.addEventListener("touchend", end, {passive:true});
+    document.addEventListener("touchcancel", function(){ on=false; pull=0; hide(); }, {passive:true});
+  })();
+
   // 경기 공유 딥링크 ?ev=<sport>:<id> — 종목 먼저 설정 후 로드, 경기 로드되면 상세 자동 오픈
   var _evDeep=(function(){ try{ var m=(location.search.match(/[?&]ev=([^&]+)/)||[])[1]; if(!m)return null; m=decodeURIComponent(m); var p=m.split(":"); var sp=p[0], id=p.slice(1).join(":"); if(!sp||!id)return null; var SPK={football:1,baseball:1,basketball:1,volleyball:1,hockey:1,esports:1}; if(!SPK[sp])return null; var dq=(location.search.match(/[?&]d=(\d{4}-\d{2}-\d{2})/)||[])[1]; S.sport=sp; S.date=dq||todayStr(); return {sp:sp,id:id,d:dq||""}; }catch(e){ return null; } })();
   // v675: 팀 공유 링크 ?tm=<sport>:<teamId>&n=<팀명> — 로그아웃·새 탭에서도 그 팀 상세로 이동
