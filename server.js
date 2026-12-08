@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v747';
+const APP_VERSION = 'v748';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -138,7 +138,22 @@ const TS_KO_FIX = { football: { comp: { kn54qllhx26qvy9: '인도 뭄바이 프�
   /* v747 (④): 중국 농구 — 팀 ID·대회로 확인(12/8 TheSports team/list·운영 목록). 공급사 한글 번역값이 다른 이름이라 대표명만 정정(ID·경기·기록 연결 그대로).
      gpxwrx5tongqyk0 = Zhejiang Guangsha Lions (CBA ngy0or5gteqwzv3) — 공급사 '절강동양의약'(2023-24 후원사명)
      23xmv1to37ymg8n = Hefei Kuangfeng (CNBL kz8yomovtdq0j6l) — 공급사 '푸젠 푸톈싱파'(이전 연고 구단명) */
-  basketball: { team: { gpxwrx5tongqyk0: '저장 광사 라이온스', '23xmv1to37ymg8n': '허페이 쾅펑' } } };
+  /* v748 (중국 하위 리그·CBA 오표기): 팀 ID별 공급사 원명(team/list·운영 목록 12/1~12/11 대조)을 한국어로 표기. 공급사 한글값이
+     다른 팀·다른 지역(예: Jiangsu→'강서', Dalian→'레오닝', Beijing Beiqi→'덕스'), 옛 후원사명(예: '마르코 폴로', '지우타이 농촌상업은행'), 오타('상크스', '제강')인 경우만.
+     정상 표기(칭다오·랴오닝·광둥 서던 타이거즈 등)는 그대로. 점수·기록·관심·팀 ID 연결은 바꾸지 않음. */
+  basketball: { team: { gpxwrx5tongqyk0: '저장 광사 라이온스', '23xmv1to37ymg8n': '허페이 쾅펑',
+    // CBA (ngy0or5gteqwzv3)
+    v2y8m4pt9v2ml07: '베이징 서우강 덕스', e4wyrn1tpv0q86p: '베이징 로열 파이터스', p3glrwyt591qdyj: '선전 레오파즈', e4wyrn1tn11q86p: '난징 몽키 킹스',
+    e4wyrn1tny1q86p: '지린 노스이스트 타이거스', vjxm8xtg055q6od: '닝보 로키츠', vl7oqd4tkjpq510: '신장 플라잉 타이거스',
+    // CBDL 예비팀 (z8yomovt092q0j6)
+    '2y8m4ptj082ml07': '상하이 샤크스 예비팀', dj2ry7tyvgzr1zp: '난징 몽키 킹스 예비팀', '2y8m4ptj0g2ml07': '장쑤 켄디야 예비팀', l7oqd4t6y4pq510: '저장 라이온스 예비팀',
+    zp5rzkt7yp0r82w: '저장 골든 불스 예비팀', n54ql7te58drvy9: '베이징 베이치 예비팀', y39mp4t5lxpmojx: '산둥 고속 예비팀', '23xmv1tovkgmg8n': '쓰촨 블루 웨일스 예비팀',
+    '3glrwytw9pgqdyj': '광둥 서던 타이거즈 예비팀', y0or5gt4gnwqwzv: '선전 레오파즈 예비팀',
+    // CNBL (kz8yomovtdq0j6l)
+    jw2r02tn52oqz84: '충칭 수커', n54ql7teo1prvy9: '홍콩 불스', '23xmv1ton98mg8n': '장시 다첸',
+    // WCBA (1v2y8m4ptoml074)
+    d23xmv1tz1xmg8n: '저장 처우저우은행 여자팀', x7lm73tk504r2wd: '푸젠 샤먼 여자팀', kn54ql7ty35rvy9: '광둥 버밀리언 버즈 여자팀',
+    '56ypq3ktj8vmd7o': '쓰촨 진창 여자팀', gpxwrx5tw08qyk0: '다롄 여자팀', '9vjxm8xtoogq6od': '장쑤 난강 여자팀' } } };
 function tsKoFix(sport, L) { const f = TS_KO_FIX[sport]; if (!f || !L) return L; for (const k of ['team', 'comp']) { if (f[k]) { L[k] = L[k] || {}; Object.assign(L[k], f[k]); } } return L; }
 const TS_LANG_SPORTS = { football: 'football', basketball: 'basketball', baseball: 'baseball', volleyball: 'volleyball', hockey: 'ice_hockey' };
 // 🎬 경기 하이라이트(관리자 수동 등록) — key: "sport:matchId"
@@ -229,6 +244,7 @@ function adminAlert(e, force) {
 let _shuttingDown = false;
 function gracefulExit(code, reason) {
   if (_shuttingDown) return; _shuttingDown = true;
+  try { if (typeof _gncFlushSync === 'function') _gncFlushSync(); } catch (_) {}   // v748: 뉴스 마지막 성공 결과 저장
   logError('server', 'shutdown', reason || 'graceful', {}, true);
   try { wss && wss.clients && wss.clients.forEach(c => { try { c.close(1012, 'restart'); } catch (_) {} }); } catch (_) {}
   try { server.close(() => process.exit(code)); } catch (_) { process.exit(code); }
@@ -1065,9 +1081,17 @@ const _gCalls = [];   // {t, kind, origin}
 const _GN_PER_MIN = Math.max(4, parseInt(process.env.NEWS_GOOGLE_PER_MIN, 10) || 20);
 let _gTok = _GN_PER_MIN, _gTokAt = Date.now();
 function _gOrigin() { const st = _gnAls.getStore(); return (st && st.origin) || 'other'; }
+/* v748 (뉴스 ② 공통 호출 관리): 분당 한도와 별도로 '5분 창' 공통 예산 — 검색·원문 주소 변환(기사 페이지·RPC)·확인 요청을 모든 종목 합산.
+   원인 — 12/8 18:56:08 429: 직전 5분 Google 호출 6건(검색 5·원문 변환 1, 축구 3·배구 2·국내 농구 1). 분당 한도(20)로는 5분 누적을 막지 못함.
+   검색 우선 — 원문 변환은 창에 GN_RESOLVE_RESERVE(기본 4)건 이상 남았을 때만. 기본 5분 10건(NEWS_GOOGLE_PER_5MIN) — 경기 개요 1회 검색 4~5건 기준 2경기분. Google 차단 기준은 알 수 없어 운영값은 환경변수로 조정. 초과 시 Google 호출 없이 이전 기사/대기 응답. */
+const _GN_PER_5MIN = Math.max(3, parseInt(process.env.NEWS_GOOGLE_PER_5MIN, 10) || 10);
+const _GN_RESOLVE_RESERVE = Math.max(1, parseInt(process.env.GN_RESOLVE_RESERVE, 10) || 4);
+function _gWinUsed(now) { now = now || Date.now(); let n = 0; for (let i = _gCalls.length - 1; i >= 0; i--) { if (now - _gCalls[i].t > 300e3) break; n++; } return n; }
+function _gWinOk(kind) { const left = _GN_PER_5MIN - _gWinUsed(); return kind === 'search' ? left >= 1 : left >= _GN_RESOLVE_RESERVE; }
 function _gTake(kind) {
   const now = Date.now(); _gTok = Math.min(_GN_PER_MIN, _gTok + (now - _gTokAt) / 60000 * _GN_PER_MIN); _gTokAt = now;
   const need = kind === 'search' ? 1 : 6;   // 원문해석은 검색용 여유 5개를 남겨 둠
+  if (!_gWinOk(kind)) { _gnDiagPush({ q: kind, status: 'local-rate-limit', limit: '5m-window', items: 0, origin: _gOrigin(), used5m: _gWinUsed(now), cap5m: _GN_PER_5MIN }); return false; }   // v748 ②: 기존 진단 상태명(local-rate-limit) 유지, 창 한도는 limit 값으로 구분
   if (_gTok < need) { _gnDiagPush({ q: kind, status: 'local-rate-limit', items: 0, origin: _gOrigin() }); return false; }
   _gTok -= 1; _gCalls.push({ t: now, kind, origin: _gOrigin() }); while (_gCalls.length && now - _gCalls[0].t > 3600e3) _gCalls.shift(); if (_gCalls.length > 6000) _gCalls.shift();
   return true;
@@ -1098,6 +1122,21 @@ function _gnGuardSave() {
     try { if (typeof configCol !== 'undefined' && configCol) configCol.updateOne({ _id: 'gnews_guard' }, { $set: { v: d } }, { upsert: true }).catch(() => {}); } catch (e) {}
   }, 500); if (_gnGuardSaveT.unref) _gnGuardSaveT.unref();
 }
+/* v748 (뉴스 ① 마지막 성공 보존): 검색어(언어판 포함)별 마지막 '성공' 결과를 파일에 저장 → 프로세스 재시작 후에도 실패·대기 때 이전 기사(stale, 조회 시각 표시)로 유지.
+   원인 — 12/8 세비야–말라가: 기사 조회 캐시가 프로세스 메모리에만 있어 재시작을 넘기면 대기 중 '조회 실패·0건'만 남음(서버 진단 cacheScope='process-memory').
+   저장 대상은 기사 1건 이상인 성공 응답만(실패·대기·0건은 저장하지 않음). 7일 지난 결과·600개 초과분은 버림. 15분 신선도 판정은 그대로(복원분은 이전 기사로만 쓰임). */
+const _GNC_FILE = process.env.NEWS_CACHE_FILE || path.join(_osMod.tmpdir(), 'liveup_gnews_cache.json');
+const _GNC_MAX = 600, _GNC_AGE = 7 * 86400e3; let _gncSaveT = null, _gncLoaded = 0, _gncSavedAt = 0;
+function _gncData() { const now = Date.now(), e = [];
+  for (const [k, c] of fbNewsCache) { if (!c || !Array.isArray(c.items) || !c.items.length || now - c.t >= _GNC_AGE || !/^(gn|nv)\|/.test(k)) continue;
+    e.push([k, c.t, c.items.slice(0, 20).map(it => ({ title: it.title, link: it.link, source: it.source, desc: String(it.desc || '').slice(0, 160), ts: it.ts, image: it.image || undefined, imgSrc: it.imgSrc || undefined, via: it.via || undefined, linkOk: it.linkOk })) ]); }
+  e.sort((a, b) => b[1] - a[1]); return { v: 1, at: now, e: e.slice(0, _GNC_MAX) }; }
+function _gncApply(d) { if (!d || d.v !== 1 || !Array.isArray(d.e)) return 0; const now = Date.now(); let n = 0;
+  for (const [k, t, items] of d.e) { if (!k || !Array.isArray(items) || !items.length || now - t >= _GNC_AGE) continue; const cur = fbNewsCache.get(k); if (cur && cur.t >= t) continue; fbNewsCache.set(k, { t, items, restored: true }); n++; }
+  return n; }
+function _gncSave() { if (_gncSaveT) return; _gncSaveT = setTimeout(() => { _gncSaveT = null; try { fs.writeFile(_GNC_FILE, JSON.stringify(_gncData()), () => { _gncSavedAt = Date.now(); }); } catch (e) {} }, 15000); if (_gncSaveT.unref) _gncSaveT.unref(); }
+function _gncFlushSync() { try { fs.writeFileSync(_GNC_FILE, JSON.stringify(_gncData())); _gncSavedAt = Date.now(); } catch (e) {} }
+try { _gncLoaded = _gncApply(JSON.parse(fs.readFileSync(_GNC_FILE, 'utf8'))); } catch (e) {}
 function _gnGuardFlushSync() { try { fs.writeFileSync(_GN_GUARD_FILE, JSON.stringify(_gnGuardData())); } catch (e) {} }
 try { _gnGuardApply(JSON.parse(fs.readFileSync(_GN_GUARD_FILE, 'utf8'))); } catch (e) {}   // 같은 인스턴스 재시작 시 즉시 복원
 async function _gnGuardLoadDb() { try { if (typeof configCol !== 'undefined' && configCol) { const doc = await configCol.findOne({ _id: 'gnews_guard' }); if (doc && doc.v) _gnGuardApply(doc.v); } } finally { _gnGuardPendingUntil = 0; } }
@@ -1170,6 +1209,7 @@ async function _gnewsSearchRaw(q, loc) {
   if (Date.now() < _gnSearch429Until || (_gnSearch429Until && _gnProbe)) { _gnDiagPush({ q: q.slice(0, 60), status: 'circuit-open', items: hit ? hit.items.length : 0 }); return await _gnFallback(q, loc, hit, 'circuit-open', ck); }
   const qf = _gnQFail.get(ck); if (qf && Date.now() < qf.until) { _gnDiagPush({ q: q.slice(0, 60), status: 'query-backoff', items: 0 }); return await _gnFallback(q, loc, hit, 'query-backoff', ck); }
   const probing = _gnSearch429Until > 0;
+  if (probing && !_gWinOk('search')) return await _gnFallback(q, loc, hit, 'local-rate-limit', ck);   // v748 ②: 확인 요청도 공통 예산 안에서
   if (!probing && !_gTake('search')) return await _gnFallback(q, loc, hit, 'local-rate-limit', ck);
   if (probing) { _gnProbe = true; _gCalls.push({ t: Date.now(), kind: 'search', origin: _gOrigin() }); }
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000); let phase = 'headers'; const t0 = Date.now();
@@ -1196,6 +1236,7 @@ async function _gnewsSearchRaw(q, loc) {
     _gnDiagPush({ q: q.slice(0, 60), status: r.status, ms: Date.now() - t0, bytes: body.length, items: items.length });
     fbNewsCache.set(ck, { t: Date.now(), items });
     if (fbNewsCache.size > 2000) fbNewsCache.delete(fbNewsCache.keys().next().value);
+    if (items.length) _gncSave();   // v748 ①
     return _gnTag(items.slice(), items.length ? 'ok' : 'empty', Date.now());
   } catch (e) {
     clearTimeout(to); const kind = _gnErrKind(e, phase); const now = Date.now(); _gnFails = _gnFails.filter(t => now - t < 120000); _gnFails.push(now);
@@ -1227,14 +1268,14 @@ async function _gnFallback(q, loc, hit, why, ck) {
     // 네이버 응답에는 대표 이미지 필드가 없음 → 이미지는 원문 og:image 조회로만(없으면 기본 이미지)
     const items = j.items.map(it => { let host = ''; try { host = new URL(it.originallink || it.link).hostname.replace(/^www\./, ''); } catch (e) {} return { title: strip(it.title), link: it.originallink || it.link || '', source: host, desc: strip(it.description).slice(0, 140), ts: Date.parse(it.pubDate) || 0, linkOk: !!it.originallink, via: 'naver' }; }).filter(x => x.title);
     _gnDiagPush({ q: q.slice(0, 60), status: 'naver-200', items: items.length });
-    fbNewsCache.set(nk, { t: Date.now(), items });
+    fbNewsCache.set(nk, { t: Date.now(), items }); if (items.length) _gncSave();   // v748 ①
     return _gnTag(items.slice(), items.length ? 'naver' : 'empty', Date.now());
   } catch (e) { _gnDiagPush({ q: q.slice(0, 60), status: 'naver-error', items: 0 }); return nh ? _gnTag(nh.items.slice(), 'stale', nh.t) : _gnTag([], 'failed', 0, 'naver-error'); }
 }
 /* v684: Google News 호출 결과 진단(최근 20건, 키·비밀값 없음) — /api/footballnews 응답 gdiag 와 /api/news/diag 로 확인 */
 function _gnDiagPush(o) { o.at = new Date().toISOString(); _gnDiag.push(o); if (_gnDiag.length > 20) _gnDiag.shift(); }
-function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, levelAt: _gnLevelAt ? new Date(_gnLevelAt).toISOString() : null, lastOkAt: _gnLastOkAt ? new Date(_gnLastOkAt).toISOString() : null, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory(재시작 시 비워짐) — 단 원문 주소·대표 이미지는 파일+DB 보존(v710)', mediaStore: (function(){ let r=0,o=0; for (const [,c] of _glResolveCache) if (c&&c.v&&c.v.via==='publisher') r++; for (const [,c] of ogCache) if (c&&c.img) o++; return { resolved: r, images: o, restored: _nmLoaded }; })() }; }
-app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), recent: _gnDiag.slice(-10), fbTrace: (typeof _fbnTraceLog !== 'undefined' ? _fbnTraceLog.slice(-10) : []), respReuse: (typeof _fbnResp !== 'undefined' ? _fbnResp.size : 0) }); });   // v741: 경기 개요 뉴스 단계 기록·재사용 응답 수
+function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; const by = {}; _gnDiag.forEach(d => { by[d.status] = (by[d.status] || 0) + 1; }); const nv = !!(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET); return { last, byStatus: by, searchBackoffUntil: _gnSearch429Until ? new Date(_gnSearch429Until).toISOString() : '', backoffLevel: _gnLevel, levelAt: _gnLevelAt ? new Date(_gnLevelAt).toISOString() : null, lastOkAt: _gnLastOkAt ? new Date(_gnLastOkAt).toISOString() : null, circuitReason: _gnTripReason, resolveBackoffUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', dnsCheck: _gnDns, tripContext: _gnTripCtx, googleCalls: { perMinLimit: _GN_PER_MIN, last5m: _gCallSummary(300e3), last60m: _gCallSummary(3600e3) }, queryBackoff: [..._gnQFail.values()].filter(v => v.until > Date.now()).length, guardLoading: Date.now() < _gnGuardPendingUntil, guardStore: (typeof configCol !== 'undefined' && configCol) ? 'file+mongodb' : 'file', naverReady: nv, naver: nv ? 'configured' : 'blocked-config', cacheScope: 'process-memory + file(v748: 검색어별 마지막 성공 기사 파일 보존 — 재시작 후 이전 기사로 유지, 재배포 시 파일 초기화될 수 있음) — 원문 주소·대표 이미지는 파일+DB 보존(v710)', mediaStore: (function(){ let r=0,o=0; for (const [,c] of _glResolveCache) if (c&&c.v&&c.v.via==='publisher') r++; for (const [,c] of ogCache) if (c&&c.img) o++; return { resolved: r, images: o, restored: _nmLoaded }; })() }; }
+app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), budget5m: { used: _gWinUsed(), cap: _GN_PER_5MIN, resolveReserve: _GN_RESOLVE_RESERVE }, resolveWaitUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', resolveProbe: !!_resolveGNews._probe, lastGood: { file: _GNC_FILE.split(/[\\/]/).pop(), restored: _gncLoaded, entries: [...fbNewsCache.values()].filter(c => c && c.items && c.items.length).length, savedAt: _gncSavedAt ? new Date(_gncSavedAt).toISOString() : '' }, recent: _gnDiag.slice(-10), fbTrace: (typeof _fbnTraceLog !== 'undefined' ? _fbnTraceLog.slice(-10) : []), respReuse: (typeof _fbnResp !== 'undefined' ? _fbnResp.size : 0) }); });   // v741: 경기 개요 뉴스 단계 기록·재사용 응답 수
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
 // 관련성: 제목/요약에 팀 용어가 '경계 있는 토큰'으로 등장할 때만 직접 기사로 인정.
@@ -1470,7 +1511,11 @@ async function _resolveGNews(link) {
   let out = { url: gurl, ok: true, via: 'gnews' };
   if (_gnSearch429Until > 0 || (typeof _gnProbe !== 'undefined' && _gnProbe)) return out;   // v741: 전체 대기 중이거나 끝난 뒤 시험 검색이 아직 성공하지 않았으면 해석 보류(캐시 안 함 — 회복 후 바로 해석)
   { const _st = (typeof _gnAls !== 'undefined') ? _gnAls.getStore() : null; if (_st) { _st.resN = (_st.resN || 0) + 1; if (_st.resN > 4) return out; } }   // v741: 요청당 새 해석 최대 4건
-  if (Date.now() < _gn429Until || Date.now() < _gnGuardPendingUntil || !_gTake('resolve')) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }   // v680: Google 429 직후 보류 · v688: 검색 차단 중·호출 한도 초과 시에도 원문해석 호출 안 함(공통 보호)
+  if (Date.now() < _gn429Until || Date.now() < _gnGuardPendingUntil) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }
+  /* v748 ② 대기 종료 후 확인 요청 1건: 원문 변환 대기가 끝나면 변환 1건만 먼저 시도 — 통과해야 나머지 변환을 재개(그동안 다른 변환은 Google 호출 없이 Google 기사 주소 유지·캐시 안 함). */
+  const _rProbe = _gn429Until > 0; if (_rProbe && _resolveGNews._probe) return out;
+  if (!_gTake('resolve')) { _glResolveCache.set(ck, { t: Date.now(), v: out }); return out; }
+  if (_rProbe) { _resolveGNews._probe = true; _gnDiagPush({ q: 'resolve', status: 'resolve-probe', items: 0, origin: _gOrigin() }); }   // v680: Google 429 직후 보류 · v688: 검색 차단 중·호출 한도 초과 시에도 원문해석 호출 안 함(공통 보호)
   try {
     // 1) 기사 페이지에서 서명(data-n-a-sg)·타임스탬프(data-n-a-ts) 추출 (정식 /articles/ 경로)
     const ctrl1 = new AbortController(); const to1 = setTimeout(() => ctrl1.abort(), 5000);
@@ -1480,6 +1525,7 @@ async function _resolveGNews(link) {
     /* v721 (공급원 장애 격리, 12/3 지시 '가져올 수 있는 건 가져오고 못 가져오는 건 억지로 가져오지 말 것'):
        운영 12/3 15:58:44Z 검색(RSS) 200 ×2 직후 15:58:45Z 원문 변환 429 ×5 → 종전(v688)엔 변환 429가 검색까지 10분 차단해 정상 응답하던 검색도 끊김.
        → 원문 변환이 막히면 '변환만' 쉼(10→20→40→60분, 그동안 변환 호출 0). 검색은 검색 자체가 429/503일 때만 차단(기존 그대로). 우회 시도 없음. */
+    if (r1.status !== 429 && r1.status !== 503 && _gn429Until && Date.now() >= _gn429Until) { _gn429Until = 0; _gnGuardSave(); }   // v748 ②: 확인 요청 통과 → 변환 재개
     const sg = html.match(/data-n-a-sg="([^"]+)"/); const ts = html.match(/data-n-a-ts="([^"]+)"/);
     if (sg && ts && _gTake('resolve-rpc')) {
       // 2) batchexecute RPC
@@ -1496,7 +1542,7 @@ async function _resolveGNews(link) {
       let url = _gnExtractUrl(txt);
       if (url && /^https?:/.test(url) && !/news\.google\.com/.test(url)) { out = { url, ok: true, via: 'publisher' }; _gnResolveLevel = 0; }
     }
-  } catch (e) { /* 네트워크 실패 → Google URL 폴백 유지(ok:true) */ }
+  } catch (e) { /* 네트워크 실패 → Google URL 폴백 유지(ok:true) */ } finally { if (_rProbe) _resolveGNews._probe = false; }
   _glResolveCache.set(ck, { t: Date.now(), v: out });
   if (out.via === 'publisher' && typeof _nmSave === 'function') _nmSave();   // v710: 정상 원문 주소만 저장
   return out;
@@ -1604,10 +1650,13 @@ app.get('/api/footballnews', _fbnWrap(async (req, res) => {
   const _nowTs = Date.now();
   const _commonOk = (it, k) => { if (!_newsItemOk(it)) return false; if (_isMatchMode) return (_nowTs - it.ts) <= 30 * 86400000; return true; };
   const _recentFirst = arr => { if (!_isMatchMode) return arr; const a = arr.filter(it => _nowTs - it.ts <= 7 * 86400000), b = arr.filter(it => _nowTs - it.ts > 7 * 86400000); return a.concat(b); };
-  const send = o => { ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) o[k] = _linkVerdict(_recentFirst(o[k].filter(_articleHostOk).filter(it => _commonOk(it, k)))); }); if (_isMatchMode) { /* v721: 경기 상세 뉴스는 대표사진이 확보된 기사만(12/3 지시 '사진 안 나오는 뉴스 절대 없어야 함'). 사진 없는 기사는 표시하지 않고 건수만 진단값(noPhoto)으로. 다른 화면은 그대로 */ /* v722 (12/4 지시 '엠블럼+전체뉴스'): 사진 없는 관련 기사는 빼지 않고 화면에서 해당 팀·리그 엠블럼을 대표이미지로 표시(noPhoto=그 건수, 진단용).
+  /* v748 (뉴스 ③): 정상 조회 후 0건인 구역은 공급 목록 → 관련 판정 → 경기일 창 → 선택 → 출처 확인 → 발행일 확인 단계별 건수를 응답(zeroTrace)·진단(/api/news/diag)에 남김. */
+  let _preStages = {};
+  const send = o => { const _stg = {}; ['thisMatch', 'h2h', 'home', 'away', 'league', 'direct'].forEach(k => { if (Array.isArray(o[k])) { const _a0 = o[k].length, _a1 = o[k].filter(_articleHostOk), _a2 = _a1.filter(it => _commonOk(it, k)); _stg[k] = { picked: _a0, hostOk: _a1.length, dateOk: _a2.length }; o[k] = _linkVerdict(_recentFirst(_a2)); } }); if (_isMatchMode) { /* v721: 경기 상세 뉴스는 대표사진이 확보된 기사만(12/3 지시 '사진 안 나오는 뉴스 절대 없어야 함'). 사진 없는 기사는 표시하지 않고 건수만 진단값(noPhoto)으로. 다른 화면은 그대로 */ /* v722 (12/4 지시 '엠블럼+전체뉴스'): 사진 없는 관련 기사는 빼지 않고 화면에서 해당 팀·리그 엠블럼을 대표이미지로 표시(noPhoto=그 건수, 진단용).
          http 사진은 화면에서 깨지므로 비움. 전체 축구 뉴스(general)는 관련 기사가 0건일 때만, 사진 있는 기사만. */
       const _np = {}; ['thisMatch', 'h2h', 'home', 'away', 'league'].forEach(k => { if (!Array.isArray(o[k])) return; o[k].forEach(it => { if (!/^https:\/\//.test(String(it.image || ''))) { it.image = ''; _np[k] = (_np[k] || 0) + 1; } }); }); if (Object.keys(_np).length) o.noPhoto = _np;
-      o.general = Array.isArray(o.general) ? o.general.filter(it => /^https:\/\//.test(String(it.image || ''))).slice(0, 8) : []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
+      o.general = Array.isArray(o.general) ? o.general.filter(it => /^https:\/\//.test(String(it.image || ''))).slice(0, 8) : []; if (o.status) { delete o.status.general; ['thisMatch', 'home', 'away', 'league'].forEach(k => { if (o.status[k] === 'ok' && Array.isArray(o[k]) && !o[k].length) o.status[k] = 'empty'; }); } } try { if (o.status) { const _zt = {}; Object.keys(o.status).forEach(k => { if (o.status[k] === 'empty' && Array.isArray(o[k]) && !o[k].length && k !== 'general') _zt[k] = Object.assign({}, _preStages[k] || {}, _stg[k] || {}, { shown: 0 }); }); if (Object.keys(_zt).length) { o.zeroTrace = _zt; _fbnTraceLog.push({ at: new Date().toISOString(), kind: 'zero', mode, lang, match: (team + (opp ? ' – ' + opp : '') || league).slice(0, 80), zeroTrace: _zt }); if (_fbnTraceLog.length > 20) _fbnTraceLog.shift(); } } } catch (e) {}   // v748 ③
+      const sts = Object.values(o.status || {}); res.set('Cache-Control', sts.some(v => v === 'failed' || v === 'stale') ? 'no-store' : 'public, max-age=300'); const _st = _gnAls.getStore(); const _ra = Math.max((_st && _st.retryAt) || 0, _gnRetryAt()); if (_ra && sts.some(v => v === 'failed' || v === 'stale')) o.retryAt = new Date(_ra).toISOString(); o.gdiag = _gnDiagSummary(); res.json(o); };
   try {
     if (mode === 'match' || mode === 'overview') {
       if (!teamTerms.length || !oppTerms.length) return res.json({ ok: false, mode, reason: 'need both teams', h2h: [], thisMatch: [], home: [], away: [], league: [], general: [] });
@@ -1653,6 +1702,7 @@ app.get('/api/footballnews', _fbnWrap(async (req, res) => {
       const away = _dedupStory(_teamNews(_dedup([...rawA, ..._espnFor(oppTerms, opp)]), Array.from(new Set([...oppTerms, ..._enAl(opp)])), matchTs), _ignW).filter(it => !inTm(it) && !_hk.has(_fbNorm(it.title).slice(0, 48)) && !(it.link && _hl.has(it.link))).slice(0, 5).map(map);
       _scope(thisMatch, 'match'); _scope(home, 'team'); _scope(away, 'team');
       let _trace = null; try { _trace = { at: new Date().toISOString(), match: (team + ' – ' + opp).slice(0, 80), lang, home: _fbnTrace(rawH, teamTerms, matchTs, _nowTs), away: _fbnTrace(rawA, oppTerms, matchTs, _nowTs), shown: { thisMatch: thisMatch.length, home: home.length, away: away.length } }; _fbnTraceLog.push(_trace); if (_fbnTraceLog.length > 20) _fbnTraceLog.shift(); } catch (e) {}   // v741
+      _preStages = { thisMatch: { supplied: rawVs.length + _locVs.length, suppliedTeam: rawH.length + rawA.length, relevant: vsCand.length, promoted: promoH.length + promoA.length, inWindow: _tmAll.length }, home: { supplied: rawH.length, espnFeed: espnRel.length }, away: { supplied: rawA.length, espnFeed: espnRel.length } };   // v748 ③
       const stM = { thisMatch: _secSt([rawVs, rawH, rawA], thisMatch), home: _secSt([rawH], home), away: _secSt([rawA], away) };
       const atM = { thisMatch: _secAt([rawVs, rawH, rawA]), home: _secAt([rawH]), away: _secAt([rawA]) };
       if (mode === 'match') {
@@ -1669,7 +1719,7 @@ app.get('/api/footballnews', _fbnWrap(async (req, res) => {
       const seenToks = [...thisMatch, ...home, ...away].map(_tokset);
       leagueItems = leagueItems.filter(x => { const tk = _tokset(x); if (_simTo(tk, seenToks, 0.5)) return false; seenToks.push(tk); return true; });
       _scope(leagueItems, 'league');
-      stM.league = rawLO ? _secSt([rawLO], leagueItems) : 'skipped'; atM.league = rawLO ? _secAt([rawLO]) : '';
+      stM.league = rawLO ? _secSt([rawLO], leagueItems) : 'skipped'; atM.league = rawLO ? _secAt([rawLO]) : ''; _preStages.league = { supplied: rawLO ? rawLO.length : 0 };   // v748 ③
       let general = [];
       const total = thisMatch.length + home.length + away.length + leagueItems.length;
       /* v722 (12/4 지시): 관련 기사 0건일 때만 '전체 축구 뉴스'(ESPN·사진) 보조 표시 — v718에서 뺀 것을 사용자 지시로 이 조건에서만 복원. Google 호출 없음 */
@@ -1688,7 +1738,7 @@ app.get('/api/footballnews', _fbnWrap(async (req, res) => {
       const BLOCK = /족구|풋살|당구|e스?포츠|배구리그|농구리그/i;
       const leagueItems = _dedupStory(rawL.filter(it => { const tx = (it.title || '') + ' ' + (it.desc || ''); return _relevant(it, [lgTerms]) && !BLOCK.test(tx) && !_EXCL_RE.test(tx) && _leagueArticleOk(it) && _lgForeignOk(it, league) && _fresh(it, 0, 365); })).slice(0, 10).map(map);
       _scope(leagueItems, 'league');
-      const stL = { league: _secSt([rawL], leagueItems) }, atL = { league: _secAt([rawL]) };
+      const stL = { league: _secSt([rawL], leagueItems) }, atL = { league: _secAt([rawL]) }; _preStages.league = { supplied: rawL.length };   // v748 ③
       let general = [];
       if (leagueItems.length === 0) {   // 리그 기사가 없을 때만 종목 일반(ESPN 축구) 별도 영역. v688: 종전 별도 변환에서 image 필드가 빠지던 원인 제거(공통 _sportGeneral 사용).
         const g = await _sportGeneral('soccer', leagueItems.map(x => x.title), 6); general = g.items; stL.general = g.st;
@@ -6182,7 +6232,7 @@ const DISC_TEAM_ALIAS = {
 };
 // v678: WKBL 팀 한글 별칭(TheSports 팀 ID 기준 — 이름 추정 연결 아님)
 const DISC_BSK_ALIAS = {
-  'gpxwrx5tongqyk0': ['저장 광사', '광사', '절강동양의약', 'Zhejiang Guangsha', 'Zhejiang Lions'], '23xmv1to37ymg8n': ['허페이', '푸젠 푸톈싱파', 'Hefei'],   // v747 (④): 옛 표기는 검색 별칭으로 유지
+  'gpxwrx5tongqyk0': ['저장 광사', '광사', '절강동양의약', 'Zhejiang Guangsha', 'Zhejiang Lions'], 'p3glrwyt591qdyj': ['심천 마르코 폴로', '선전'], 'e4wyrn1tny1q86p': ['지우타이 농촌상업은행', '지린'], 'e4wyrn1tn11q86p': ['나진 토우파이수지우', '난징'], 'vjxm8xtg055q6od': ['닝보 틴고', '닝보'], 'vl7oqd4tkjpq510': ['신장 일라이트', '신장'], 'e4wyrn1tpv0q86p': ['베이징 콩구'], 'v2y8m4pt9v2ml07': ['베이징 베이치', '베이징 덕스', '서우강'],   // v748: 옛 공급사 표기는 검색 별칭 '23xmv1to37ymg8n': ['허페이', '푸젠 푸톈싱파', 'Hefei'],   // v747 (④): 옛 표기는 검색 별칭으로 유지
   'gpxwrx5t49wqyk0': ['BNK 썸', 'BNK썸', '부산 BNK', 'BNK'], '56ypq3ktyg9md7o': ['삼성생명', '용인 삼성생명', '삼성생명 블루밍스'],
   'jednm9kty6dryox': ['KB스타즈', 'KB 스타즈', '청주 KB'], 'gpxwrx5t87kqyk0': ['우리은행', '아산 우리은행', '우리은행 우리WON'],
   '9k82re8t7z8repz': ['하나은행', '부천 하나은행', '하나은행 하나원큐'], '4zp5rzktv0pr82w': ['신한은행', '인천 신한은행', '신한은행 에스버드', '신한']
@@ -6979,7 +7029,7 @@ async function tsVolleyballGames(date, tz) {
 }
 /* v716: 공급사 한글 번역값 검사 — 실측 12/1~3 Kansai University(팀 dj2ryohk7leq1zp) name_ko = "한국어로 번역하면 다음과 같습니다:"
    (번역 도구의 안내 문구가 이름으로 저장된 공급사 데이터 오류). 이런 값은 버리고 영문 원명을 그대로 표시(임의 번역 생성 안 함). */
-function _koNameOk(v) { const t = String(v || '').trim(); if (!t) return false; if (/번역|다음과\s*같습니다|translat/i.test(t)) return false; if (/[:：]\s*$/.test(t)) return false; return true; }
+function _koNameOk(v) { const t = String(v || '').trim(); if (!t) return false; if (!/[\uac00-\ud7a3]/.test(t) && /[\u3040-\u30ff\u3400-\u9fff]/.test(t)) return false;   /* v748: 한국어 번역값이 한글 없이 중국어·일본어 글자뿐이면(예: '山东英雄队预备队') 버리고 원명 표시 */ if (/번역|다음과\s*같습니다|translat/i.test(t)) return false; if (/[:：]\s*$/.test(t)) return false; return true; }
 function _koMapClean(m) { const o = {}; let drop = 0; for (const k of Object.keys(m || {})) { if (_koNameOk(m[k])) o[k] = m[k]; else drop++; } return { map: o, drop }; }
 // 🌐 TheSports 한국어 번역 로더 — type=4(팀)·type=3(리그) 페이지 순회. 하루 1회, 백그라운드.
 async function tsLangFetchType(slug, type) {
