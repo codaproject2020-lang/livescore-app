@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v744';
+const APP_VERSION = 'v745';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -132,6 +132,10 @@ const HL_QUEUE = new Map();   // key -> candidate doc
 const HL_EXCLUDE = new Set(); // 'match:'+key | 'vid:'+videoId
 // 🌐 TheSports 한국어 번역 캐시(팀/리그 id → 한글명). 종목별. 메모리 + Mongo(ts_lang) 영속.
 const TS_LANG = {};
+/* v745: 공급사 한국어 대회명 ID별 정정 — 영문과 뜻이 다른 값만 ID로 바로잡음(이름 문자열 일괄 치환 안 함 → 다른 대회 영향 없음).
+   kn54qllhx26qvy9 = Mumbai Premier League(축구)인데 공급사 name_ko 가 '인도 매니푸르 주리그'(다른 대회 이름)로 옴. */
+const TS_KO_FIX = { football: { comp: { kn54qllhx26qvy9: '인도 뭄바이 프리미어리그' } } };
+function tsKoFix(sport, L) { const f = TS_KO_FIX[sport]; if (!f || !L) return L; for (const k of ['team', 'comp']) { if (f[k]) { L[k] = L[k] || {}; Object.assign(L[k], f[k]); } } return L; }
 const TS_LANG_SPORTS = { football: 'football', basketball: 'basketball', baseball: 'baseball', volleyball: 'volleyball', hockey: 'ice_hockey' };
 // 🎬 경기 하이라이트(관리자 수동 등록) — key: "sport:matchId"
 const HIGHLIGHTS = new Map();
@@ -437,7 +441,7 @@ async function initDB() {
       try { bskSnapCol = db.collection('bsk_snap'); await bskSnapCol.createIndex({ at: 1 }, { expireAfterSeconds: 172800 }).catch(() => {}).catch(_idxErr); const cnt = await bskSnapCol.estimatedDocumentCount().catch(() => 0); console.log(`[DB] 농구 스냅샷 컬렉션 준비(보존 ${cnt}건)`); } catch (e) { console.error('[DB] bsk_snap 초기화 실패:', e.message); }
       try { fbPStatsCol = db.collection('fb_pstats'); await fbPStatsCol.createIndex({ at: 1 }, { expireAfterSeconds: 259200 }).catch(() => {}).catch(_idxErr); const docs = await fbPStatsCol.find({}).limit(5000).toArray().catch(() => []); for (const d of docs) { if (d._id && d.ps) _fbPStats.set(d._id, { ps: d.ps, t: d.at ? +new Date(d.at) : Date.now() }); } console.log(`[DB] 축구 선수스탯 캐시 로드 ${docs.length}건`); } catch (e) { console.error('[DB] fb_pstats 초기화 실패:', e.message); }
       // 🌐 TheSports 한국어 번역(팀/리그) 영속 캐시 — 재시작 후에도 유지, 24h마다 갱신
-      try { langCol = db.collection('ts_lang'); for (const sp of Object.keys(TS_LANG_SPORTS)) { const d = await langCol.findOne({ _id: sp }).catch(() => null); if (d && d.team) { const _ct = _koMapClean(d.team), _cc = _koMapClean(d.comp || {}); TS_LANG[sp] = { team: _ct.map, comp: _cc.map, at: d.at || 0, loading: false }; if (_ct.drop || _cc.drop) console.log(`[lang] ${sp} 저장된 번역 중 잘못된 값 제외: 팀 ${_ct.drop} · 리그 ${_cc.drop}`); } } console.log('[DB] TheSports 한국어 번역 캐시 로드'); } catch (e) { console.error('[DB] ts_lang 초기화 실패:', e.message); }
+      try { langCol = db.collection('ts_lang'); for (const sp of Object.keys(TS_LANG_SPORTS)) { const d = await langCol.findOne({ _id: sp }).catch(() => null); if (d && d.team) { const _ct = _koMapClean(d.team), _cc = _koMapClean(d.comp || {}); TS_LANG[sp] = tsKoFix(sp, { team: _ct.map, comp: _cc.map, at: d.at || 0, loading: false }); if (_ct.drop || _cc.drop) console.log(`[lang] ${sp} 저장된 번역 중 잘못된 값 제외: 팀 ${_ct.drop} · 리그 ${_cc.drop}`); } } console.log('[DB] TheSports 한국어 번역 캐시 로드'); } catch (e) { console.error('[DB] ts_lang 초기화 실패:', e.message); }
     } catch (e) { console.error('[DB] 운영 컬렉션 초기화 실패:', e.message); }
     const _memUsers = [...USERS.values()];   // v695: DB 연결 전(메모리 모드) 가입 회원 — 연결 후 DB에 저장
     const all = await usersCol.find({}).toArray();   // 기존 회원 메모리에 로드
@@ -4489,6 +4493,18 @@ async function gsTeamLogos(ids) {
 // 🏀 TheSports 농구 — 초단위 시계(detail_live) + 쿼터별 점수 + 라인업. (KBL/NBA/NCAA 등 커버)
 //   상태코드: 1=예정, 2/4/6/8=1~4쿼터 진행, 3/5/7=쿼터 종료(휴식), 9=연장, 10=종료, 12=취소
 const TS_BSK_PER = { 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 5, 13: 5 };
+/* v745: 공급사 일정 오류 ID별 정정(코드 15 전체 규칙 아님). 독일 2.Basketball Bundesliga ProA — 쾰른 구단이 홈구장 일정 충돌로 홈·원정 교환(구단 공지).
+   실제: 12/5(독일 현지) 키르히하임 홈 87–65 종료(ts x7lm73t3lxeyr2w, 그대로 둠), 쾰른 홈은 2027-03-15.
+   공급사에는 옛 쾰른 홈 항목(n54ql7tp0opyrvy, 12/6 16:00Z, 상태 15)이 남아 한국 12/7 목록에 '예정'으로 보였음.
+   → 이 ID가 '옛 시각 그대로·미시작 상태'일 때만 '일정 변경'(abnStatus moved)으로 표시. 원본 시각·상태 코드는 그대로 보존(statusLong 15).
+   3월 경기는 만들지 않음(공급사가 새 ID나 같은 ID의 새 시각으로 올리면 그 항목만 표시 → 중복 없음). 공급사가 이 ID의 시각을 바꾸면 정정은 자동 해제. */
+const TS_SCHED_FIX = { basketball: { n54ql7tp0opyrvy: { at: Date.parse('2026-12-06T16:00:00Z') / 1000, movedTo: '2027-03-15', realId: 'x7lm73t3lxeyr2w', why: 'home-away-swap' } } };
+function tsSchedFix(sport, id, matchTime, st) {
+  const f = TS_SCHED_FIX[sport] && TS_SCHED_FIX[sport][id]; if (!f) return null;
+  if (Number(matchTime) !== f.at) return null;                                    // 공급사가 시각을 고치면 해제
+  if (!(Number(st) === 1 || Number(st) === 15 || Number(st) === 0)) return null;   // 진행·종료 코드가 오면 공급사 값 우선
+  return f;
+}
 function tsBskState(st) { if (st === 1 || st === 15 || st === 0) return 'scheduled'; if (st === 10 || st === 12) return 'finished'; return 'live'; }
 function fmtClockSec(sec) { sec = Math.max(0, Math.round(+sec || 0)); const m = Math.floor(sec / 60), s = sec % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
 // detail_live.tlive(플레이바이플레이) 파싱 → 이벤트 배열 + 현재기간 팀파울 + 전후반/쿼터 판별
@@ -4578,6 +4594,7 @@ async function tsBasketballGames(date, tz) {
          이후 응답이 진행 코드(2~9)로 바뀌면 그 갱신부터 원래대로 진행 중 표시(복원). 득점·시계가 있는 13은 기존 처리 그대로(판정 보류). */
       const _pst13 = Number(st) === 13 && !((+hs || 0) > 0 || (+as || 0) > 0) && !timerRun;
       const _bst = _pst13 ? 'scheduled' : tsBskState(st);
+      const _mv = (typeof tsSchedFix === 'function') ? tsSchedFix('basketball', id, m.match_time, st) : null;   // v745: 쾰른 홈·원정 교환 정정
       // 진행 경기: detail_live 의 tlive(플레이바이플레이)로 현재기간·전후반/쿼터·현재기간 팀파울을 산출(추가 호출 없음)
       const info = (lv && _bst === 'live') ? tsBskLiveInfo(lv) : null;
       const statePer = _pst13 ? null : (TS_BSK_PER[st] || null);            // status_id → 현재 기간(가장 신뢰, 쿼터제 기준)
@@ -4607,7 +4624,8 @@ async function tsBasketballGames(date, tz) {
         timer: (timerSec != null && _bst === 'live') ? fmtClockSec(timerSec) : null,
         timerSec: (_bst === 'live') ? timerSec : null, timerRun, timerUpd,
         livePts: null, setScores: setScores.length ? setScores : null, box: null, curInning: null, inningHalf: null,
-        date: iso, state: _bst, abnStatus: _pst13 ? 'postponed' : null, _src: 'thesports'
+        date: iso, state: _bst, abnStatus: _mv ? 'moved' : (_pst13 ? 'postponed' : null), _src: 'thesports',
+        ...(_mv ? { movedTo: _mv.movedTo, movedWhy: _mv.why, movedRealId: 'ts' + _mv.realId } : {})
       });
     }
   }
@@ -6519,7 +6537,23 @@ function bskStatsFromHistory(item) {
   const ph = 3 * H.tpm + 2 * H.twopm + H.ftm, pa = 3 * A.tpm + 2 * A.twopm + A.ftm;
   if (hq == null || aq == null || ph !== hq || pa !== aq) return null;   // 검산 불일치 → 의미 미확정 → 미제공
   H.pts = ph; A.pts = pa;
-  return { home: H, away: A, src: 'history-stats', pointsCheck: true };
+  return { home: H, away: A, src: 'history-stats', pointsCheck: true, foulsSeg: bskFoulsSeg(item) };
+}
+/* v745: 팀 파울(기술통계 5)은 '구간' 값 — 어느 구간인지 응답의 상태·쿼터 배열로 알려 줌(수치·집계는 그대로).
+   진행 중(상태 2~8) → cur, 연장 중(9) → cur+ot. 종료(10) → 쿼터 배열이 가리키는 마지막 구간:
+   연장 칸(5번째)에 득점 → ot / 정규 4칸 모두 진행 → q4 / 앞 2칸만 진행(하프 리그) → h2 / 그 밖·판단 불가 → last. */
+function bskFoulsSeg(item) {
+  const sc = item && Array.isArray(item.score) ? item.score : null; if (!sc) return { seg: 'last' };
+  const st = +sc[1], hq = Array.isArray(sc[3]) ? sc[3] : [], aq = Array.isArray(sc[4]) ? sc[4] : [];
+  if (st >= 2 && st <= 8) return { seg: 'cur', ot: false };
+  if (st === 9) return { seg: 'cur', ot: true };
+  if (st !== 10) return { seg: 'last' };
+  const p = i => (+hq[i] || 0) + (+aq[i] || 0);
+  if (p(4) > 0) return { seg: 'ot' };
+  let n = 0; for (let i = 0; i < 4; i++) if (p(i) > 0) n = i + 1;
+  if (n === 4) return { seg: 'q', n: 4 };
+  if (n === 2) return { seg: 'h', n: 2 };
+  return { seg: 'last' };
 }
 async function bskBoxEvidence(id) {
   const [lr, hr] = await Promise.all([
@@ -6937,7 +6971,7 @@ async function tsLoadLang(sport) {
     try {
       const [team, comp] = await Promise.all([tsLangFetchType(slug, 4), tsLangFetchType(slug, 3)]);
       if (Object.keys(team).length) {
-        TS_LANG[sport] = { team, comp, at: Date.now() };
+        TS_LANG[sport] = tsKoFix(sport, { team, comp: Object.assign({}, comp), at: Date.now() });   // v745: 저장(DB)은 공급사 원본 그대로, 메모리만 정정
         if (langCol) await langCol.updateOne({ _id: sport }, { $set: { team, comp, at: Date.now() } }, { upsert: true }).catch(() => {});
         console.log(`[lang] ${sport} 한글 번역 로드: 팀 ${Object.keys(team).length} · 리그 ${Object.keys(comp).length}`);
       }
