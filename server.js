@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v743';
+const APP_VERSION = 'v744';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -414,7 +414,7 @@ async function initDB() {
     try {
       await subsCol.createIndex({ endpoint: 1 }, { unique: true }).catch(_idxErr);
       const allSubs = await subsCol.find({}).toArray();
-      for (const s of allSubs) { if (s.endpoint && s.sub) subs.set(s.endpoint, { sub: s.sub, fav: s.fav || [], prefs: s.prefs || {}, lang: s.lang || 'en' }); }
+      for (const s of allSubs) { if (s.endpoint && s.sub) subs.set(s.endpoint, { sub: s.sub, fav: s.fav || [], favGames: pushNormFavGames((s.favGames || []).map(x => (x && x.sport) ? x.sport + ':' + x.id : x)), prefs: s.prefs || {}, lang: s.lang || 'en' }); }
       console.log(`[DB] 푸시 구독 ${allSubs.length}건 로드`);
     } catch (e) { console.error('[DB] push_subs 초기화 실패:', e.message); }
     // 🛠️ 운영: 에러로그·기능토글·관리자알림 컬렉션
@@ -4722,6 +4722,10 @@ async function tsHockeyGames(date, tz) {
       }
       if (!_endMk && state === 'finished' && !TS_HKY_FIN.has(_stN) && !TS_HKY_NOPLAY.has(_stN) && !TS_HKY_LIVE.has(_stN) && _stN !== 1) _abn = _abn || 'unknown';   // 문서에 없는 코드(예: 27)로 끝난 경기 → '경기 상태 확인 중'(점수만 표시, 결과 확정 안 함)
       const _ff = _ffTxt && hs != null && as != null && hs !== as;
+      /* v744: 공급사 경기 설명이 '협회 결정'(Decision by association)이면 그 설명대로 '협회 결정' 결과로 확정(몰수로 바꾸지 않음).
+         운영 12/7 포드할레–사노크(ts2y8m43be1npzrl0): 상태 27, 1:0, 설명 "Decision by association" → v743 '경기 상태 확인 중'. */
+      const _ad = !_ff && /decision (by|of) (the )?(association|federation|league|union)|association('s)? decision|협회 결정|协会(决定|裁定)|联合会(决定|裁定)/i.test(_desc) && hs != null && as != null;
+      if (_ad) { state = 'finished'; _abn = null; }
       const _ffWin = !_ff ? undefined : (/选手2违约|选手1获胜|away (team )?forfeit/i.test(_desc) ? 'home' : (/选手1违约|选手2获胜|home (team )?forfeit/i.test(_desc) ? 'away' : (hs > as ? 'home' : 'away')));
       if (_ff) { state = 'finished'; _abn = null; }
       if (state !== 'live') { period = null; timerSec = null; timerRun = 0; }
@@ -4739,7 +4743,7 @@ async function tsHockeyGames(date, tz) {
         timer: (timerSec != null && state === 'live') ? fmtClockSec(timerSec) : null,
         // v692 (4차 D-2): timerSec 는 이미 '서버 계산 시각' 기준 남은 초 → 클라이언트 보간 기준시각도 같은 시각이어야 함(원 timer[2] 기준이면 경과가 두 번 빠짐).
         timerSec: state === 'live' ? timerSec : null, timerRun, timerUpd: (timerSec != null && timerUpd) ? Math.floor(Date.now() / 1000) : timerUpd, timerSrcUpd: timerUpd,
-        setScores, endNote: state === 'finished' ? (_ff ? 'FF' : (_endMk === 105 ? 'OT' : (_endMk === 110 ? 'SO' : _fin.endNote))) : '', forfeitWinner: _ff ? _ffWin : undefined, note: _desc ? _desc.slice(0, 120) : undefined, endMarker: _endMk || undefined, date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
+        setScores, endNote: state === 'finished' ? (_ff ? 'FF' : _ad ? 'AD' : (_endMk === 105 ? 'OT' : (_endMk === 110 ? 'SO' : _fin.endNote))) : '', forfeitWinner: _ff ? _ffWin : undefined, note: _desc ? _desc.slice(0, 120) : undefined, endMarker: _endMk || undefined, date: iso, state, cov: m.coverage ? { mlive: m.coverage.mlive ? 1 : 0 } : null, _src: 'thesports'
       });
     }
   }
@@ -10382,13 +10386,27 @@ function favMatch(favArr, name) {
   const n = nick(name); return (favArr || []).some(f => { const nf = nick(f); return nf && (n === nf || n.includes(nf) || nf.includes(n)); });
 }
 
+function pushNormFavGames(arr) {   // ['football:ts123', ...] → [{sport,id}] (최대 200개, 형식 검사)
+  const out = [], seen = new Set();
+  (Array.isArray(arr) ? arr : []).forEach(k => { const m = /^([a-z]+):([A-Za-z0-9_-]{2,40})$/.exec(String(k || '')); if (!m) return; const key = m[1] + ':' + m[2]; if (seen.has(key)) return; seen.add(key); out.push({ sport: m[1], id: m[2] }); });
+  return out.slice(0, 200);
+}
+function recWants(rec, sport, g) {   // 관심 팀 또는 관심 경기(같은 종목·같은 경기 ID)
+  if (favMatch(rec.fav, g.home) || favMatch(rec.fav, g.away)) return true;
+  return (rec.favGames || []).some(x => x.sport === sport && String(x.id) === String(g.id));
+}
 app.get('/api/push/key', (req, res) => res.json({ key: VAPID_PUBLIC, enabled: PUSH_ON }));
 app.post('/api/push/subscribe', (req, res) => {
   const { subscription, fav, prefs, lang } = req.body || {};
-  if (!subscription || !subscription.endpoint) return res.status(400).json({ ok: false });
-  subs.set(subscription.endpoint, { sub: subscription, fav: fav || [], prefs: prefs || {}, lang: lang || 'en' });
-  if (subsCol) subsCol.updateOne({ endpoint: subscription.endpoint }, { $set: { endpoint: subscription.endpoint, sub: subscription, fav: fav || [], prefs: prefs || {}, lang: lang || 'en', at: new Date() } }, { upsert: true }).catch(e => console.error('[DB] sub 저장 실패:', e.message));
-  res.json({ ok: true, count: subs.size });
+  if (!subscription || !subscription.endpoint || !subscription.keys || !subscription.keys.p256dh || !subscription.keys.auth) return res.status(400).json({ ok: false, reason: 'bad-subscription' });
+  if (!PUSH_ON) return res.status(503).json({ ok: false, reason: 'push-disabled' });
+  /* v744 (알림 복구): 관심 '경기' 번호(종목:경기ID)와 '시작 N분 전' 설정을 함께 저장 — 관심 팀 없이 경기만 등록한 폰도 경기 알림을 받게. */
+  const favGames = pushNormFavGames(req.body && req.body.favGames);
+  const pr = Object.assign({}, prefs || {}); pr.preMin = [5, 10, 30].includes(+pr.preMin) ? +pr.preMin : 10; pr.pre = !!pr.pre;
+  const isNew = !subs.has(subscription.endpoint);
+  subs.set(subscription.endpoint, { sub: subscription, fav: fav || [], favGames, prefs: pr, lang: lang || 'en' });
+  if (subsCol) subsCol.updateOne({ endpoint: subscription.endpoint }, { $set: { endpoint: subscription.endpoint, sub: subscription, fav: fav || [], favGames, prefs: pr, lang: lang || 'en', at: new Date() } }, { upsert: true }).catch(e => console.error('[DB] sub 저장 실패:', e.message));
+  res.json({ ok: true, registered: true, isNew, count: subs.size, favTeams: (fav || []).length, favGames: favGames.length, preMin: pr.pre ? pr.preMin : null });
 });
 app.post('/api/push/unsubscribe', (req, res) => {
   const ep = req.body && req.body.endpoint; if (ep) subs.delete(ep);
@@ -10401,18 +10419,19 @@ app.get('/api/push/status', (req, res) => res.json({ enabled: PUSH_ON, subscribe
 //    ⚠️ 구독 인증값(keys.p256dh/auth)·VAPID 키는 절대 반환하지 않는다(엔드포인트는 뒤 12자만).
 app.get('/api/push/diag', (req, res) => {
   if (!ADMIN_KEY || (req.query.key || '') !== ADMIN_KEY) return res.status(403).json({ ok: false, error: 'forbidden' });
-  const list = [...subs.entries()].map(([ep, r]) => ({ epTail: String(ep).slice(-12), fav: r.fav || [], prefs: r.prefs || {}, lang: r.lang || 'en' }));
+  const list = [...subs.entries()].map(([ep, r]) => ({ epTail: String(ep).slice(-12), fav: r.fav || [], favGames: (r.favGames || []).map(x => x.sport + ':' + x.id), prefs: r.prefs || {}, lang: r.lang || 'en' }));
   res.json({
     ok: true, pushOn: PUSH_ON, apisportsKeySet: !!APISPORTS_KEY, pushSports: PUSH_SPORTS,
     subscribers: subs.size, lastTickAt: _pushLastTick ? new Date(_pushLastTick).toISOString() : null,
-    lastTickFav: _pushLastTickFav, subs: list
+    lastTickFav: _pushLastTickFav, sent: _pushSent, failed: _pushFail, subs: list
   });
 });
 // 🔔 자기 자신에게만 보내는 테스트 알림 — 이미 등록된 '그 구독 1건'에만 발송(브로드캐스트 아님).
 //    대상 지정: ①body.endpoint(정확한 전체값) 또는 ②관리자키 + body.epTail/쿼리 epTail(진단에 보이는 뒤 12자).
 //    실패를 성공으로 처리하지 않고 실제 상태코드를 반환. 키·인증값은 노출하지 않음.
-app.post('/api/push/selftest', async (req, res) => {
-  if (!PUSH_ON) return res.json({ ok: false, reason: 'push-disabled' });
+/* v744: 화면의 '테스트 알림' 버튼이 없는 경로(/api/push/test)를 불러 항상 실패하던 문제 — 같은 처리로 연결(예전 화면 호환). 실패 단계(stage)를 함께 돌려줌. */
+app.post(['/api/push/selftest', '/api/push/test'], async (req, res) => {
+  if (!PUSH_ON) return res.json({ ok: false, stage: 'server', reason: 'push-disabled' });
   const body = req.body || {};
   let ep = body.endpoint;
   // epTail로 지정 시 관리자키 필요(타인 구독 탐색 방지). 뒤 12자가 일치하는 구독 1건만 대상.
@@ -10423,14 +10442,17 @@ app.post('/api/push/selftest', async (req, res) => {
     if (hits.length === 1) ep = hits[0];
     else if (hits.length > 1) return res.status(409).json({ ok: false, reason: 'ambiguous-epTail' });
   }
-  if (!ep || !subs.has(ep)) return res.status(404).json({ ok: false, reason: 'subscription-not-found' });
+  if (!ep || !subs.has(ep)) return res.status(404).json({ ok: false, stage: 'register', reason: 'subscription-not-found' });
   const rec = subs.get(ep);
-  const payload = JSON.stringify({ title: '🔔 LIVE UP', body: plabel('kick', rec.lang) === 'Kick-off' ? 'Test notification' : '테스트 알림', gameId: '', sport: '', kind: 'test' });
-  try { await webpush.sendNotification(rec.sub, payload); res.json({ ok: true }); }
+  const nT = (rec.fav || []).length, nG = (rec.favGames || []).length;
+  const tb = { ko: ['🔔 LIVE UP 테스트 알림', '이 기기에서 알림을 받을 수 있습니다' + (nT + nG ? ` · 관심 팀 ${nT} · 관심 경기 ${nG}` : ' · 관심 팀·경기를 추가하면 경기 알림이 옵니다')],
+               en: ['🔔 LIVE UP test', 'Notifications work on this device' + (nT + nG ? ` · ${nT} teams · ${nG} matches` : ' · add teams or matches to get match alerts')] }[rec.lang === 'ko' ? 'ko' : 'en'];
+  const payload = JSON.stringify({ title: tb[0], body: tb[1], gameId: '', sport: '', kind: 'test', tag: 'liveup-test-' + Date.now() });
+  try { const r = await webpush.sendNotification(rec.sub, payload, { TTL: 300 }); res.json({ ok: true, stage: 'sent', statusCode: (r && r.statusCode) || 201 }); }
   catch (err) {
     const code = err && err.statusCode;
     if (code === 404 || code === 410) { subs.delete(ep); if (subsCol) subsCol.deleteOne({ endpoint: ep }).catch(() => {}); }
-    res.json({ ok: false, statusCode: code || null, reason: code === 410 || code === 404 ? 'expired-subscription' : (code === 403 || code === 401 ? 'auth-failed(key-mismatch?)' : 'send-failed') });
+    res.json({ ok: false, stage: 'send', statusCode: code || null, reason: code === 410 || code === 404 ? 'expired-subscription' : (code === 403 || code === 401 ? 'auth-failed(key-mismatch?)' : 'send-failed') });
   }
 });
 
@@ -10448,49 +10470,80 @@ const PL = {
 function plabel(type, lang) { const m = PL[type] || {}; return m[lang] || m.en || type; }
 function iconOf(type) { return type === 'kick' ? '⚽' : type === 'goal' || type === 'score' ? '⚽' : type === 'finish' ? '🏁' : type === 'lineup' ? '📋' : type === 'red' ? '🟥' : type === 'cancel' ? '🚫' : '🔴'; }
 
-// type: kick|goal|score|cancel|finish|lineup|red. opts.minute(진행 분), opts.cancel(취소=정정점수 표기)
+// type: kick|goal|score|cancel|finish|lineup|red|pre. opts.minute(진행 분), opts.cancel(취소=정정점수 표기)
+/* v744 (알림 복구): 알림 문구 = 팀명·점수·경기 상황만 간결하게(2줄). 예) 제목 '⚽ 골! · 67′' / 본문 '수원 2–1 서울 · 후반 67′'.
+   대상 = 관심 팀 또는 관심 경기(recWants). 한국어 화면이면 공급사 한글 팀명(homeKo/awayKo)이 있을 때 사용. */
+const PL_PRE = { en: m => `Starts in ${m} min`, ko: m => `${m}분 후 시작` };
+const PL_SIT = { ko: { HT: '하프타임', '1H': '전반', '2H': '후반', ET: '연장', PEN: '승부차기', live: '진행 중', fin: '종료' }, en: { HT: 'Half-time', '1H': '1st half', '2H': '2nd half', ET: 'Extra time', PEN: 'Penalties', live: 'Live', fin: 'FT' } };
+function pushSituation(sport, g, lang) {
+  const L = PL_SIT[lang === 'ko' ? 'ko' : 'en'];
+  if (g.state === 'finished') return L.fin;
+  if (g.state !== 'live') return '';
+  if (sport === 'football') { const st = String(g.status || ''); const m = (g.elapsed != null && g.elapsed !== '') ? `${g.elapsed}′` : ''; if (st === 'HT') return L.HT; return [L[st] || '', m].filter(Boolean).join(' '); }
+  const pl = g.periodLabel || g.status || ''; const tm = (g.timer && g.timer !== '0:00') ? g.timer : '';
+  return [pl, tm].filter(Boolean).join(' ') || L.live;
+}
+function pushNames(g, lang) { return lang === 'ko' ? [g.homeKo || g.home, g.awayKo || g.away] : [g.home, g.away]; }
 async function sendPushEvent(type, prefKey, sport, g, opts) {
-  if (!PUSH_ON || !subs.size) return;
-  opts = opts || {};
-  const home = g.home, away = g.away;
-  const scoreLine = `${home} ${g.hs ?? 0}–${g.as ?? 0} ${away}`;   // en dash, 시안과 동일
-  const vsLine = `${home} vs ${away}`;
-  const minTag = (opts.minute != null && opts.minute !== '') ? ` · ${opts.minute}′` : '';
+  if (!PUSH_ON || !subs.size) return 0;
+  opts = opts || {}; let n = 0;
   for (const [ep, rec] of subs) {
     if (!(rec.prefs && rec.prefs[prefKey])) continue;
-    if (!(favMatch(rec.fav, home) || favMatch(rec.fav, away))) continue;
+    if (!recWants(rec, sport, g)) continue;
+    if (opts.only && !opts.only(ep, rec)) continue;
+    const [home, away] = pushNames(g, rec.lang);
+    const scoreLine = `${home} ${g.hs ?? 0}–${g.as ?? 0} ${away}`;   // en dash, 시안과 동일
+    const vsLine = `${home} vs ${away}`;
+    const sit = pushSituation(sport, g, rec.lang);
+    const minTag = (opts.minute != null && opts.minute !== '') ? ` · ${opts.minute}′` : '';
     let title, body;
-    if (type === 'cancel') { title = `${iconOf(type)} ${plabel('cancel', rec.lang)}${minTag}`; body = `${plabel('corrected', rec.lang)} · ${scoreLine}`; }
-    else if (type === 'goal' || type === 'score') { title = `${iconOf(type)} ${plabel('goal', rec.lang)}${minTag}`; body = scoreLine; }
+    if (type === 'cancel') { title = `${iconOf(type)} ${plabel('cancel', rec.lang)}${minTag}`; body = `${plabel('corrected', rec.lang)} · ${scoreLine}${sit ? ' · ' + sit : ''}`; }
+    else if (type === 'goal' || type === 'score') { title = `${iconOf(type)} ${plabel(type === 'goal' ? 'goal' : 'score', rec.lang)}${minTag}`; body = `${scoreLine}${sit ? ' · ' + sit : ''}`; }
     else if (type === 'kick') { title = `${iconOf(type)} ${plabel('kick', rec.lang)}`; body = vsLine; }
     else if (type === 'finish') { title = `${iconOf(type)} ${plabel('finish', rec.lang)}`; body = scoreLine; }
+    else if (type === 'pre') { const m = +opts.preMin || 10; title = `⏰ ${(PL_PRE[rec.lang === 'ko' ? 'ko' : 'en'])(m)}`; body = vsLine + (g.league ? ` · ${rec.lang === 'ko' ? (g.leagueKo || g.league) : g.league}` : ''); }
     else { title = `${iconOf(type)} ${plabel(type, rec.lang)}`; body = vsLine; }
     const payload = JSON.stringify({ title, body, gameId: g.id, sport, kind: type });
-    try { await webpush.sendNotification(rec.sub, payload); }
-    catch (err) { if (err && (err.statusCode === 404 || err.statusCode === 410)) { subs.delete(ep); if (subsCol) subsCol.deleteOne({ endpoint: ep }).catch(() => {}); } }
+    try { await webpush.sendNotification(rec.sub, payload, { TTL: type === 'pre' ? 900 : 600 }); n++; _pushSent++; }
+    catch (err) { _pushFail++; if (err && (err.statusCode === 404 || err.statusCode === 410)) { subs.delete(ep); if (subsCol) subsCol.deleteOne({ endpoint: ep }).catch(() => {}); } }
   }
+  return n;
 }
 
 // 스케줄러: 구독자가 있으면 30초마다 관심 종목 감지
 const pushSnap = {};   // gameId -> {state,total,lineup,reds}
 const PUSH_SPORTS = ['football', 'baseball', 'basketball'].filter(sportOn);   // v679: 중단 종목 알림 발송 안 함(구독 설정은 보존)
-let _pushLastTick = 0, _pushLastTickFav = false;   // 진단용(마지막 감지 틱 시각·관심팀 보유 여부)
+const _preSent = new Set();   // v744: '시작 N분 전' 발송 기록(구독·경기 1회)
+let _pushLastTick = 0, _pushLastTickFav = false, _pushSent = 0, _pushFail = 0;   // 진단용
+/* v744 (알림 복구): ① 감지 틱이 API-Sports 키(해지됨)가 없으면 아예 돌지 않던 문제 — 경기 목록은 TheSports/Goalserve(buildGamesCoreCached)라 키 조건 제거.
+   ② 관심 '팀'이 하나도 없으면 건너뛰던 문제 — 관심 '경기'만 등록한 구독도 감지. 관심 경기 종목(배구·하키 포함, 켜진 종목만)도 함께 조회.
+   ③ '시작 N분 전'(5·10·30) 알림 추가 — 예정 경기의 시작 시각 기준, 구독·경기마다 1회. */
 async function pushTick() {
-  if (!PUSH_ON || !subs.size || !APISPORTS_KEY) return;
+  if (!PUSH_ON || !subs.size) return;
   _pushLastTick = Date.now();
-  // 구독자들의 관심팀 합집합 (하나도 없으면 스킵)
-  const anyFav = [...subs.values()].some(r => (r.fav || []).length);
-  _pushLastTickFav = anyFav;
-  if (!anyFav) return;
-  const date = new Date().toISOString().slice(0, 10);
-  for (const sport of PUSH_SPORTS) {
-    let games = [];
-    try { games = (await buildGamesCoreCached(sport, date)).games || []; } catch (e) { continue; }
+  const recs = [...subs.values()];
+  const anyTeam = recs.some(r => (r.fav || []).length), gameSports = new Set();
+  recs.forEach(r => (r.favGames || []).forEach(x => { if (sportOn(x.sport)) gameSports.add(x.sport); }));
+  _pushLastTickFav = anyTeam || gameSports.size > 0;
+  if (!_pushLastTickFav) return;
+  const sports = new Set(anyTeam ? PUSH_SPORTS : []); gameSports.forEach(x => sports.add(x));
+  const now = Date.now(), dates = [new Date(now).toISOString().slice(0, 10)];
+  if (new Date(now).getUTCHours() >= 22) dates.push(new Date(now + 864e5).toISOString().slice(0, 10));   // 자정 직후 시작 경기의 '시작 전' 알림
+  for (const sport of sports) {
+    const games = [];
+    for (const date of dates) { try { ((await buildGamesCoreCached(sport, date)).games || []).forEach(g => games.push(g)); } catch (e) {} }
     for (const g of games) {
-      const favd = [...subs.values()].some(r => favMatch(r.fav, g.home) || favMatch(r.fav, g.away));
-      if (!favd) continue;
+      const wanted = recs.filter(r => recWants(r, sport, g));
+      if (!wanted.length) continue;
       const id = g.id, prev = pushSnap[id] || {}, total = (Number(g.hs) || 0) + (Number(g.as) || 0);
-      const minute = (g.elapsed != null && g.elapsed !== '') ? g.elapsed : null;
+      const minute = (sport === 'football' && g.elapsed != null && g.elapsed !== '') ? g.elapsed : null;
+      // 시작 N분 전
+      if (g.state === 'scheduled' && g.date) {
+        const minsTo = (Date.parse(g.date) - now) / 60000;
+        if (minsTo > 0 && minsTo <= 30) {
+          sendPushEvent('pre', 'pre', sport, g, { preMin: 10, only: (ep, rec) => { const pm = (rec.prefs && rec.prefs.preMin) || 10; const k = ep + '|' + sport + ':' + id; if (minsTo > pm || _preSent.has(k)) return false; _preSent.add(k); return true; } }).catch(() => {});
+        }
+      }
       // prev.state 가 있어야(=이미 한 번 관측) 전이 알림 발송 → 최초 틱/서버 재시작 시 과거 사건 일괄 발송 방지(중복 방지).
       if (prev.state) {
         if (prev.state === 'scheduled' && g.state === 'live') sendPushEvent('kick', 'start', sport, g);
@@ -10501,12 +10554,11 @@ async function pushTick() {
         }
       }
       pushSnap[id] = Object.assign({}, prev, { state: g.state, total });
-      // 라인업 (1회) — 축구/ MLB계열
-      if (!prev.lineup && (g.state === 'live' || (g.date && (new Date(g.date) - Date.now()) < 3 * 3600e3 && (new Date(g.date) - Date.now()) > -6 * 3600e3))) {
+      // 라인업·퇴장은 해당 알림을 켠 구독이 있을 때만(현재 화면에서 끄는 항목 → 공급사 호출 안 함)
+      if (wanted.some(r => r.prefs && r.prefs.lineup) && !prev.lineup && (g.state === 'live' || (g.date && (new Date(g.date) - now) < 3 * 3600e3 && (new Date(g.date) - now) > -6 * 3600e3))) {
         pushLineupCheck(sport, g).catch(() => {});
       }
-      // 퇴장 (축구 라이브)
-      if (sport === 'football' && g.state === 'live') pushRedCheck(g, prev.reds || 0).catch(() => {});
+      if (sport === 'football' && g.state === 'live' && wanted.some(r => r.prefs && r.prefs.red)) pushRedCheck(g, prev.reds || 0).catch(() => {});
     }
   }
 }

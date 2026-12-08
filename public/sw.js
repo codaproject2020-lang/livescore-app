@@ -1,5 +1,5 @@
 // LIVE UP · 최소 서비스워커 (PWA 설치 가능 조건 충족)
-const CACHE = 'liveup-v743';
+const CACHE = 'liveup-v744';
 const CORE = ['/', '/index.html', '/logo.png.jpg', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -35,7 +35,7 @@ self.addEventListener('push', (e) => {
     body: d.body || '',
     icon: '/logo-t.png',
     badge: '/logo-t.png',
-    tag: d.gameId ? 'liveup-' + d.gameId : undefined,
+    tag: d.tag || (d.gameId ? 'liveup-' + d.gameId : undefined),
     renotify: true,
     data: { gameId: d.gameId || '', sport: d.sport || '' }
   };
@@ -44,7 +44,7 @@ self.addEventListener('push', (e) => {
     // 열려 있는 앱에 알림함 기록용으로 전달
     try {
       const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      cs.forEach(c => c.postMessage({ type: 'push', title, body: opts.body, ev: (d.sport && d.gameId) ? (d.sport + ':' + d.gameId) : '' }));
+      cs.forEach(c => c.postMessage({ type: 'push', kind: d.kind || '', title, body: opts.body, ev: (d.sport && d.gameId) ? (d.sport + ':' + d.gameId) : '' }));   // v744: kind(test 등) — 화면의 '도착 확인' 단계
     } catch (err) {}
   })());
 });

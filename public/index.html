@@ -33,7 +33,7 @@ html[data-theme="dark"] .fbrow .posbar,html[data-theme="dark"] .stbar .tr{backgr
 html[data-theme="dark"] .topbar,html[data-theme="dark"] .sporttabs,html[data-theme="dark"] .datebar,html[data-theme="dark"] .bottomnav,html[data-theme="dark"] .detail,html[data-theme="dark"] .dt-bar,html[data-theme="dark"] .dt-tabs{background:#121a28;color:var(--navy)}
 html[data-theme="dark"] .league,html[data-theme="dark"] .sv-card,html[data-theme="dark"] .sv-stat,html[data-theme="dark"] .m-cell,html[data-theme="dark"] .m-setcard,html[data-theme="dark"] .ib-item,html[data-theme="dark"] .sh-sheet,html[data-theme="dark"] .fbtn,html[data-theme="dark"] .segb,html[data-theme="dark"] .gbtn,html[data-theme="dark"] .pl .no{background:#1b2639;color:var(--navy);border-color:#2c3a54}
 html[data-theme="dark"] .tl-ic,html[data-theme="dark"] .pv-av,html[data-theme="dark"] .acct .av,html[data-theme="dark"] .lg-h .lph,html[data-theme="dark"] .lg-h .lgpin{background:#232f46;color:var(--navy)}
-html[data-theme="dark"] .dt-tabs .dt-tab.on{background:var(--navyFill);color:#121a28}
+html[data-theme="dark"] .dt-tabs .dt-tab.on{background:#e9eef7;color:#0f1726}   /* v744: 선택 탭 — 종전 #121a28 글자/#2f4670 배경 1.9:1 → 밝은 배경·짙은 글자 */
 /* 🌙 추가 다크 대응 — 설정 초기화 버튼·뉴스카드·홈카드·팀뉴스·날짜바 등 흰 배경 잔존 영역 */
 html[data-theme="dark"] .sv-btn-outline,html[data-theme="dark"] .sv-editb,html[data-theme="dark"] .sv-save,html[data-theme="dark"] .hm-card,html[data-theme="dark"] .hm-mini,html[data-theme="dark"] .tn-feat,html[data-theme="dark"] .tn-card,html[data-theme="dark"] .datebar,html[data-theme="dark"] .lg-h .lph,html[data-theme="dark"] .lg-h .lgpin,html[data-theme="dark"] .acct .av{background:#1b2639;color:var(--navy);border-color:#2c3a54}
 html[data-theme="dark"] .sv-save .sc,html[data-theme="dark"] .sv-save .tt{color:var(--navy)}
@@ -135,7 +135,11 @@ html[data-theme="dark"] .stab-share{color:#c9d6f2}
 .rk-note{font-size:11.5px;color:var(--muted);padding:0 16px 8px}
 .rkgrp{font-weight:800;font-size:12.5px;color:var(--muted);padding:12px 16px 4px;background:var(--soft)}
 .rank .rkhi{background:#fff6da}
-.rank .rkhi td{font-weight:800}
+.rank .rkhi td{font-weight:800;color:#142748}
+/* v744 (다크 모드 순위표): 이번 경기 두 팀 강조 행 — 종전엔 밝은 크림 배경(#fff6da) 위에 다크 모드 밝은 글자(#e9eef7)가 겹쳐 1.1:1로 안 보였음.
+   다크: 짙은 황색 배경 + 밝은 글자 + 왼쪽 강조선. 행 안 모든 글자(팀명·순위·숫자)를 같은 밝은 색으로. */
+html[data-theme="dark"] .rank .rkhi{background:#3b3216;box-shadow:inset 3px 0 0 #f2c94c}
+html[data-theme="dark"] .rank .rkhi td,html[data-theme="dark"] .rank .rkhi td *:not(.l5c){color:#fff4cf}
 .rank .rkrow td.tm{white-space:nowrap}
 /* ===== 메뉴 실화면 공통 디자인(명령서 07~11) ===== */
 .sv-wrap{padding:4px 16px 46px}
@@ -426,6 +430,8 @@ table.rank tr.rk-hl{background:rgba(20,39,72,.06)}table.rank tr.rk-hl td{font-we
 html[data-theme="dark"] table.rank tr.rk-hl{background:rgba(156,194,255,.1)}
 .rk-lg{width:18px;height:18px;object-fit:contain;vertical-align:middle;margin-right:5px}
 .vb-l5{display:inline-flex;gap:3px;justify-content:flex-start}.vb-l5 .l5c{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:9.5px;font-weight:900;color:#fff;font-style:normal}.vb-l5 .l5c.w{background:#22b14c}.vb-l5 .l5c.l{background:#e23b3b}.vb-l5 .l5c.d{background:#e8a93a}.vb-l5 .l5c.na{background:#d4d9e0;color:#fff}.vb-l5.l5na{color:#c0c6d0}html[data-theme="dark"] .vb-l5 .l5c.na{background:#3a4254}
+/* v744: 최근 5경기 글자(W·D·L) 대비 4.5:1 이상 — 종전 W 2.8:1·D 2.1:1·L 4.3:1 */
+.vb-l5 .l5c.w{background:#137a36}.vb-l5 .l5c.l{background:#c62828}.vb-l5 .l5c.d{background:#8a5a00}.vb-l5 .l5c.na{background:#6b7486}html[data-theme="dark"] .vb-l5 .l5c.na{background:#59647a}
 /* ⚽ 축구 순위: 좁은 화면 가로 스크롤 + 전체/홈/원정 세그먼트 + 진출·강등 색 */
 .rk-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .rk-scroll table.rank{min-width:540px}
@@ -792,6 +798,9 @@ html[data-theme="dark"] .fgm-poss .pbar{background:#2c3a54}
 .dt-tabs::-webkit-scrollbar{display:none}
 .dt-tab{flex:0 0 auto;padding:8px 14px;border-radius:999px;font-weight:800;font-size:13px;color:var(--muted);background:var(--soft)}
 .dt-tab.on{background:var(--navyFill);color:#fff}
+/* v744: 밝은 화면의 선택 안 된 탭·순위표 머리글 글자 대비 4.5:1 이상(종전 #8a93a3 2.8:1) */
+html:not([data-theme="dark"]) .dt-tab:not(.on){color:#566070}
+html:not([data-theme="dark"]) table.rank th{color:#566070}
 .dt-body{padding:14px 16px}
 .dt-sec-t{font-weight:900;font-size:14px;margin:16px 0 8px;display:flex;align-items:center;gap:7px}
 .brc-chips{display:flex;gap:7px;margin:4px 0 14px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
@@ -1075,6 +1084,21 @@ html[data-theme="dark"] .fbps{background:#15202f}
 .sw::before{content:"";position:absolute;top:-9px;bottom:-9px;left:-9px;right:-9px}/* R020: 스위치 탭 영역 ≥44px */
 .sw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
 .sw.on{background:var(--navyFill)}.sw.on i{left:25px}
+/* v744: 스위치 켜짐·꺼짐이 밝은/어두운 화면 모두에서 보이게 — 꺼짐=회색 테두리 트랙, 켜짐=채운 파랑 + 흰 손잡이 */
+.sw{background:#dfe3ea;box-shadow:inset 0 0 0 1.5px #7d8799}
+.sw.on{background:#1f5fd1;box-shadow:none}
+html[data-theme="dark"] .sw{background:#2a3446;box-shadow:inset 0 0 0 1.5px #8391a8}
+html[data-theme="dark"] .sw i{background:#d9dfe9}
+html[data-theme="dark"] .sw.on{background:#4c8dff;box-shadow:none}
+html[data-theme="dark"] .sw.on i{background:#fff}
+.permhelp{margin-top:10px;background:var(--soft);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.55;color:var(--navy)}
+.permhelp ol{margin:6px 0 6px 18px;padding:0}.permhelp li{margin:3px 0}
+.pushstat{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--navy)}
+.ps-steps{display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:6px}
+.ps-st{border-radius:999px;padding:3px 8px;background:var(--soft);color:var(--muted);font-weight:700}
+.ps-st.ok{background:#e3f4e8;color:#126b32}.ps-st.bad{background:#fde5e5;color:#a8141c}.ps-st.wait{background:#fff3d6;color:#7a4b00}
+html[data-theme="dark"] .ps-st.ok{background:#12391f;color:#8ff0ad}html[data-theme="dark"] .ps-st.bad{background:#4a1518;color:#ffb3b3}html[data-theme="dark"] .ps-st.wait{background:#45330b;color:#ffd77a}
+.ps-msg{font-weight:700}.ps-msg.bad{color:var(--red)}
 .seg{display:flex;gap:7px;margin:4px 0 12px}
 .seg button{flex:1;padding:10px 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:800;font-size:13px;color:var(--navy)}
 .seg button.on{background:var(--navyFill);border-color:var(--navyFill);color:#fff}
@@ -1758,40 +1782,82 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   // ── 🔔 웹푸시 구독 연결(폰 알림) ── 사용자가 알림을 켜고 권한 허용했을 때만 구독. 관심팀·선택 이벤트·언어를 서버에 전달.
   function _urlB64ToU8(b){ try{ var pad="=".repeat((4-b.length%4)%4); var base=(b+pad).replace(/-/g,"+").replace(/_/g,"/"); var raw=atob(base); var arr=new Uint8Array(raw.length); for(var i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i); return arr; }catch(e){ return new Uint8Array(); } }
   // 선택한 이벤트만 발송되도록 NOTIF 토글 → 서버 prefs. 골/VAR취소는 알림 마스터(on)에 연동, 시작·종료는 개별 토글.
-  function _notifPrefs(){ return { score: (NOTIF.goal!==false), cancel: (NOTIF.goalCancel!==false), start: !!NOTIF.start, finish: !!NOTIF.end, lineup: false, red: false }; }
+  function _notifPrefs(){ return { score: (NOTIF.goal!==false), cancel: (NOTIF.goalCancel!==false), start: !!NOTIF.start, finish: !!NOTIF.end, lineup: false, red: false, pre: !!NOTIF.pre, preMin: +NOTIF.preMin||10 }; }   // v744: 시작 N분 전
   function _favTeamNames(){ try{ return favTeamsVisible().map(function(x){ return String(x.name||""); }).filter(Boolean); }catch(e){ return []; } }
-  var _pushBusy=false;
+  function _favGameKeys(){ try{ return Array.from(S.favs||[]).filter(function(k){ return /^[a-z]+:[A-Za-z0-9_-]+$/.test(String(k)); }).slice(0,200); }catch(e){ return []; } }   // v744: 관심 경기 번호(종목:경기ID)
+  /* v744 (알림 복구): 등록 단계를 차례로 진행하고 '어디서 멈췄는지'를 돌려줌.
+     단계: support(기기 지원) → perm(권한) → sw(서비스워커) → key(서버 키) → sub(기기 등록) → reg(서버 등록) [→ send(테스트 발송) → arrive(도착 확인)]
+     종전: 결과를 돌려주지 않아 화면에서 성공·실패를 알 수 없었고, 테스트 버튼은 서버에 없는 주소(/api/push/test)를 불러 항상 실패. */
+  var _pushBusy=null, _pushLast=null;
+  var PUSH_STAGES=["support","perm","sw","key","sub","reg","send","arrive"];
   function syncPushSub(){
-    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!window.Notification)return;
-    if(_pushBusy)return; _pushBusy=true;
-    navigator.serviceWorker.ready.then(function(reg){
+    if(_pushBusy) return _pushBusy;
+    var done=function(r){ _pushBusy=null; _pushLast=r; try{ if(typeof renderPushStatus==="function")renderPushStatus(); }catch(e){} return r; };
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!window.Notification) return Promise.resolve(done({ok:false,stage:"support",reason:"unsupported"}));
+    _pushBusy=navigator.serviceWorker.ready.then(function(reg){
       var wantOn=NOTIF.on && Notification.permission==="granted";
       if(!wantOn){   // 끔·거부·미허용 → 구독 해제(해제한 경기엔 발송 안 됨)
-        reg.pushManager.getSubscription().then(function(sub){ _pushBusy=false; if(sub){ var ep=sub.endpoint; sub.unsubscribe().catch(function(){}); fetch("/api/push/unsubscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:ep})}).catch(function(){}); } }).catch(function(){ _pushBusy=false; });
-        return;
+        return reg.pushManager.getSubscription().then(function(sub){ if(sub){ var ep=sub.endpoint; sub.unsubscribe().catch(function(){}); fetch("/api/push/unsubscribe",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:ep})}).catch(function(){}); }
+          return done({ok:false,stage:"perm",reason:!NOTIF.on?"off":Notification.permission}); });
       }
-      fetch("/api/push/key").then(function(r){return r.json();}).then(function(k){
-        if(!k||!k.enabled||!k.key){ _pushBusy=false; return; }
+      return fetch("/api/push/key").then(function(r){return r.json();}).catch(function(){ return null; }).then(function(k){
+        if(!k||!k.enabled||!k.key) return done({ok:false,stage:"key",reason:k?"push-disabled":"network"});
         var _wantKey=_urlB64ToU8(k.key);
-        // 🔑 기존 구독이 '현재 서버 VAPID 키'와 다른 키로 만들어졌으면(키 로테이션 등) 발송이 거부된다.
-        //    → 키 불일치 시 기존 구독을 해제하고 새 키로 재구독해야 알림이 정상 수신된다.
+        // 🔑 기존 구독이 '현재 서버 VAPID 키'와 다른 키로 만들어졌으면(키 로테이션 등) 발송이 거부된다 → 해제 후 새 키로 재구독.
         function _keyMatches(sub){
           try{ var cur=sub&&sub.options&&sub.options.applicationServerKey; if(!cur)return false;
             var a=new Uint8Array(cur), b=_wantKey; if(a.length!==b.length)return false;
             for(var i=0;i<a.length;i++){ if(a[i]!==b[i])return false; } return true; }catch(e){ return false; }
         }
-        reg.pushManager.getSubscription().then(function(sub){
-          var p;
-          if(sub&&_keyMatches(sub)){ p=Promise.resolve(sub); }
-          else if(sub){ p=sub.unsubscribe().catch(function(){}).then(function(){ return reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:_wantKey}); }); }
-          else { p=reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:_wantKey}); }
-          p.then(function(s){ _pushBusy=false;
-            var body=JSON.stringify({ subscription:(s.toJSON?s.toJSON():s), fav:_favTeamNames(), prefs:_notifPrefs(), lang:LANG });
-            fetch("/api/push/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:body}).catch(function(){});
-          }).catch(function(){ _pushBusy=false; });
-        }).catch(function(){ _pushBusy=false; });
-      }).catch(function(){ _pushBusy=false; });
-    }).catch(function(){ _pushBusy=false; });
+        return reg.pushManager.getSubscription().then(function(sub){
+          if(sub&&_keyMatches(sub)) return sub;
+          if(sub) return sub.unsubscribe().catch(function(){}).then(function(){ return reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:_wantKey}); });
+          return reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:_wantKey});
+        }).then(function(s){
+          var sj=(s.toJSON?s.toJSON():s);
+          var body=JSON.stringify({ subscription:sj, fav:_favTeamNames(), favGames:_favGameKeys(), prefs:_notifPrefs(), lang:LANG });
+          return fetch("/api/push/subscribe",{method:"POST",headers:{"content-type":"application/json"},body:body}).then(function(r){ return r.json().catch(function(){ return {ok:false,reason:"http-"+r.status}; }); })
+            .then(function(j){ return (j&&j.ok)?done({ok:true,stage:"reg",endpoint:s.endpoint,favTeams:j.favTeams,favGames:j.favGames,preMin:j.preMin}):done({ok:false,stage:"reg",reason:(j&&j.reason)||"server"}); })
+            .catch(function(){ return done({ok:false,stage:"reg",reason:"network"}); });
+        }, function(e){ return done({ok:false,stage:"sub",reason:String((e&&e.name)||e||"subscribe-failed")}); });
+      });
+    }, function(){ return done({ok:false,stage:"sw",reason:"sw-not-ready"}); });
+    return _pushBusy;
+  }
+  var _pushArriveWait=null;
+  // 등록 성공 뒤 서버→이 기기 테스트 발송(관심 대상이 0개여도 발송). 앱이 열려 있으면 서비스워커가 받은 즉시 '도착'으로 표시.
+  function pushRegisterAndTest(){
+    var start=function(){ return syncPushSub().then(function(r){
+      if(!r||!r.ok) return r;
+      return fetch("/api/push/selftest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:r.endpoint})})
+        .then(function(x){ return x.json().catch(function(){ return {ok:false,stage:"send",reason:"http-"+x.status}; }); })
+        .then(function(j){
+          if(!(j&&j.ok)){ _pushLast={ok:false,stage:j&&j.stage==="register"?"reg":"send",reason:(j&&(j.reason||j.statusCode))||"send-failed"}; renderPushStatus(); return _pushLast; }
+          _pushLast={ok:true,stage:"send",waiting:true,favTeams:r.favTeams,favGames:r.favGames}; renderPushStatus();
+          clearTimeout(_pushArriveWait); _pushArriveWait=setTimeout(function(){ if(_pushLast&&_pushLast.waiting){ _pushLast.waiting=false; _pushLast.noEcho=true; renderPushStatus(); } },20000);
+          return _pushLast; })
+        .catch(function(){ _pushLast={ok:false,stage:"send",reason:"network"}; renderPushStatus(); return _pushLast; });
+    }); };
+    if(window.Notification&&Notification.permission==="default") return Notification.requestPermission().then(function(){ return start(); });
+    return start();
+  }
+  function pushArrived(kind){ if(kind==="test"&&_pushLast&&_pushLast.stage==="send"){ clearTimeout(_pushArriveWait); _pushLast={ok:true,stage:"arrive",favTeams:_pushLast.favTeams,favGames:_pushLast.favGames}; renderPushStatus(); } }
+  var PUSH_STAGE_TX={ support:{ko:"기기 지원",en:"Device support"}, perm:{ko:"알림 권한",en:"Permission"}, sw:{ko:"앱 준비(서비스워커)",en:"Service worker"}, key:{ko:"서버 알림 키",en:"Server key"},
+    sub:{ko:"이 기기 등록",en:"Device registration"}, reg:{ko:"서버 등록",en:"Server registration"}, send:{ko:"테스트 발송",en:"Test sent"}, arrive:{ko:"도착 확인",en:"Arrived"} };
+  function renderPushStatus(){
+    var box=document.getElementById("pushStat"); if(!box)return; var r=_pushLast; var ko=LANG==="ko";
+    if(!r){ box.innerHTML=""; box.style.display="none"; return; }
+    var stopAt=r.ok?-1:PUSH_STAGES.indexOf(r.stage), reach=r.ok?PUSH_STAGES.indexOf(r.stage):stopAt;
+    var steps=PUSH_STAGES.map(function(st,idx){ var tx=PUSH_STAGE_TX[st][ko?"ko":"en"]; var cls=idx<reach||(r.ok&&idx===reach)?"ok":(idx===stopAt?"bad":(r.ok&&r.waiting&&st==="arrive"?"wait":"off"));
+      return '<span class="ps-st '+cls+'">'+(cls==="ok"?"✓":cls==="bad"?"✕":cls==="wait"?"…":"·")+' '+esc(tx)+'</span>'; }).join("");
+    var msg;
+    if(!r.ok){ var why={unsupported:ko?"이 브라우저는 알림을 지원하지 않습니다.":"Not supported.", denied:ko?"알림이 차단되어 있습니다. 위 안내대로 허용한 뒤 다시 누르세요.":"Blocked — allow it (see above), then retry.", "default":ko?"알림 허용 창에서 '허용'을 누르세요.":"Tap Allow.", off:ko?"'전체 알림'이 꺼져 있습니다.":"All notifications is off.", "push-disabled":ko?"서버 알림 설정이 꺼져 있습니다(운영 확인 필요).":"Server push disabled.", network:ko?"연결이 불안정합니다. 다시 시도하세요.":"Network error.", "expired-subscription":ko?"등록이 만료됐습니다. 다시 시도하면 새로 등록합니다.":"Expired — retry.", "subscription-not-found":ko?"서버에 등록이 없습니다. 다시 시도하세요.":"Not registered — retry."}[r.reason]||String(r.reason||"");
+      msg=(ko?"멈춘 단계: ":"Stopped at: ")+'<b>'+esc(PUSH_STAGE_TX[r.stage]?PUSH_STAGE_TX[r.stage][ko?"ko":"en"]:r.stage)+'</b> · '+esc(why); }
+    else if(r.stage==="arrive") msg=ko?"테스트 알림이 이 기기에 도착했습니다.":"Test notification arrived.";
+    else if(r.stage==="send") msg=r.waiting?(ko?"테스트 알림을 보냈습니다. 도착을 기다리는 중…":"Sent. Waiting…"):(ko?"테스트 알림을 보냈습니다. 알림창에 'LIVE UP 테스트 알림'이 보이면 정상입니다.":"Sent. Check your notification tray.");
+    else msg=ko?"등록 완료":"Registered";
+    if(r.ok&&r.favTeams!=null) msg+='<br><span style="color:var(--muted)">'+(ko?("서버 반영: 관심 팀 "+r.favTeams+" · 관심 경기 "+r.favGames+(NOTIF.pre?" · 시작 "+NOTIF.preMin+"분 전":"")):("Saved: "+r.favTeams+" teams · "+r.favGames+" matches"))+'</span>';
+    box.style.display=""; box.innerHTML='<div class="ps-steps">'+steps+'</div><div class="ps-msg'+(r.ok?"":" bad")+'">'+msg+'</div>';
   }
   // 알림 클릭 → 홈이 아니라 해당 경기 상세로. 종목·경기ID로만 식별(이름 추정 금지). 현재 데이터에 없으면 해당 종목 로드 후 열기.
   function openFromNotif(sport,id){
@@ -1887,13 +1953,21 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
   function gLocalDate(iso){ try{ var o={}; new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(iso)).forEach(function(x){o[x.type]=x.value;}); if(o.year&&o.month&&o.day)return o.year+"-"+o.month+"-"+o.day; }catch(e){} return null; }
   function gDateLabel(g){ var ld=(g&&g.date)?gLocalDate(g.date):null; return dateLabel(ld||S.date); }
   function loadFavs(){ try{return new Set(JSON.parse(localStorage.getItem("lu2_favs")||"[]"))}catch(e){return new Set()} }
-  function saveFavs(){ try{localStorage.setItem("lu2_favs",JSON.stringify([].concat.apply([],[Array.from(S.favs)])))}catch(e){} }
+  function saveFavs(){ try{localStorage.setItem("lu2_favs",JSON.stringify([].concat.apply([],[Array.from(S.favs)])))}catch(e){} try{ if(NOTIF.on&&window.Notification&&Notification.permission==="granted"){ clearTimeout(saveFavs._t); saveFavs._t=setTimeout(function(){ syncPushSub(); },800); } }catch(e){} }   // v744: 관심 경기 번호를 서버에 반영
 
   // ====== 상태 라벨 ======
   /* v740 (12/7 하키 몰수승): 서버가 몰수승을 확정하면 endNote 'FF'. 이전 서버 응답(상태 27이 진행 중으로 오던 v739)도 화면에서 같은 조건으로 정리:
      하키 · 공급 상태 27 · 승패가 갈린 점수 · 피리어드 점수 없음 → 종료(몰수승), 라이브 목록 제외, 시계·피리어드 숨김. */
   function isHkyForfeit(g){ return !!(g&&g.endNote==="FF"); }   // v742 (최종 ①): 몰수승은 서버가 공급사 경기 설명(기권·몰수 명시)으로 확정한 경우(FF)만 — 화면에서 코드 27·점수로 추정하지 않음
   function hkyForfeitNorm(g){ if(!isHkyForfeit(g))return g; g.state="finished"; g.endNote="FF"; g.status=""; g.period=null; g.periodLabel=""; g.timer=null; g.timerSec=null; g.timerRun=0; if(!g.forfeitWinner)g.forfeitWinner=(+g.hs>+g.as)?"home":"away"; return g; }
+  /* v744 (하키 시계): 0:43 → 0:49 되돌림 — 상세 화면이 받은 '공급사 갱신 시각(timerSrcUpd)'을 저장하지 않아(복사 목록 누락) 비교 기준이 처음 값에 머물렀고,
+     목록 새로고침은 비교 없이 통째로 교체 → 더 오래된 스냅샷(갱신 시각이 이전)이 나중에 도착하면 최신 시계를 덮어씀.
+     규칙: 같은 경기에서 새 값의 공급사 갱신 시각이 이미 가진 값보다 '이전'일 때만 시계·점수를 유지. 같거나 이후면(공식 정정·정지·재개) 그대로 반영. */
+  function hkyKeepNewerClock(oldRes,newRes){ try{ if(!oldRes||!oldRes.games||!newRes||!newRes.games)return; var m={};
+    oldRes.games.forEach(function(g){ if(g&&g.sport==="hockey"&&g.timerSrcUpd)m[String(g.id)]=g; });
+    newRes.games.forEach(function(n){ var o=n&&m[String(n.id)]; if(!o)return; if(n.timerSrcUpd&&o.timerSrcUpd&&n.timerSrcUpd<o.timerSrcUpd&&n.state===o.state){ ["timer","timerSec","timerUpd","timerRun","timerSrcUpd","hs","as","period","periodLabel","status","setScores"].forEach(function(k){ n[k]=o[k]; }); } }); }catch(e){} }
+  function isHkyDecided(g){ return !!(g&&g.endNote==="AD"); }   // v744: 공급사 설명 '협회 결정'(서버 확정)
+  function hkyAdLabel(){ return tl({en:"Association decision",ko:"협회 결정",ja:"協会決定",zh:"协会裁定",es:"Decisión de la federación",hi:"संघ का निर्णय",vi:"Quyết định của liên đoàn",th:"คำตัดสินสมาคม",ru:"Решение федерации",de:"Verbandsentscheidung",fr:"Décision de la fédération",it:"Decisione federale"}); }
   function hkyFfLabel(){ return tl({en:"Forfeit",ko:"몰수승",ja:"不戦勝",zh:"弃权胜",es:"Victoria por forfeit",hi:"फ़ोरफ़िट जीत",vi:"Thắng xử",th:"ชนะบาย",ru:"Техническая победа",de:"Forfait-Sieg",fr:"Victoire par forfait",it:"Vittoria a tavolino"}); }
   function stateOf(g){ if(typeof isHkyForfeit==="function"&&isHkyForfeit(g))return "finished"; return g.state|| (g.hs!=null?"live":"scheduled"); }
   // 시작 시각이 지났는데도 '예정'으로 남은(공급사 종료 미수신) 경기의 안내 라벨.
@@ -1926,6 +2000,7 @@ function t(k){var a=STR[k];if(!a)return k;return a[LANGS.indexOf(LANG)]||a[0];}
     var sp=S.sport, st=String(g.status||"").toUpperCase(), ko=(LANG==="ko");
     if(g.abnStatus||(g.noPlay&&isDeadGame(g))) return deadLabel(g);   // v694 (6차 R09): 공식 비정상 상태(연기·취소 등)는 '종료'/'예정'보다 먼저 — 점수 없는 '종료' 표시 방지
     if(stateOf(g)==="scheduled") return schLabel(g);
+    if(typeof isHkyDecided==="function"&&isHkyDecided(g)) return hkyAdLabel();   // v744: '1–0 · 협회 결정'(시계 없음)
     if(typeof isHkyForfeit==="function"&&isHkyForfeit(g)) return t("finished")+" ("+hkyFfLabel()+")";   // v740: 몰수승 — 최종 점수 + '몰수승', 시계 없음
     if(stateOf(g)==="finished"){ if(g.endNote==="OT") return t("finished")+" ("+tl({en:"OT",ko:"연장",ja:"延長",zh:"加时",es:"Prórroga",hi:"ओवरटाइम",vi:"Hiệp phụ",th:"ต่อเวลา",ru:"ОТ",de:"n.V.",fr:"Prol.",it:"Suppl."})+")"; if(g.endNote==="SO") return t("finished")+" ("+tl({en:"SO",ko:"승부치기",ja:"SO",zh:"点球",es:"Penales",hi:"शूटआउट",vi:"Đá luân lưu",th:"ยิงจุดโทษ",ru:"Буллиты",de:"n.P.",fr:"TAB",it:"Rigori"})+")"; return (st==="PEN"?t("finished")+" ("+t("penalties")+")":t("finished")); }
     // ⏸ 연기·취소·중단은 '진행 중'으로 표시하지 않음(가짜 시계 금지). 공급사 상태를 그대로 반영.
@@ -3958,7 +4033,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var box=$("#dtTrk"); if(!box)return; var tk=_dtTok;
     // v727: 응답이 도착했을 때 화면의 경기(제목·점수)와 이 요청의 경기가 같을 때만 그린다. 늦게 온 이전 경기 응답은 버림.
     var _mid=String(g.id||""); var _own=function(){ var b=$("#dtTrk"); return (b&&_dt&&_dt.g&&String(_dt.g.id||"")===_mid&&b.getAttribute("data-mid")===_mid)?b:null; };
-    if(sport==="hockey"&&typeof isHkyForfeit==="function"&&isHkyForfeit(g)){ hkyForfeitCard(box,g); return; }   // v740: 외부 트래커는 몰수승을 중국어 안내('选手2违约，选手1获胜')로만 표시(내부 변경 불가) → 이 상태에만 결과 카드
+    if(sport==="hockey"&&((typeof isHkyForfeit==="function"&&isHkyForfeit(g))||(typeof isHkyDecided==="function"&&isHkyDecided(g)))){ hkyForfeitCard(box,g); return; }   // v744: 협회 결정도 — 외부 트래커는 같은 경기를 '2번 팀 기권'(选手2违约)으로 표시해 공급사 설명과 충돌 → 한국어 결과 카드   // v740: 외부 트래커는 몰수승을 중국어 안내('选手2违约，选手1获胜')로만 표시(내부 변경 불가) → 이 상태에만 결과 카드
     var uuid=trkUuid(g,sport);
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
@@ -3968,13 +4043,22 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       b.innerHTML='<iframe class="trk-frame" src="'+esc(j.url)+'" allow="autoplay; fullscreen" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe>';
     }).catch(function(){ var b=_own(); if(b)b.remove(); });
   }
-  function hkyForfeitCard(box,g){ var w=g.forfeitWinner||((+g.hs>+g.as)?"home":"away"), win=tnTeam(w==="home"?g.home:g.away,"hockey")||(w==="home"?g.home:g.away), lose=tnTeam(w==="home"?g.away:g.home,"hockey")||(w==="home"?g.away:g.home);
+  function hkyForfeitCard(box,g){ if(typeof isHkyDecided==="function"&&isHkyDecided(g)) return hkyDecisionCard(box,g); var w=g.forfeitWinner||((+g.hs>+g.as)?"home":"away"), win=tnTeam(w==="home"?g.home:g.away,"hockey")||(w==="home"?g.home:g.away), lose=tnTeam(w==="home"?g.away:g.home,"hockey")||(w==="home"?g.away:g.home);
     box.classList.add("na","hk-ff"); box.style.aspectRatio="auto"; box.style.height="auto"; box.style.minHeight="0"; box.style.background="transparent";
     box.innerHTML='<div class="hk-ff-card" style="margin:10px 12px;padding:14px 16px;border-radius:12px;background:var(--soft,#f3f5f8);text-align:center">'+
       '<div style="font-size:12px;font-weight:800;color:#c62828;letter-spacing:.02em">🏒 '+esc(hkyFfLabel())+'</div>'+
       '<div style="margin-top:6px;font-size:15px;font-weight:800">'+esc(tnTeam(g.home,"hockey")||g.home)+' <span style="font-size:20px">'+esc(String(g.hs))+' : '+esc(String(g.as))+'</span> '+esc(tnTeam(g.away,"hockey")||g.away)+'</div>'+
       '<div style="margin-top:6px;font-size:12.5px;color:var(--muted,#5b6472)">'+esc(tl({en:"{l} forfeited — {w} awarded the win",ko:"{l} 기권으로 {w} 몰수승",ja:"{l}の棄権により{w}の不戦勝",zh:"{l}弃权，{w}获胜",vi:"{l} bỏ cuộc — {w} được xử thắng",es:"{l} no se presentó — victoria para {w}",de:"{l} hat verzichtet — Sieg für {w}",fr:"{l} a déclaré forfait — victoire de {w}",it:"{l} ha rinunciato — vittoria a {w}",ru:"{l} не явился — победа {w}",th:"{l} สละสิทธิ์ — {w} ชนะ",hi:"{l} ने मैच छोड़ा — {w} विजेता"}).replace("{l}",lose).replace("{w}",win))+'</div>'+
       '<div style="margin-top:4px;font-size:11px;color:var(--muted,#8a93a3)">'+esc(tl({en:"Official result from the data provider · no period scores or events",ko:"공급사 공식 결과 · 피리어드 점수·경기 기록 없음",ja:"提供元の公式結果・ピリオド得点や記録なし",zh:"数据商官方结果 · 无分节比分与事件"}))+'</div></div>';
+  }
+  function hkyDecisionCard(box,g){   // v744: 협회 결정 결과 카드(공급사 경기 설명 그대로, 승패·몰수로 바꾸지 않음)
+    box.classList.add("na","hk-ff"); box.style.aspectRatio="auto"; box.style.height="auto"; box.style.minHeight="0"; box.style.background="transparent";
+    box.innerHTML='<div class="hk-ff-card" style="margin:10px 12px;padding:14px 16px;border-radius:12px;background:var(--soft,#f3f5f8);text-align:center">'+
+      '<div style="font-size:12px;font-weight:800;color:var(--navy);letter-spacing:.02em">🏒 '+esc(hkyAdLabel())+'</div>'+
+      '<div style="margin-top:6px;font-size:15px;font-weight:800">'+esc(tnTeam(g.home,"hockey")||g.home)+' <span style="font-size:20px">'+esc(String(g.hs))+'–'+esc(String(g.as))+'</span> '+esc(tnTeam(g.away,"hockey")||g.away)+'</div>'+
+      '<div style="margin-top:6px;font-size:12.5px;color:var(--muted,#5b6472)">'+esc(tl({en:"Result decided by the association",ko:"협회 결정으로 확정된 결과입니다",ja:"協会の決定による結果",zh:"由协会裁定的结果"}))+'</div>'+
+      (g.note?'<div style="margin-top:4px;font-size:11px;color:var(--muted,#8a93a3)">'+esc(tl({en:"Provider note",ko:"공급사 경기 설명",ja:"提供元の説明",zh:"数据商说明"}))+': '+esc(String(g.note).slice(0,80))+'</div>':'')+
+      '<div style="margin-top:2px;font-size:11px;color:var(--muted,#8a93a3)">'+esc(tl({en:"No period scores or events",ko:"피리어드 점수·경기 기록 없음",ja:"ピリオド得点や記録なし",zh:"无分节比分与事件"}))+'</div></div>';
   }
   function dtBody(h){ var b=$("#dtBody"); if(b)b.innerHTML=h; }
   function dtLoading(){ dtBody('<div class="msg"><div class="big">⏳</div>'+t("loading")+'</div>'); }
@@ -4059,7 +4143,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   }
   function loadTracker(g,sport){
     dtLoading(); var tk=_dtTok;
-    if(sport==="hockey"&&typeof isHkyForfeit==="function"&&isHkyForfeit(g)){ var _fb=$("#dtBody"); if(_fb){ _fb.innerHTML='<div id="hkFfTab"></div>'; hkyForfeitCard($("#hkFfTab"),g); } return; }   // v740: 몰수승 — 외부 트래커 대신 결과 카드
+    if(sport==="hockey"&&((typeof isHkyForfeit==="function"&&isHkyForfeit(g))||(typeof isHkyDecided==="function"&&isHkyDecided(g)))){ var _fb=$("#dtBody"); if(_fb){ _fb.innerHTML='<div id="hkFfTab"></div>'; hkyForfeitCard($("#hkFfTab"),g); } return; }   // v740: 몰수승 — 외부 트래커 대신 결과 카드
     var uuid=trkUuid(g,sport);
     var u="/api/tracker?sport="+encodeURIComponent(sport)+"&id="+encodeURIComponent(g.id)+(uuid?"&uuid="+encodeURIComponent(uuid):"")+(sport==="esports"&&g.game?"&game="+encodeURIComponent(g.game):"")+"&home="+encodeURIComponent(g.home||"")+"&away="+encodeURIComponent(g.away||"")+"&date="+encodeURIComponent(S.date)+"&lang="+encodeURIComponent(LANG);
     fetch(u,{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
@@ -8830,7 +8914,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       window.open(act,"_blank","noopener"); }; });
   }
   // ====== 알림 설정 (이미지 06) ======
-  function swHtml(id,on){ return '<div class="sw'+(on?" on":"")+'" id="'+id+'"><i></i></div>'; }
+  function swHtml(id,on){ return '<div class="sw'+(on?" on":"")+'" id="'+id+'" role="switch" aria-checked="'+(on?"true":"false")+'" tabindex="0"><i></i></div>'; }
   function openAlerts(){
     var o=overlay("ovAlerts");
     var perm=(window.Notification&&Notification.permission)||"default";
@@ -8838,6 +8922,13 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var sports=[["football","⚽"],["basketball","🏀"],["volleyball","🏐"],["baseball","⚾"],["hockey","🏒"]].filter(function(x){ return spOn(x[0]); });
     var h='<div class="dt-bar"><button class="bk" id="alBack">‹</button><div class="ti">'+tl({en:"Notifications",ko:"알림 설정",ja:"通知設定",zh:"通知设置",es:"Notificaciones",hi:"सूचनाएँ",vi:"Thông báo",th:"แจ้งเตือน",ru:"Уведомления",de:"Benachrichtigungen",fr:"Notifications",it:"Notifiche"})+'</div></div><div class="dt-body">';
     h+='<div class="permbar">🔔 <span style="flex:1">'+tl({en:"This device",ko:"이 기기 알림",ja:"この端末の通知",zh:"本设备通知",es:"Este dispositivo",hi:"यह डिवाइस",vi:"Thiết bị này",th:"อุปกรณ์นี้",ru:"Это устройство",de:"Dieses Gerät",fr:"Cet appareil",it:"Questo dispositivo"})+' / '+permTxt+'</span></div>';
+    /* v744: 미허용(거부·아직 묻지 않음)일 때 허용 방법 안내 + 등록 단계 표시칸 */
+    if(perm!=="granted"){ var _ko=LANG==="ko";
+      h+='<div class="permhelp">'+(perm==="denied"
+        ?(_ko?'<b>알림이 차단되어 있습니다.</b><ol><li><b>안드로이드 Chrome</b>: 주소창 왼쪽 ⓘ(또는 자물쇠) → <b>권한</b> → <b>알림</b> → <b>허용</b></li><li><b>홈 화면에 설치한 앱</b>: 휴대폰 <b>설정 → 애플리케이션 → LIVE UP(또는 Chrome) → 알림</b> 켜기</li><li><b>아이폰</b>: Safari 공유 → <b>홈 화면에 추가</b> 후 그 앱에서 알림 허용(iOS 16.4 이상) · <b>설정 → 알림 → LIVE UP</b></li></ol>허용한 뒤 이 화면으로 돌아와 <b>테스트 알림 보내기</b>를 누르세요.'
+            :'<b>Notifications are blocked.</b><ol><li><b>Android Chrome</b>: tap ⓘ / lock in the address bar → <b>Permissions</b> → <b>Notifications</b> → <b>Allow</b></li><li><b>Installed app</b>: phone <b>Settings → Apps → LIVE UP (or Chrome) → Notifications</b> on</li><li><b>iPhone</b>: Share → <b>Add to Home Screen</b>, then allow in that app (iOS 16.4+)</li></ol>Then come back and tap <b>Send test notification</b>.')
+        :(_ko?'알림을 받으려면 <b>전체 알림</b>을 켜거나 <b>테스트 알림 보내기</b>를 누른 뒤, 뜨는 창에서 <b>허용</b>을 누르세요.':'Turn on <b>All notifications</b> or tap <b>Send test notification</b>, then choose <b>Allow</b>.'))+'</div>'; }
+    h+='<div id="pushStat" class="pushstat" style="display:none"></div>';
     h+='<div class="setgrp"><div class="setrow"><div><div class="lb">'+tl({en:"All notifications",ko:"전체 알림",ja:"全通知",zh:"全部通知",es:"Todas",hi:"सभी",vi:"Tất cả",th:"ทั้งหมด",ru:"Все",de:"Alle",fr:"Toutes",it:"Tutte"})+'</div><div class="sub">'+tl({en:"Get only the matches you want.",ko:"원하는 경기 소식만 받아보세요.",ja:"必要な試合だけ受け取る。",zh:"只接收想看的比赛。",es:"Solo los partidos que quieras.",hi:"केवल अपनी पसंद।",vi:"Chỉ trận bạn muốn.",th:"รับเฉพาะที่ต้องการ",ru:"Только нужные матчи.",de:"Nur gewünschte Spiele.",fr:"Seulement vos matchs.",it:"Solo le tue partite."})+'</div></div>'+swHtml("nAll",NOTIF.on)+'</div></div>';
     h+='<div class="sect-h">'+tl({en:"Alert targets",ko:"알림 받을 대상",ja:"通知対象",zh:"通知对象",es:"Objetivos",hi:"लक्ष्य",vi:"Đối tượng",th:"เป้าหมาย",ru:"Цели",de:"Ziele",fr:"Cibles",it:"Obiettivi"})+'</div>';
     h+='<div class="setgrp"><div class="setrow" id="toFav"><div class="lb">'+t("favGames")+'</div><div class="rv">'+S.favs.size+' ›</div></div><div class="setrow" id="toTeam"><div class="lb">'+tl({en:"Favorite teams",ko:"관심 팀",ja:"お気に入りチーム",zh:"关注球队",es:"Equipos",hi:"टीमें",vi:"Đội",th:"ทีม",ru:"Команды",de:"Teams",fr:"Équipes",it:"Squadre"})+'</div><div class="rv">'+favTeamsVisible().length+' ›</div></div></div>';
@@ -8859,8 +8950,10 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     $("#alBack").onclick=function(){ closeOverlay("ovAlerts"); };
     function tog(id,key){ var e=$("#"+id); if(!e)return; e.onclick=function(){ NOTIF[key]=!NOTIF[key]; e.classList.toggle("on"); saveNotif();
       // 권한은 '알림 켜기'를 켤 때만 요청(거부·미지원·해제 구분). 변경 시마다 구독 동기화(선택 이벤트/관심팀/언어 반영).
-      if(key==="on"&&NOTIF.on&&window.Notification&&Notification.permission==="default"){ Notification.requestPermission().then(function(){ syncPushSub(); openAlerts(); }); }
+      e.setAttribute("aria-checked",e.classList.contains("on")?"true":"false");
+      if(key==="on"&&NOTIF.on){ pushRegisterAndTest().then(function(){ if(document.getElementById("ovAlerts")&&window.Notification&&Notification.permission!==_permAt) openAlerts(); }); }   // v744: 켜면 등록 → 성공 뒤 테스트 알림
       else { syncPushSub(); } }; }
+    var _permAt=perm;
     tog("nAll","on"); tog("nPre","pre"); tog("nStart","start"); tog("nEnd","end"); tog("nOt","otcancel"); tog("nQuiet","quiet");
     // 종목별 세부 알림: 축구는 실제 발송 연결된 득점·골 취소만 제공(전반종료·후반시작은 미연결 → 미표시). 그 외 종목은 기존 쿼터·세트 종료 유지.
     function renderSportDetail(){
@@ -8875,29 +8968,12 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       }
     }
     renderSportDetail();
-    o.querySelectorAll("#segPre button").forEach(function(b){ b.onclick=function(){ NOTIF.preMin=b.dataset.m; saveNotif(); o.querySelectorAll("#segPre button").forEach(function(x){x.classList.remove("on");}); b.classList.add("on"); }; });
+    o.querySelectorAll("#segPre button").forEach(function(b){ b.onclick=function(){ NOTIF.preMin=b.dataset.m; saveNotif(); o.querySelectorAll("#segPre button").forEach(function(x){x.classList.remove("on");}); b.classList.add("on"); syncPushSub(); }; });   // v744: '시작 N분 전'을 서버에 반영
     o.querySelectorAll("#segSport button").forEach(function(b){ b.onclick=function(){ NOTIF.sport=b.dataset.s; saveNotif(); o.querySelectorAll("#segSport button").forEach(function(x){x.classList.remove("on");}); b.classList.add("on"); renderSportDetail(); }; });
     $("#toFav").onclick=function(){ closeOverlay("ovAlerts"); openFavTeams("games"); };
     $("#toTeam").onclick=function(){ closeOverlay("ovAlerts"); openFavTeams("teams"); };
-    $("#nTest").onclick=function(){
-      if(!window.Notification){ alert(tl({en:"Notifications are not supported on this device.",ko:"이 기기는 알림을 지원하지 않습니다.",ja:"この端末は通知に対応していません。",zh:"本设备不支持通知。",es:"No compatible.",hi:"समर्थित नहीं।",vi:"Không hỗ trợ.",th:"ไม่รองรับ",ru:"Не поддерживается.",de:"Nicht unterstützt.",fr:"Non pris en charge.",it:"Non supportato."})); return; }
-      var body=tl({en:"Test notification ✓",ko:"테스트 알림입니다 ✓",ja:"テスト通知 ✓",zh:"测试通知 ✓",es:"Prueba ✓",hi:"टेस्ट ✓",vi:"Thử ✓",th:"ทดสอบ ✓",ru:"Тест ✓",de:"Test ✓",fr:"Test ✓",it:"Prova ✓"});
-      // 서버→기기 실제 웹푸시 테스트(골 알림과 동일 경로). 성공하면 실제 경기 알림도 옵니다.
-      var serverTest=function(){
-        try{ new Notification("LIVE UP",{body:body,icon:"/logo-t.png"}); }catch(e){} addInbox({title:"LIVE UP",body:body});
-        if(navigator.serviceWorker&&navigator.serviceWorker.ready){
-          navigator.serviceWorker.ready.then(function(reg){ return reg.pushManager.getSubscription(); }).then(function(sub){
-            if(!sub){ toastMsg(tl({en:"Turn on 'All notifications' first.",ko:"먼저 '전체 알림'을 켜고 다시 시도하세요.",ja:"先に通知をオン。",zh:"请先开启通知。",es:"Activa notificaciones.",hi:"पहले सूचनाएँ चालू करें।",vi:"Bật thông báo trước.",th:"เปิดแจ้งเตือนก่อน",ru:"Включите уведомления.",de:"Erst Mitteilungen aktivieren.",fr:"Activez d'abord.",it:"Attiva prima."}),1); return; }
-            fetch("/api/push/test",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})}).then(function(r){return r.json()}).then(function(j){
-              if(j&&j.ok) toastMsg("🔔 "+tl({en:"Server push sent — check your device tray.",ko:"서버 푸시 발송 — 기기 알림을 확인하세요.",ja:"サーバー送信済み。",zh:"已发送，请查看通知。",es:"Enviado al dispositivo.",hi:"भेजा गया।",vi:"Đã gửi.",th:"ส่งแล้ว",ru:"Отправлено.",de:"Gesendet.",fr:"Envoyé.",it:"Inviato."}));
-              else toastMsg(tl({en:"Push not delivered. Re-enable notifications.",ko:"푸시 미전달 — 알림을 껐다 켜서 재구독하세요.",ja:"未達。再登録してください。",zh:"未送达，请重新订阅。",es:"No entregado. Reactiva.",hi:"नहीं पहुँचा।",vi:"Chưa gửi được.",th:"ส่งไม่สำเร็จ",ru:"Не доставлено.",de:"Nicht zugestellt.",fr:"Non livré.",it:"Non consegnato."}),1);
-            }).catch(function(){ toastMsg(t("loadFailRetry"),1); });
-          }).catch(function(){});
-        }
-      };
-      if(Notification.permission==="granted"){ try{syncPushSub();}catch(e){} serverTest(); }
-      else Notification.requestPermission().then(function(p){ if(p==="granted"){ try{syncPushSub();}catch(e){} setTimeout(serverTest,900); } else openAlerts(); });
-    };
+    $("#nTest").onclick=function(){ pushRegisterAndTest().then(function(){ if(document.getElementById("ovAlerts")&&window.Notification&&Notification.permission!==_permAt) openAlerts(); }); };   // v744: 등록 → 서버 테스트 발송 → 도착 확인(단계별 표시). 종전의 화면 안 가짜 알림은 쓰지 않음(실제 수신 여부를 가리지 않게)
+    renderPushStatus();
   }
   // ====== 관심 팀·선수 (이미지 05) ======
   // ====== 경기 채팅방 목록(명령서 B-4) ======
@@ -9665,7 +9741,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var k=key();
     fetchGames(S.sport,S.date).then(function(res){
       _refreshing=false;
-      if(res&&!res.error){ S.data[k]=res; S.recvAt[k]=Date.now(); S.demo[k]=!!res._demo; if(S.screen==="home"||S.screen==="live"||S.screen==="fav")homeRerender(); loadLiveStats(); }
+      if(res&&!res.error){ hkyKeepNewerClock(S.data[k],res); S.data[k]=res; S.recvAt[k]=Date.now(); S.demo[k]=!!res._demo; if(S.screen==="home"||S.screen==="live"||S.screen==="fav")homeRerender(); loadLiveStats(); }
       else { var r2=document.querySelector(".refbtn"); if(r2){r2.disabled=false;r2.textContent="↻ "+t("refresh");} var rt=document.querySelector(".recvt"); if(rt)rt.textContent=t("retry"); }
     }).catch(function(){ _refreshing=false; var r3=document.querySelector(".refbtn"); if(r3){r3.disabled=false;r3.textContent="↻ "+t("refresh");} var rt2=document.querySelector(".recvt"); if(rt2)rt2.textContent=t("retry"); });
   }
@@ -9878,7 +9954,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         if(S.sport!=="all"||$("#detail"))return;
         var all=[].concat.apply([],lists); regGamesKo(all);
         var prev=S._sig&&S._sig[k], newSig=gamesSig(all);
-        S.data[k]={ games:all, count:all.length, _demo:false }; S.recvAt[k]=Date.now();
+        hkyKeepNewerClock(S.data[k],{games:all}); S.data[k]={ games:all, count:all.length, _demo:false }; S.recvAt[k]=Date.now();
         if(!S._sig)S._sig={}; S._sig[k]=newSig;
         var rv=document.querySelector(".recvt"); if(rv)rv.textContent=recvText();   // 라벨은 항상 갱신
         if(newSig===prev)return;                                                    // 변경 없음 → 재렌더 생략(화면 그대로)
@@ -9890,6 +9966,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(_seq!==S._pollSeq)return;   // 더 최신 폴링이 적용됨 → 구응답 폐기(진행 상태로 되돌림 방지)
       if(!res||res.error)return;
       var prevSig=S._sig&&S._sig[k];
+      hkyKeepNewerClock(S.data[k],res);   // v744: 하키 — 늦게 온 오래된 목록 값이 최신 시계를 덮어쓰지 않게
       S.data[k]=res; S.recvAt[k]=Date.now(); S.demo[k]=!!res._demo;
       if(!S._sig)S._sig={}; var newSig=gamesSig(res.games); S._sig[k]=newSig;
       // 라벨만 갱신(항상)
@@ -9918,13 +9995,13 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       if(!fresh)return;
       // 최신 라이브 필드만 복사(단일 최신 상태 기준) — 점수 감소도 공급사 정정으로 반영(I06)
       var _fbWasSch=(sport==="football"&&stateOf(g)==="scheduled");   // v734
-      var _copyKeys=["hs","as","status","statusLong","state","endNote","period","timer","timerSec","timerUpd","timerRun","elapsed","neutral","setScores","livePts","inningHalf","curInning","bso","bases","box","homeFouls","awayFouls","periodLabel","isHalves","ftTs","ftBase","ftRun","ftCap","homeLogo","awayLogo","league","country","forfeitWinner"];
+      var _copyKeys=["hs","as","status","statusLong","state","endNote","period","timer","timerSec","timerUpd","timerRun","timerSrcUpd","elapsed","neutral","setScores","livePts","inningHalf","curInning","bso","bases","box","homeFouls","awayFouls","periodLabel","isHalves","ftTs","ftBase","ftRun","ftCap","homeLogo","awayLogo","league","country","forfeitWinner"];
       // 🏐 진행 중 배구(ts)는 세트 점수·승수를 detail_live(syncVolleyLive)가 단독 관리 → diary(지연 캐시)가 최신값을 덮어쓰지 않도록 제외.
       var _vbLive=(sport==="volleyball"&&String(g.id).indexOf("ts")===0&&(stateOf(g)==="live"||(g._vbEnded&&fresh.state==="live")));
       var _vbHold=(sport==="volleyball"&&g._vbEnded&&fresh.state==="live");   // v735: 실시간 종료 확인 후 늦은 목록의 '진행 중'으로 되돌리지 않음
       var _bskOlder=((sport==="basketball"&&g.timerUpd&&fresh.timerUpd&&fresh.timerUpd<g.timerUpd)||(sport==="hockey"&&g.timerSrcUpd&&fresh.timerSrcUpd&&fresh.timerSrcUpd<g.timerSrcUpd));   // v692 · v742: 하키도 공급사 갱신 시각이 더 오래된 값(늦게 도착한 예전 응답)은 시계·점수를 덮어쓰지 않음   // v692: 캐시된 목록 시계가 5초 시계보다 오래되면 덮어쓰지 않음
       if(sport==="football"&&fresh.cov&&(!g.cov||!!fresh.cov.lineup!==!!g.cov.lineup)){ var _luUp=!!fresh.cov.lineup&&!(g.cov&&g.cov.lineup); g.cov=fresh.cov; if(_luUp){ renderDetail(); } }   // v709: 라인업 수신 표시가 바뀌면 탭·바로가기 다시 계산
-      _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_vbHold&&(k==="state"||k==="status"||k==="statusLong"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
+      _copyKeys.forEach(function(k){ if(_vbLive&&(k==="hs"||k==="as"||k==="setScores"||k==="livePts"||k==="period"))return; if(_vbHold&&(k==="state"||k==="status"||k==="statusLong"))return; if(_bskOlder&&(k==="timerSec"||k==="timerUpd"||k==="timerRun"||k==="timer"||k==="timerSrcUpd"||k==="hs"||k==="as"||k==="setScores"))return;   /* v717: 오래된 목록 스냅샷이 헤더의 최신 총점·쿼터 점수를 되돌리지 않음 */ if(fresh[k]!==undefined) g[k]=fresh[k]; });
       updateDetailHead();
       var sig=(g.hs==null?"-":g.hs)+":"+(g.as==null?"-":g.as)+":"+(g.state||"")+":"+(g.period||"")+":"+(g.status||"")+":"+((g.setScores||[]).map(function(p){return p.home+"/"+p.away;}).join(","));
       var _sigCh=(sig!==_dtLastSig);
@@ -10177,7 +10254,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   // PWA: 서비스워커 등록(설치형 앱·오프라인 폴백) — 네트워크 우선이라 항상 최신 우선
   if("serviceWorker" in navigator){ try{ navigator.serviceWorker.register("/sw.js").catch(function(){});
     navigator.serviceWorker.addEventListener("message",function(e){ var m=e.data||{};
-      if(m.type==="push"){ addInbox({title:m.title,body:m.body,ev:m.ev||""}); updateBellBadge&&updateBellBadge(); }
+      if(m.type==="push"){ addInbox({title:m.title,body:m.body,ev:m.ev||""}); updateBellBadge&&updateBellBadge(); try{ pushArrived(m.kind); }catch(_){} }
       else if(m.type==="openEvent"){ var sp=m.sport||((m.ev||"").split(":")[0]); var id=m.gameId||((m.ev||"").split(":").slice(1).join(":")); if(sp&&id)openFromNotif(sp,id); }
     });
     // 최초 접속·재접속 시 기존 구독을 최신 관심팀·선택 이벤트·언어로 재동기화(권한 허용+알림 켬일 때만).
