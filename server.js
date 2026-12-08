@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v745';
+const APP_VERSION = 'v746';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -10517,6 +10517,10 @@ function pushSituation(sport, g, lang) {
   const pl = g.periodLabel || g.status || ''; const tm = (g.timer && g.timer !== '0:00') ? g.timer : '';
   return [pl, tm].filter(Boolean).join(' ') || L.live;
 }
+/* v746: 알림 → 경기 상세 주소. 기존 경기 공유 상세 주소 형식(/?ev=<종목>:<경기ID>&d=<날짜>)을 그대로 재사용. 날짜는 한국 날짜(앱 기본 시간대),
+   앱은 그 날짜 목록에서 ID를 찾고 없으면 앞뒤 하루도 찾음(전날 경기·시간대 차이). */
+function pushGameDay(g) { try { const t = g && g.date ? Date.parse(g.date) : NaN; if (!isFinite(t)) return ''; return new Date(t + 9 * 3600e3).toISOString().slice(0, 10); } catch (e) { return ''; } }
+function pushGameUrl(sport, id, d) { if (!sport || !id) return '/'; return '/?ev=' + encodeURIComponent(sport + ':' + id) + (d ? '&d=' + d : ''); }
 function pushNames(g, lang) { return lang === 'ko' ? [g.homeKo || g.home, g.awayKo || g.away] : [g.home, g.away]; }
 async function sendPushEvent(type, prefKey, sport, g, opts) {
   if (!PUSH_ON || !subs.size) return 0;
@@ -10537,7 +10541,8 @@ async function sendPushEvent(type, prefKey, sport, g, opts) {
     else if (type === 'finish') { title = `${iconOf(type)} ${plabel('finish', rec.lang)}`; body = scoreLine; }
     else if (type === 'pre') { const m = +opts.preMin || 10; title = `⏰ ${(PL_PRE[rec.lang === 'ko' ? 'ko' : 'en'])(m)}`; body = vsLine + (g.league ? ` · ${rec.lang === 'ko' ? (g.leagueKo || g.league) : g.league}` : ''); }
     else { title = `${iconOf(type)} ${plabel(type, rec.lang)}`; body = vsLine; }
-    const payload = JSON.stringify({ title, body, gameId: g.id, sport, kind: type });
+    const _gd = pushGameDay(g);   // v746: 경기 날짜(한국 날짜 YYYY-MM-DD) — 앱이 닫혀 있을 때 여는 주소에도 포함
+    const payload = JSON.stringify({ title, body, gameId: g.id, sport, kind: type, d: _gd, gameDate: g.date || '', url: pushGameUrl(sport, g.id, _gd) });
     try { await webpush.sendNotification(rec.sub, payload, { TTL: type === 'pre' ? 900 : 600 }); n++; _pushSent++; }
     catch (err) { _pushFail++; if (err && (err.statusCode === 404 || err.statusCode === 410)) { subs.delete(ep); if (subsCol) subsCol.deleteOne({ endpoint: ep }).catch(() => {}); } }
   }
