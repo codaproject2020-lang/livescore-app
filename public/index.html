@@ -4171,8 +4171,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     var g=_dt.g, h=_dt.hl;
     // 예정 경기엔 표시 안 함(종료 경기만). 미등록이면 카드 자체를 숨김(빈 플레이어 금지).
     if(!h||!h.videoId||stateOf(g)==="scheduled"){ slot.innerHTML=''; return; }
-    if(h.official!==true&&!h.updatedAt){ slot.innerHTML=''; return; }   // v692: 공식 채널 확인 안 된 자동 후보는 표시 안 함(공식 하이라이트로 오표기 방지)
-    var title=h.official?tl({en:"Official highlights",ko:"공식 하이라이트",ja:"公式ハイライト",zh:"官方集锦",es:"Resumen oficial",hi:"आधिकारिक हाइलाइट",vi:"Điểm nhấn chính thức",th:"ไฮไลต์ทางการ",ru:"Официальные хайлайты",de:"Offizielle Highlights",fr:"Résumé officiel",it:"Highlight ufficiali"}):tl({en:"Highlights",ko:"하이라이트 영상",ja:"ハイライト",zh:"集锦",es:"Resumen",hi:"हाइलाइट",vi:"Điểm nhấn",th:"ไฮไลต์",ru:"Хайлайты",de:"Highlights",fr:"Résumé",it:"Highlight"});   // v692: 비공식 채널은 "공식" 표기 안 함
+    if(h.official!==true&&h.approved!==true&&!h.updatedAt){ slot.innerHTML=''; return; }   /* v752: 운영자 승인 유튜버(approved)는 '하이라이트'로 표시 */   // v692: 공식 채널 확인 안 된 자동 후보는 표시 안 함(공식 하이라이트로 오표기 방지)
+    var title=h.official?tl({en:"Official highlights",ko:"공식 하이라이트",ja:"公式ハイライト",zh:"官方集锦",es:"Resumen oficial",hi:"आधिकारिक हाइलाइट",vi:"Điểm nhấn chính thức",th:"ไฮไลต์ทางการ",ru:"Официальные хайлайты",de:"Offizielle Highlights",fr:"Résumé officiel",it:"Highlight ufficiali"}):tl({en:"Highlights",ko:"하이라이트",ja:"ハイライト",zh:"集锦",es:"Resumen",hi:"हाइलाइट",vi:"Điểm nhấn",th:"ไฮไลต์",ru:"Хайлайты",de:"Highlights",fr:"Résumé",it:"Highlight"});   // v692: 비공식 채널은 "공식" 표기 안 함
     var watch=tl({en:"Watch on YouTube",ko:"YouTube에서 보기",ja:"YouTubeで見る",zh:"在YouTube观看",es:"Ver en YouTube",hi:"YouTube पर देखें",vi:"Xem trên YouTube",th:"ดูบน YouTube",ru:"Смотреть на YouTube",de:"Auf YouTube ansehen",fr:"Voir sur YouTube",it:"Guarda su YouTube"});
     var official=h.official?('<span class="hl-off">✓ '+esc(h.officialName||h.channel||tl({en:"Official channel",ko:"공식 채널",ja:"公式",zh:"官方",es:"Oficial",hi:"आधिकारिक",vi:"Chính thức",th:"ทางการ",ru:"Офиц.",de:"Offiziell",fr:"Officiel",it:"Ufficiale"}))+'</span>'):'';
     // 🎬 우리 웹 안에서 재생: YouTube IFrame API 플레이어를 직접 띄움(인앱 재생).
@@ -5578,7 +5578,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
       var luSel=0;
       function renderLu(){
         var tm=teams[luSel]; if(!tm){ dtBody('<div class="msg"><div class="big">📋</div>'+t("notProvided")+'</div>'); return; }
-        var toggle='<div class="lu-tg">'+teams.map(function(tt,i){ return '<button class="lu-tb'+(i===luSel?" on":"")+'" data-i="'+i+'">'+esc(tt.team||(i===0?g.home:g.away)||("Team "+(i+1)))+'</button>'; }).join("")+'</div>';
+        var toggle='<div class="lu-tg">'+teams.map(function(tt,i){ return '<button class="lu-tb'+(i===luSel?" on":"")+'" data-i="'+i+'">'+esc((function(){ var _sd=(i===0?g.home:g.away), _nm=tt.team||_sd||("Team "+(i+1)); return tnTeam(_nm,"football")||(_sd?tnTeam(_sd,"football"):"")||_nm; })())+'</button>'   /* v752: 선발 팀 선택 버튼 — 기존 팀명 조회(tnTeam) 사용 */; }).join("")+'</div>';
         var formLine=tm.formation?'<div class="lu-form"><b>'+t("formation")+'</b> '+esc(tm.formation)+'</div>':'';
         // ③ 직전 경기 선발(참고용) 배너 — '확정'/'예상'으로 둔갑시키지 않고 당시 날짜·상대 + 다를 수 있음 안내.
         var kindBanner='';
@@ -6220,7 +6220,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
     function tot(arr){ var o={pts:0,reb:0,ast:0}; arr.forEach(function(p){o.pts+=(+p.pts||0);o.reb+=(+p.reb||0);o.ast+=(+p.ast||0);}); return o; }
     function tbl(arr,teamName){ if(!arr.length)return '';
       var T=tot(arr);
-      var h='<div class="dt-sec-t">'+esc(teamName)+' · '+T.pts+'</div><table class="rank bsk"><thead><tr><th style="text-align:left">'+LPLR+'</th><th>'+LPTS+'</th><th>'+LREB+'</th><th>'+LAST+'</th></tr></thead><tbody>';
+      var h='<div class="dt-sec-t">'+esc(tnTeam(teamName,"basketball")||teamName)+' · '+T.pts+'</div><table class="rank bsk"><thead><tr><th style="text-align:left">'+LPLR+'</th><th>'+LPTS+'</th><th>'+LREB+'</th><th>'+LAST+'</th></tr></thead><tbody>';
       h+=arr.map(row).join("");
       h+='<tr style="background:var(--soft);font-weight:900"><td class="tm" style="text-align:left">'+t("teamTotal")+'</td><td>'+T.pts+'</td><td>'+T.reb+'</td><td>'+T.ast+'</td></tr>';
       return h+'</tbody></table>';
