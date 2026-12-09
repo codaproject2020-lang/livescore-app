@@ -1,0 +1,5 @@
+# NHL p27/p29 v750 vs v751 (재실행)
+b750/liveup-v750 p27_hk_stats_test 865b88a1ae2d
+b750/liveup-v750 p29_hk_stats_v715_test d41d8cd98f00
+b751/liveup-v751 p27_hk_stats_test 865b88a1ae2d
+b751/liveup-v751 p29_hk_stats_v715_test d41d8cd98f00

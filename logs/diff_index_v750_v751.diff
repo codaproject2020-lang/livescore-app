@@ -1,0 +1,57 @@
+4944c4944
+<       var lg='<div class="mmt-lg"><span><i style="background:'+NAVY+'"></i>'+esc(g.home)+'</span><span><i style="background:'+RED+'"></i>'+esc(g.away)+'</span><span class="mut">'+tl({en:"Attack momentum",ko:"공격 모멘텀",ja:"攻撃の勢い",zh:"进攻势头",es:"Impulso de ataque",hi:"अटैक मोमेंटम",vi:"Đà tấn công",th:"โมเมนตัมบุก",ru:"Импульс атаки",de:"Angriffsmomentum",fr:"Élan offensif",it:"Spinta offensiva"})+'</span></div>';
+---
+>       var lg='<div class="mmt-lg"><span><i style="background:'+NAVY+'"></i>'+esc(tnTeam(g.home,"football")||g.home)+'</span><span><i style="background:'+RED+'"></i>'+esc(tnTeam(g.away,"football")||g.away)+'</span><span class="mut">'+tl({en:"Attack momentum",ko:"공격 모멘텀",ja:"攻撃の勢い",zh:"进攻势头",es:"Impulso de ataque",hi:"अटैक मोमेंटम",vi:"Đà tấn công",th:"โมเมนตัมบุก",ru:"Импульс атаки",de:"Angriffsmomentum",fr:"Élan offensif",it:"Spinta offensiva"})+'</span></div>';
+4986c4986
+<       var lg='<div class="fbflow-lg"><span><i style="background:var(--navyFill)"></i>'+esc(g.home)+'</span><span><i style="background:var(--red)"></i>'+esc(g.away)+'</span><span class="mut">'+t("flowGoalLine")+'</span></div>';
+---
+>       var lg='<div class="fbflow-lg"><span><i style="background:var(--navyFill)"></i>'+esc(tnTeam(g.home,"football")||g.home)+'</span><span><i style="background:var(--red)"></i>'+esc(tnTeam(g.away,"football")||g.away)+'</span><span class="mut">'+t("flowGoalLine")+'</span></div>';
+4991a4992,4994
+>   /* v751 (③ 메스–아리오): 종료 경기인데 점유율이 양쪽 모두 0이면 공급 원자료(TheSports live/history stats type 25 = 0/0)부터 값이 없는 것 — 0%로 그리지 않고 '점유율 미제공'. 다른 통계는 그대로. */
+>   function fbPossNA(g,H,A){ return !!(g&&stateOf(g)==="finished"&&H&&A&&H.poss!=null&&A.poss!=null&&(+H.poss===0)&&(+A.poss===0)); }
+>   function fbPossNATxt(){ return tl({en:"Possession not provided",ko:"점유율 미제공",ja:"ポゼッション未提供",zh:"未提供控球率",es:"Posesión no disponible",hi:"पज़ेशन उपलब्ध नहीं",vi:"Không có tỉ lệ kiểm soát bóng",th:"ไม่มีข้อมูลการครองบอล",ru:"Владение не предоставлено",de:"Ballbesitz nicht verfügbar",fr:"Possession non fournie",it:"Possesso non disponibile"}); }
+5015c5018,5019
+<       if(H.poss!=null||A.poss!=null) gauges+=gauge(t("possLbl"),H.poss,A.poss,'%');
+---
+>       if(fbPossNA(g,H,A)) gauges+='<div class="gg gg-na"><div class="gg-l">'+t("possLbl")+'</div><div class="gg-row" style="justify-content:center;font-size:12px;color:#8a93a3;min-height:40px;align-items:center">'+fbPossNATxt()+'</div></div>';   // v751 ③
+>       else if(H.poss!=null||A.poss!=null) gauges+=gauge(t("possLbl"),H.poss,A.poss,'%');
+5852c5856,5857
+<       if(H.poss!=null||A.poss!=null){ var hp=+H.poss||0,ap=+A.poss||0,tt=hp+ap||1;
+---
+>       if(fbPossNA(g,H,A)) top='<div class="pscore pscore-na"><div class="psl">'+t("possLbl")+'</div><div style="text-align:center;font-size:12.5px;color:#8a93a3;padding:6px 0">'+fbPossNATxt()+'</div></div>';   // v751 ③
+>       else if(H.poss!=null||A.poss!=null){ var hp=+H.poss||0,ap=+A.poss||0,tt=hp+ap||1;
+6818c6823
+<     var st=(j&&j.status)||{}, at=(j&&j.fetchedAt)||{}, h="", anyItems=false, anyFail=false;
+---
+>     var st=(j&&j.status)||{}, at=(j&&j.fetchedAt)||{}, h="", anyItems=false, anyFail=false, anyStale=false;
+6821c6826
+<       var arr=(j&&j[sc[0]])||[]; if(st[sc[0]]==="failed")anyFail=true;
+---
+>       var arr=(j&&j[sc[0]])||[]; if(st[sc[0]]==="failed")anyFail=true; if(st[sc[0]]==="stale")anyStale=true;
+6828a6834
+>     if(ra&&(anyFail||anyStale||Object.keys(st).some(function(k){return st[k]==="stale"||st[k]==="failed";}))) h+='<i class="fbn-auto" data-retry-at="'+ra+'" hidden></i>';   /* v751 (①): 자동 재시도는 버튼 표시와 분리 — 이전 기사(stale)만 보이고 버튼이 없어도 서버 대기 시각 뒤 1회 다시 조회 */
+6876c6882
+<     var btns=box.querySelectorAll(".fbn-retry"); if(!btns.length)return;
+---
+>     var btns=box.querySelectorAll(".fbn-retry,.fbn-auto"); if(!btns.length)return;   // v751 (①): 버튼 없이 이전 기사만 있어도 대기 시각 표시(.fbn-auto)로 자동 재시도
+6880c6886
+<       if(!box.isConnected||!box.querySelector(".fbn-retry"))return;
+---
+>       if(!box.isConnected||!box.querySelector(".fbn-retry,.fbn-auto"))return;
+6910c6916
+<     var qs="mode=match&date="+encodeURIComponent(mdate)+"&team="+encodeURIComponent(hEn)+"&teamKo="+encodeURIComponent(hKo)+"&opp="+encodeURIComponent(aEn)+"&oppKo="+encodeURIComponent(aKo)+"&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo);
+---
+>     var qs="mode=match&date="+encodeURIComponent(mdate)+"&team="+encodeURIComponent(hEn)+"&teamKo="+encodeURIComponent(hKo)+"&opp="+encodeURIComponent(aEn)+"&oppKo="+encodeURIComponent(aKo)+"&league="+encodeURIComponent(lg)+"&leagueKo="+encodeURIComponent(lgKo)+"&sport=football&mid="+encodeURIComponent(String((g&&g.id)||""));   // v751 (①): 맞대결 뉴스도 종목·경기 ID 전달 → 개요와 같은 구역 저장본 사용
+7252c7258
+<     var h='<div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:8px"><span>'+esc(g.home)+'</span><span>'+esc(g.away)+'</span></div>'+segs;
+---
+>     var h='<div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:8px"><span>'+esc(vbNm(g,false))+'</span><span>'+esc(vbNm(g,true))+'</span></div>'+segs;   /* v751 (②): 기록 탭 팀명도 팀 ID 우선 한글명 */
+7264a7271,7274
+>   /* v751 (②): 배구 팀 상세 경기 일정의 대회명 — 공급사 'Volleyball League'/'Volleyball League Women'은 V리그 팀(팀 ID 확인)끼리의 경기일 때만 V리그 남자부/여자부로 보고 기존 리그명 조회(tnLeague)로 표시. 다른 리그는 종전 그대로. */
+>   function vbLgName(x){ var lg=String(x&&x.league||""); var vk=((typeof VB_KO_ID!=="undefined")&&((x.homeId!=null&&VB_KO_ID[String(x.homeId)])||(x.awayId!=null&&VB_KO_ID[String(x.awayId)])))||(typeof vbKoName==="function"&&!!vbKoName(x.home)&&!!vbKoName(x.away));   /* 예정 경기 줄은 팀 ID가 비어 있어(운영 응답 확인) 두 팀 모두 V리그 별칭과 일치할 때만 */
+>     if(vk&&/^volleyball league( women)?$/i.test(lg.trim())){ var ko=/women/i.test(lg)?"V리그 여자부":"V리그 남자부"; return tnLeague(ko)||ko; }
+>     return shortLeague(lg,"volleyball"); }
+7274c7284
+<       '<div class="vb-grow-dt">'+esc(locDate(x.date))+'<span>'+esc(shortLeague(x.league||"","volleyball"))+'</span></div>'+
+---
+>       '<div class="vb-grow-dt">'+esc(locDate(x.date))+'<span>'+esc(vbLgName(x))+'</span></div>'+

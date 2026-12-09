@@ -1,0 +1,4 @@
+{"scenario":"세비야–말라가 개요 뉴스, 전 구역 stale(503) 응답 + retryAt=now+5s, 40초 뒤부터 서버가 ok 응답",
+ "t0":{"v750":{"calls":2,"fbn_auto":false,"retry_btn":false,"view":"이전 기사·마지막 조회 시각"},"v751":{"calls":2,"fbn_auto":true,"retry_btn":false,"view":"이전 기사·마지막 조회 시각"}},
+ "call_times_ms_from_switch":{"v750":[-24567,-24342],"v751":[-24562,-24148,35883]},
+ "t1_after_75s":{"v750":{"calls":2,"auto_retry_calls":0,"view":"이전 기사 그대로"},"v751":{"calls":3,"auto_retry_calls":1,"view":"새 기사(신규)로 교체, stale 표시 해제"}}}

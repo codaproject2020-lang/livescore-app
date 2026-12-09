@@ -1,0 +1,4 @@
+captures 39~45 촬영 빌드: 후보 index.html sha256 앞16 = a76b989a8be17f1d (b751/liveup-v751/public/index.html 과 일치)
+운영 비교 프레임 = liveup.fans 운영 v750 index (같은 브라우저에서 fetch)
+PTR(당겨서 새로고침) 블록 v750 = v751 동일: b800da93761aceb6 (3473자, standalone()~location.reload 구간)
+PTR 블록 v750 = v751(ZIP 내부) = b800da93761aceb6

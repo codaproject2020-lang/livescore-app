@@ -1,0 +1,8 @@
+36c36
+< const APP_VERSION = 'v750';
+---
+> const APP_VERSION = 'v751';
+2c2
+< const CACHE = 'liveup-v750';
+---
+> const CACHE = 'liveup-v751';

@@ -1,0 +1,22 @@
+[운영 확인 — liveup.fans, /healthz version=v750, uptime 43304s (배포 2026-12-08 16:53Z), 2026-12-09 조회]
+
+1) 세비야–말라가 (ts4jwq2ghnj1z3m0v, ko) 뉴스 저장소 대조
+구역        마지막 저장   쓰기 키/결과                          읽기 키/결과
+경기(thisMatch) 없음      football|ts4jwq2ghnj1z3m0v|ko|thisMatch — 성공 0회   같은 키 — 저장본 없음
+홈(home)        없음      …|ko|home — 성공 0회                    같은 키 — 저장본 없음
+원정(away)      없음      …|ko|away — 성공 0회                    같은 키 — 저장본 없음
+리그(league)    없음      …|ko|league — 성공 0회                  같은 키 — 저장본 없음
+- 저장소 전체: entries 5, write 2026-12-08T23:56:14Z file ok / db ok (다른 경기 tsk82rekhgdw02rep 4구역, tsl7oqdehgvw29r51 away 저장 정상)
+- 배포 직후 read: file missing(새 컨테이너), db none(첫 배포라 문서 없음) → 이후 쓰기는 정상
+- 세비야 시도 17:37Z·01:18Z: Google blocked-503 / timeout / circuit-open → 4구역 모두 0건
+판정: "저장본을 못 읽은 것"이 아니라 "배포 후 한 번도 성공한 적이 없는 것"(저장할 기사가 없었음). 서버 저장·읽기 결함 없음.
+확정 결함(화면): ① H2H 탭 뉴스 요청에 sport·mid 누락 → 다른 키로 조회되어 개요와 같은 저장본을 못 씀
+                 ② 자동 재조회가 재시도 버튼(.fbn-retry)이 있을 때만 예약 → 이전 기사(stale)만 보이는 화면은 영영 자동 갱신 안 됨
+
+2) 메스 크르만–아리오 이슬람샤르 (tsl7oqdehj6yjdr51, 이란 아자데간, 12/7, 0–2 종료)
+- 공급사 원문 /football/match/live/history stats: type 25(점유율) home 0 / away 0, type 2(코너) 4/1, type 3(경고) 0/1
+- 서버 tsstats 응답: poss 0/0 그대로 전달 → 0이 처음 나타나는 곳 = 공급사 원문
+- v751 처리: 종료 + 양쪽 모두 0 → '점유율 미제공' (개요·기록 탭). 코너 4–1·경고 0–1 유지. 한쪽만 0이거나 진행 중이면 기존대로 표시.
+
+3) 브라우저 자동 재조회 (logs/news_autoretry_browser_v751.json)
+- 전 구역 stale 503 → v750: 대기 지나도 호출 0회 / v751: 대기 뒤 정확히 1회 → 성공 시 새 기사로 교체
