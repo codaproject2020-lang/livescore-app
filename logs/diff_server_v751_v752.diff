@@ -1,0 +1,84 @@
+36c36
+< const APP_VERSION = 'v751';
+---
+> const APP_VERSION = 'v752';
+164c164,168
+<   { league: 'KBL', name: 'KBL TV', channelId: 'UCoki0B1g_yItdxRWRxe_syg', handle: '@onkbl' }
+---
+>   { league: 'KBL', name: 'KBL TV', channelId: 'UCoki0B1g_yItdxRWRxe_syg', handle: '@onkbl' },
+>   // v752: 리그·구단 공식 채널(YouTube 인증 배지·채널 ID 실측 2026-12-09). kind: league|club = '공식 하이라이트'
+>   { league: 'LaLiga', name: 'LALIGA EA SPORTS', channelId: 'UCTv-XvfzLX3i4IGWAm4sbmA', handle: '@laliga', kind: 'league' },
+>   { league: 'LaLiga', name: 'Sevilla FC', channelId: 'UCLy9lmj_0cqffXUzbGHNmYA', handle: '', kind: 'club' },
+>   { league: 'NHL', name: 'NHL', channelId: 'UCqFMzb-4AUf6WAIbl132QKA', handle: '@nhl', kind: 'league' }
+1865c1869
+< function hlPublic(h) { return h ? { sport: h.sport, matchId: h.matchId, videoId: h.videoId, url: h.url, title: h.title || '', channel: h.channel || '', channelId: h.channelId || '', authorUrl: h.authorUrl || '', thumb: h.thumb || (h.videoId ? `https://i.ytimg.com/vi/${h.videoId}/hqdefault.jpg` : ''), official: !!h.official, officialName: h.officialName || '', home: h.home || '', away: h.away || '', league: h.league || '', updatedAt: h.updatedAt || 0 } : null; }
+---
+> function hlPublic(h) { return h ? { sport: h.sport, matchId: h.matchId, videoId: h.videoId, url: h.url, title: h.title || '', channel: h.channel || '', channelId: h.channelId || '', authorUrl: h.authorUrl || '', thumb: h.thumb || (h.videoId ? `https://i.ytimg.com/vi/${h.videoId}/hqdefault.jpg` : ''), official: !!h.official, approved: !!h.approved && !h.official, officialName: h.officialName || '', home: h.home || '', away: h.away || '', league: h.league || '', updatedAt: h.updatedAt || 0 } : null; }
+1877,1878c1881,1883
+<       if (r && r.candidate) { const pc = hlPublic(r.candidate); const offc = pc ? officialMatch2(pc.channelId, pc.authorUrl) : null; if (pc && offc) { pc.official = true; pc.officialName = pc.officialName || offc.name || ''; }   // v693: 후보 객체에 official 필드가 없어 공식 채널 후보까지 숨겨지던 문제 → 제공 시점에 등록 채널로 판정
+<         if (pc && pc.official) return res.json({ ok: true, highlight: pc, candidate: true }); return res.json({ ok: true, highlight: null, candidateHidden: 'unofficial-channel' }); }
+---
+>       if (r && r.candidate) { const pc = hlPublic(r.candidate); const offc = pc ? officialMatch2(pc.channelId, pc.authorUrl) : null; if (pc && offc) { if (offc.kind === 'approved') { pc.official = false; pc.approved = true; } else { pc.official = true; pc.approved = false; } pc.officialName = pc.officialName || offc.name || ''; }   // v693: 후보 객체에 official 필드가 없어 공식 채널 후보까지 숨겨지던 문제 → 제공 시점에 등록 채널로 판정
+>         // v752: 리그·구단 공식 = '공식 하이라이트', 운영자 승인 유튜버(kind:'approved') = '하이라이트'. 그 외 채널은 계속 숨김.
+>         if (pc && (pc.official || pc.approved)) return res.json({ ok: true, highlight: pc, candidate: true }); return res.json({ ok: true, highlight: null, candidateHidden: 'unofficial-channel' }); }
+3940c3945
+<       abnStatus: ({ 9: 'postponed', 10: 'interrupted', 11: 'interrupted', 12: 'canceled', 0: 'unknown' })[Number(sid)] || null,   // v712: 축구도 공급사 공식 비정상 상태를 다른 종목과 같은 필드로 전달(화면이 '결과 미수신' 대신 '연기' 등 표시)
+---
+>       abnStatus: ({ 9: 'postponed', 10: 'interrupted', 11: 'interrupted', 12: 'canceled', 13: 'tbd', 0: 'unknown' })[Number(sid)] || null,   // v752: 13='미정(To be determined)' — 이전엔 빠져서 'NS(예정)'로만 전달(루포포–블레싱·심바–탕가니카·돈 보스코–루붐바시 원문 status_id 13)   // v712: 축구도 공급사 공식 비정상 상태를 다른 종목과 같은 필드로 전달(화면이 '결과 미수신' 대신 '연기' 등 표시)
+7800a7806,7811
+>   // v752: 공급 원문 lineup/detail 은 감독을 이름 대신 coach_id{home,away}로만 줌(세비야–말라가 실측) → 기존 tsCoach(coach/list)로 이름 확인. 원문에 ID·이름이 없으면 빈칸 유지.
+>   const _cid = (r.coach_id && typeof r.coach_id === 'object') ? r.coach_id : {};
+>   const [_hc, _ac] = await Promise.all([
+>     (r.home_coach && r.home_coach.name) ? null : (_cid.home ? tsCoach(String(_cid.home)).catch(() => null) : null),
+>     (r.away_coach && r.away_coach.name) ? null : (_cid.away ? tsCoach(String(_cid.away)).catch(() => null) : null)]);
+>   const _hcN = (r.home_coach && r.home_coach.name) || (_hc && _hc.name) || '', _acN = (r.away_coach && r.away_coach.name) || (_ac && _ac.name) || '';
+7802,7803c7813,7814
+<     { team: '', logo: '', formation: r.home_formation || (r.home && r.home.formation) || '', coach: (r.home_coach && r.home_coach.name) || '', startXI: H.xi, subs: H.subs, xyValid: tsFbXYValid(H.xi) },
+<     { team: '', logo: '', formation: r.away_formation || (r.away && r.away.formation) || '', coach: (r.away_coach && r.away_coach.name) || '', startXI: A.xi, subs: A.subs, xyValid: tsFbXYValid(A.xi) }
+---
+>     { team: '', logo: '', formation: r.home_formation || (r.home && r.home.formation) || '', coach: _hcN, startXI: H.xi, subs: H.subs, xyValid: tsFbXYValid(H.xi) },
+>     { team: '', logo: '', formation: r.away_formation || (r.away && r.away.formation) || '', coach: _acN, startXI: A.xi, subs: A.subs, xyValid: tsFbXYValid(A.xi) }
+10188c10199
+< function _hlNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ').trim(); }
+---
+> function _hlNorm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ').trim(); }   // v752: 'MÁLAGA'→'malaga'(악센트 제거 후 비교 — 이전엔 'm laga'로 갈라져 LALIGA 공식 영상이 후보에서 빠짐)
+10190c10201
+< const HL_BAD_RE = /(full\s*match|full\s*game|entire\s*match|\breplay\b|다시보기|전체\s*경기|풀\s*경기|interview|인터뷰|press\s*conf|기자회견|preview|예고|pre[-\s]?match|simulation|시뮬|efootball|fifa\s*\d|pes\s*\d|live\s*stream|생중계)/i;
+---
+> const HL_BAD_RE = /(full\s*match|full\s*game(?!\s*highlights?)|entire\s*match|\breplay\b|다시보기|전체\s*경기|풀\s*경기|interview|인터뷰|press\s*conf|기자회견|preview|예고|pre[-\s]?match|simulation|시뮬|efootball|fifa\s*\d|pes\s*\d|live\s*stream|생중계)/i;
+10262c10273
+<   let best = null, bestScore = 0;
+---
+>   let best = null, bestScore = 0, bestE = null, bestEScore = 0; const ranked = [];
+10272a10284
+>     if (off && score > 0) { ranked.push({ videoId: it.videoId, score }); if (score > bestEScore) { bestEScore = score; bestE = Object.assign({ off }, it); } }
+10273a10286,10287
+>   // v752: 첫(최고점) 후보가 비공식이어도 탐색을 멈추지 않음 — 공식·승인 채널의 적격 영상이 있으면 그 영상을 선택.
+>   if (bestE) { best = bestE; bestScore = bestEScore; }
+10275c10289,10290
+<   const base = { key, sport, matchId, official: !!best.off, officialName: best.off ? (best.off.name || '') : '', videoId: best.videoId, url: 'https://www.youtube.com/watch?v=' + best.videoId, title: best.title, channel: best.channelTitle, channelId: best.channelId, authorUrl: '', thumb: `https://i.ytimg.com/vi/${best.videoId}/hqdefault.jpg`, official: !!best.off, officialName: best.off ? best.off.name : '', home, away, league, score: bestScore, publishedAt: best.publishedAt };
+---
+>   const _isOff = !!(best.off && best.off.kind !== 'approved'), _isAppr = !!(best.off && best.off.kind === 'approved');
+>   const base = { key, sport, matchId, official: _isOff, approved: _isAppr, officialName: best.off ? (best.off.name || '') : '', videoId: best.videoId, url: 'https://www.youtube.com/watch?v=' + best.videoId, title: best.title, channel: best.channelTitle, channelId: best.channelId, authorUrl: '', thumb: `https://i.ytimg.com/vi/${best.videoId}/hqdefault.jpg`, official: _isOff, officialName: best.off ? best.off.name : '', home, away, league, score: bestScore, publishedAt: best.publishedAt, alts: ranked.sort((a, b) => b.score - a.score).slice(0, 4) };
+10277c10292
+<   if (best.off && bestScore >= 7) {
+---
+>   if (_isOff && bestScore >= 7) {
+10294d10308
+<   if (HL_QUEUE.has(key)) return { candidate: HL_QUEUE.get(key) };
+10296c10310,10313
+<   const last = _hlTried.get(key); if (last && (Date.now() - last) < 6 * 3600e3) return { status: 'tried' };
+---
+>   const _qc = HL_QUEUE.get(key);
+>   // v752: 큐에 든 후보가 공식·승인 채널이 아니면(=화면에 못 내보냄) 6시간 간격으로 다시 탐색 — 이전엔 첫 비공식 후보가 큐에 영구히 남아 재탐색이 멈춤.
+>   if (_qc && officialMatch2(_qc.channelId, _qc.authorUrl)) return { candidate: _qc };
+>   const last = _hlTried.get(key); if (last && (Date.now() - last) < 6 * 3600e3) return _qc ? { candidate: _qc } : { status: 'tried' };
+10413c10430,10431
+<   CFG.ytChannels.push({ league, name: name || league || channelId, channelId, handle, addedAt: Date.now() });
+---
+>   const kind = ['approved', 'league', 'club'].indexOf(String(b.kind || '')) >= 0 ? String(b.kind) : 'league';   // v752: 운영자 승인 유튜버는 kind:'approved'('하이라이트'로 표시)
+>   CFG.ytChannels.push({ league, name: name || league || channelId, channelId, handle, kind, addedAt: Date.now() });
+2c2
+< const CACHE = 'liveup-v751';
+---
+> const CACHE = 'liveup-v752';

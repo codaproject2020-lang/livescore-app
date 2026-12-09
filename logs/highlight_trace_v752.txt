@@ -1,0 +1,18 @@
+[하이라이트 대조 — 2026-12-09, 운영 v751]
+운영 /api/highlight 응답: 세비야–말라가·토론토–샬럿·아일랜더스–콜로라도 = highlight:null, candidateHidden:'unofficial-channel' / 흥국생명–IBK = highlight:null (사유 없음)
+
+세비야–말라가 6–1 실제 영상
+- YouTube 웹 검색 1위: c4ziVOyzkeU "SEVILLA FC 6 - 1 MÁLAGA CF | RESUMEN LALIGA EA SPORTS" / 채널 LALIGA EA SPORTS UCTv-XvfzLX3i4IGWAm4sbmA (인증 배지)
+- 운영과 같은 검색어(API, videoEmbeddable=true) 1위: _vy_w-CNvvg 같은 제목·같은 채널 (두 ID 모두 embeddable, 국가 제한 없음)
+- 구단: Sevilla FC UCLy9lmj_0cqffXUzbGHNmYA (인증) PldoJDlblSk / Málaga CF UCo_PhWZulZooYfQRo00vU-Q (배지 없음 → 등록 안 함)
+확인 지점
+1) 후보 누락: _hlNorm 이 'MÁLAGA'를 'm laga'로 쪼개 원정팀 토큰 'malaga' 불일치 → LALIGA 공식 영상이 1차 후보에서 빠짐 (확인)
+2) 채널 오판: 공식 채널 목록이 NBA·KBL 2개뿐 → LALIGA/NHL 공식 채널을 비공식으로 판정 (확인)
+3) 첫 탈락 후 탐색 중단: 비공식 후보가 hl_queue(DB)에 저장되면 hlLookupOnce 가 그 후보를 영구 반환 → 재탐색 없음, 화면 숨김 (확인)
+   - 토론토–샬럿: 지금 같은 검색어로 새로 탐색하면 v751 로직으로도 NBA 공식 dpuevL29pas 선택(p95 H3 v751 PASS) → 운영에서 숨겨진 원인은 3) 큐 고착
+   - 아일랜더스–콜로라도: 1위 kHJ_kInW_KA(NHL 공식 UCqFMzb-4AUf6WAIbl132QKA) → 2) 채널 오판 + 3)
+   - NBA 'FULL GAME HIGHLIGHTS'(공식 하이라이트 제목)가 '풀경기' 배제어에 걸림 → 하이라이트로 인정하도록 조정. 13sbiplG3Zo는 KR 재생 불가(허용국 목록에 KR 없음) → 탈락 후 다음 적격 영상
+흥국생명–IBK (제외 사유 없음): 최초 0건 단계 = YouTube 검색 결과
+- 검색어 'Incheon Heungkuk Pink Spiders Women vs IBK Women highlights V리그 여자부' 6건 모두 2020~2025 영상, 12/8 경기 영상 0건
+- 제목 필터 통과 2건(2021 PINK SPIDERS vs IBK ALTOS 등)도 경기일과 5년 차이로 점수 ≤0 → none
+- 한글 검색 시 12/8 영상은 K-Match·개인 채널만 확인(KOVO·구단 공식 업로드 없음) → 공식/승인 채널 영상이 없어 카드 없음이 맞음. 수정 없음.

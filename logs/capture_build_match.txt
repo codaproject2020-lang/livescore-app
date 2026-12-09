@@ -1,4 +1,5 @@
-captures 39~45 촬영 빌드: 후보 index.html sha256 앞16 = a76b989a8be17f1d (b751/liveup-v751/public/index.html 과 일치)
-운영 비교 프레임 = liveup.fans 운영 v750 index (같은 브라우저에서 fetch)
-PTR(당겨서 새로고침) 블록 v750 = v751 동일: b800da93761aceb6 (3473자, standalone()~location.reload 구간)
-PTR 블록 v750 = v751(ZIP 내부) = b800da93761aceb6
+captures 46·48~52 후보 프레임: index sha256 앞16 d86bd74d2d4d5b4c (= b752/liveup-v752/public/index.html = ZIP 내부)
+운영 비교 프레임: liveup.fans 운영 v751 index a76b989a8be17f1d (= liveup-v751.zip)
+47: liveup.fans 실제 출처(운영 v751 화면 코드, 하이라이트 응답만 v752 서버 결과 형태로 주입) — renderHlCard·hlFallback 은 v751=v752 동일(라벨 문구 제외)
+서버 변경분(하이라이트 선택·감독명·status 13)은 화면 프레임에 '서버 응답 형태'로 주입해 촬영, 서버 동작 자체는 p95·p96 검사로 확인
+PTR 블록 v751 = v752: b800da93761aceb6

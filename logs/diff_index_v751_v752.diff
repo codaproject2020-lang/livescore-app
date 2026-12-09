@@ -1,0 +1,14 @@
+4174,4175c4174,4175
+<     if(h.official!==true&&!h.updatedAt){ slot.innerHTML=''; return; }   // v692: 공식 채널 확인 안 된 자동 후보는 표시 안 함(공식 하이라이트로 오표기 방지)
+<     var title=h.official?tl({en:"Official highlights",ko:"공식 하이라이트",ja:"公式ハイライト",zh:"官方集锦",es:"Resumen oficial",hi:"आधिकारिक हाइलाइट",vi:"Điểm nhấn chính thức",th:"ไฮไลต์ทางการ",ru:"Официальные хайлайты",de:"Offizielle Highlights",fr:"Résumé officiel",it:"Highlight ufficiali"}):tl({en:"Highlights",ko:"하이라이트 영상",ja:"ハイライト",zh:"集锦",es:"Resumen",hi:"हाइलाइट",vi:"Điểm nhấn",th:"ไฮไลต์",ru:"Хайлайты",de:"Highlights",fr:"Résumé",it:"Highlight"});   // v692: 비공식 채널은 "공식" 표기 안 함
+---
+>     if(h.official!==true&&h.approved!==true&&!h.updatedAt){ slot.innerHTML=''; return; }   /* v752: 운영자 승인 유튜버(approved)는 '하이라이트'로 표시 */   // v692: 공식 채널 확인 안 된 자동 후보는 표시 안 함(공식 하이라이트로 오표기 방지)
+>     var title=h.official?tl({en:"Official highlights",ko:"공식 하이라이트",ja:"公式ハイライト",zh:"官方集锦",es:"Resumen oficial",hi:"आधिकारिक हाइलाइट",vi:"Điểm nhấn chính thức",th:"ไฮไลต์ทางการ",ru:"Официальные хайлайты",de:"Offizielle Highlights",fr:"Résumé officiel",it:"Highlight ufficiali"}):tl({en:"Highlights",ko:"하이라이트",ja:"ハイライト",zh:"集锦",es:"Resumen",hi:"हाइलाइट",vi:"Điểm nhấn",th:"ไฮไลต์",ru:"Хайлайты",de:"Highlights",fr:"Résumé",it:"Highlight"});   // v692: 비공식 채널은 "공식" 표기 안 함
+5581c5581
+<         var toggle='<div class="lu-tg">'+teams.map(function(tt,i){ return '<button class="lu-tb'+(i===luSel?" on":"")+'" data-i="'+i+'">'+esc(tt.team||(i===0?g.home:g.away)||("Team "+(i+1)))+'</button>'; }).join("")+'</div>';
+---
+>         var toggle='<div class="lu-tg">'+teams.map(function(tt,i){ return '<button class="lu-tb'+(i===luSel?" on":"")+'" data-i="'+i+'">'+esc((function(){ var _sd=(i===0?g.home:g.away), _nm=tt.team||_sd||("Team "+(i+1)); return tnTeam(_nm,"football")||(_sd?tnTeam(_sd,"football"):"")||_nm; })())+'</button>'   /* v752: 선발 팀 선택 버튼 — 기존 팀명 조회(tnTeam) 사용 */; }).join("")+'</div>';
+6223c6223
+<       var h='<div class="dt-sec-t">'+esc(teamName)+' · '+T.pts+'</div><table class="rank bsk"><thead><tr><th style="text-align:left">'+LPLR+'</th><th>'+LPTS+'</th><th>'+LREB+'</th><th>'+LAST+'</th></tr></thead><tbody>';
+---
+>       var h='<div class="dt-sec-t">'+esc(tnTeam(teamName,"basketball")||teamName)+' · '+T.pts+'</div><table class="rank bsk"><thead><tr><th style="text-align:left">'+LPLR+'</th><th>'+LPTS+'</th><th>'+LREB+'</th><th>'+LAST+'</th></tr></thead><tbody>';

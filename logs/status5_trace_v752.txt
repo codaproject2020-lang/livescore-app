@@ -1,0 +1,19 @@
+[전날(12/8) 경기 5건 — 단계별 대조, 2026-12-09 운영 v751]
+경기 ID / TheSports 원문(match list) / 서버 변환(/api/asports/games) / 운영 목록·상세 화면
+1 축구 생 엘루이 루포포–블레싱 tszp5rzgh3ykz7q82
+  원문: status_id 13(미정·To be determined), home/away_scores 전부 0, coverage mlive 0, updated_at 13:24Z(킥오프 13:00Z+24분), live/history {} , detail_live 목록에 없음
+  서버: state scheduled, status 'NS', abnStatus null  ← 원문 13(미정)이 여기서 빠짐(13 매핑 없음)
+  화면: 목록 '20:00 결과 미수신', 상태값은 예정(scheduled)
+2 축구 심바(DRC)–탕가니카 tsy0or5jh9xpl7qwz : 원문 status 13, 점수 0, updated 13:24Z, history 없음 / 서버 NS / 화면 결과 미수신(예정)
+3 축구 CS 돈 보스코–FC 루붐바시 스포츠 tsx7lm7phxg6klm2w
+  원문 status 13(미정), 점수 0, updated_at 10:09:38Z(킥오프 10:00Z+9분), live/history {} → 중단(10)·몰수/중단(11) 값 없음 → '중단' 판정 근거 없음
+  서버 NS / 화면 결과 미수신
+4 배구 벵갈루루 토르페도스–아메다바드 디펜더스 ts23xmvzhl9lzeqg8
+  원문 status_id 1(NS), scores.ft [0,0], updated_at 18:13Z(킥오프 15:00Z 이후) → 공급사 원문부터 결과 없음 / 서버 그대로 NS / 화면 결과 미수신
+5 배구 고아 가디언스–하이데라바드 블랙호크스 tsn54qldhw1wyorvy
+  상대 팀 ID: 원문 away_team_id 965mkdhwj00r1ge = team/list 'Hyderabad Black Hawks' = 서버 awayTid 동일 → 팀 연결 오류 없음
+  원문 status_id 1, ft [0,0], updated_at 16:08Z(킥오프 13:00Z 이후) / 서버 NS / 화면 결과 미수신
+결론
+- 5건 모두 결과(점수)는 TheSports 원문부터 없음 → 외부 점수 입력 금지 지침에 따라 점수는 채우지 않음
+- 처음 값이 빠진 단계: 축구 3건 = 서버 변환(원문 13 '미정'을 'NS 예정'으로만 전달). 배구 2건 = 원문(공급사가 NS 유지) → 변환·화면 수정 없음
+- 수정: 축구 abnStatus 표에 13:'tbd' 1개만 추가(다른 상태 코드·종목 변경 없음) → 목록·상세가 기존 라벨 '일정 미정'으로 표시, 예정 경기 묶음에서 제외(기존 비정상 상태 처리와 동일)

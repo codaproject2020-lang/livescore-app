@@ -1,0 +1,4 @@
+[한글 팀명 2곳 — 후보 v752 화면, 운영 데이터]
+NBA 토론토–샬럿 선수 기록 표 제목: 재진입(ko) '토론토 랩터스 · 117 / 샬럿 호네츠 · 111' → en 'Toronto Raptors · 117 / Charlotte Hornets · 111' → ko '토론토 랩터스 · 117 / 샬럿 호네츠 · 111'
+(운영 v751: ko 에서도 'Toronto Raptors · 117 / Charlotte Hornets · 111')
+축구 세비야–말라가 선발 팀 버튼: v751 'Sevilla FC / Malaga' → v752 '세비야 FC / 말라가', en 'Sevilla FC / Malaga'(p96 K3 함수 실행 검사)
