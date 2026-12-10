@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v752';
+const APP_VERSION = 'v753';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -6631,12 +6631,15 @@ app.get('/api/football/teamhistory', async (req, res) => {
 
 // ⚽ 축구 순위표 — TheSports 대회 ID 기준 diary 집계(순위 전용 엔드포인트 미인증 폴백). 승점=3승+1무.
 const _fbStandCache = new Map();
+const DSTAND_SKIP = new Set(['jednm9whk0ryox8']);   // v753: 공식 순위 없는 국제 친선경기 — diary 자체 합산 생략
 app.get('/api/football/dstanding', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   let comp = String(req.query.comp || '');
   const baseDate0 = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : new Date().toISOString().slice(0, 10);
   if (!comp && req.query.league) { comp = await _fbResolveCompByName(req.query.league, baseDate0); }
   if (!comp) return res.json({ found: false, error: 'no comp' });
+  // v753: 국제 친선경기(jednm9whk0ryox8)는 공식 순위가 없을 때 자체 합산 금지 — 성인·여자·연령별 대표팀이 한 표에 섞임(페루–파나마 실측 292팀)
+  if (DSTAND_SKIP.has(comp)) return res.json({ found: false, skipped: 'no-official-standing', comp });
   const hitc = _fbStandCache.get(comp);
   if (hitc && Date.now() - hitc.t < 1800000) return res.json(hitc.v);
   const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : new Date().toISOString().slice(0, 10);
