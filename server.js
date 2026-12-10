@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v753';
+const APP_VERSION = 'v754';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -450,6 +450,7 @@ async function initDB() {
     try {
       errorsCol = db.collection('errors'); await errorsCol.createIndex({ ts: -1 }).catch(() => {}).catch(_idxErr);
       _gnGuardLoadDb().catch(() => {});
+      _vbKeepLoadDb().catch(() => {});   // v754: 배구 최신 뉴스 마지막 정상 첫 페이지 복원(재배포 후)
       _nlgLoadDb().catch(() => {});   // v750: 구역별 마지막 성공 기사 복원(재배포 후)
       _nmLoadDb().catch(() => {});   // v710: 뉴스 원문 주소·대표 이미지 복원   // v688: 뉴스 Google 보호 상태 복원(재시작 후에도 대기 유지)
       // v701: 설정 읽기는 연결 직후 _loadConfigDoc() 에서 먼저 수행(시작 시 쓰기 성공과 무관)
@@ -996,6 +997,26 @@ async function _kbasketNews() {
     .map(it => ({ title: it.title, link: it.link, source: it.source, desc: it.desc || '', ts: it.ts, image: '', sport: 'basketball', scope: 'kbasket' }));
   return { items, st: items.length ? (st === 'stale' ? 'stale' : 'ok') : (st === 'failed' ? 'failed' : 'empty'), at, retryAt: raw._retryAt || 0 };
 }
+/* v754 (12/10 17:12 배구 뉴스 0건·수신 시각 없음): 재배포로 파일·메모리 캐시가 비고 Google 차단(blocked-503·circuit-open) 중이라 새 브라우저에는 보여 줄 기사가 없었음.
+   배구 최신 뉴스(cat=volleyball) 첫 페이지 최대 15건 + 원래 수신 시각을 서버(MongoDB config 'news_keep_volleyball' + 파일)에 보관.
+   - 정상(status ok) 응답일 때만 저장, 수신 시각이 더 오래된 결과로는 덮어쓰지 않음. 실패·0건 응답으로는 절대 덮어쓰지 않음.
+   - 조회 실패(status failed)이고 보관본이 있으면 status 'kept' + 보관 기사 + 원래 수신 시각(fetchedAt) + retryAt 으로 응답. 보관본이 없으면 기존 실패 응답 그대로. */
+const _VBK_FILE = process.env.VB_KEEP_FILE || path.join(_osMod.tmpdir(), 'liveup_vb_keep.json');
+let _vbKeep = null;   // { items, at, savedAt }
+try { const d = JSON.parse(fs.readFileSync(_VBK_FILE, 'utf8')); if (d && Array.isArray(d.items) && d.items.length && d.at) _vbKeep = d; } catch (e) {}
+function _vbKeepClean(it) { const { _ogTried, _res, ...x } = it || {}; return (x.ts && !x.pubDate) ? Object.assign({}, x, { pubDate: new Date(x.ts).toISOString() }) : x; }
+function _vbKeepSave(page, at) {
+  if (!Array.isArray(page) || !page.length || !at) return false;
+  if (_vbKeep && Number(_vbKeep.at) > Number(at)) return false;   // 더 최근 수신본 보존
+  const items = page.slice(0, 15).map(_vbKeepClean);
+  const sig = items.map(x => x.link || x.title).join('|');
+  if (_vbKeep && Number(_vbKeep.at) === Number(at) && _vbKeep.sig === sig) return false;
+  _vbKeep = { items, at: Number(at), savedAt: Date.now(), sig };
+  try { fs.writeFile(_VBK_FILE, JSON.stringify(_vbKeep), () => {}); } catch (e) {}
+  try { if (typeof configCol !== 'undefined' && configCol) configCol.updateOne({ _id: 'news_keep_volleyball' }, { $set: { v: _vbKeep } }, { upsert: true }).catch(() => {}); } catch (e) {}
+  return true;
+}
+async function _vbKeepLoadDb() { if (typeof configCol === 'undefined' || !configCol) return; const doc = await configCol.findOne({ _id: 'news_keep_volleyball' }); const d = doc && doc.v; if (d && Array.isArray(d.items) && d.items.length && d.at && (!_vbKeep || Number(d.at) > Number(_vbKeep.at))) _vbKeep = d; }
 app.get('/api/news', async (req, res) => {
   _gnAls.enterWith({ origin: 'news:' + String(req.query.cat || 'all').slice(0, 12) });
   let cat = String(req.query.cat || 'all').toLowerCase(); cat = NEWS_CAT_ALIAS[cat] || cat;
@@ -1012,6 +1033,12 @@ app.get('/api/news', async (req, res) => {
   const need = page.filter(it => !it.image && it.link && !it._ogTried && it.linkOk !== false);
   for (let i = 0; i < need.length; i += 3) await Promise.all(need.slice(i, i + 3).map(async it => { it.image = await fetchOgImage(it.link); it._ogTried = 1; }));
   const next = offset + page.length;
+  if (cat === 'volleyball' && offset === 0 && fr.st === 'ok' && page.length) _vbKeepSave(page, fr.at);   // v754: 정상 첫 페이지만 보관
+  if (cat === 'volleyball' && fr.st === 'failed' && !all.length && _vbKeep && _vbKeep.items && _vbKeep.items.length) {   // v754: 실패 → 서버 보관본(원래 수신 시각)
+    res.set('Cache-Control', 'no-store');
+    const kp = offset === 0 ? _vbKeep.items : [];
+    return res.json({ ok: kp.length > 0, cat, status: 'kept', fetchedAt: new Date(_vbKeep.at).toISOString(), keptAt: new Date(_vbKeep.savedAt || _vbKeep.at).toISOString(), retryAt: fr.retryAt ? new Date(fr.retryAt).toISOString() : '', items: kp, offset, next: offset + kp.length, total: _vbKeep.items.length, end: true });
+  }
   res.set('Cache-Control', fr.st === 'failed' || fr.st === 'stale' ? 'no-store' : 'public, max-age=120');
   res.json({ ok: all.length > 0, cat, status: fr.st, fetchedAt: fr.at ? new Date(fr.at).toISOString() : '', retryAt: fr.retryAt ? new Date(fr.retryAt).toISOString() : (fr.st === 'failed' && fr.retryAfterMs ? new Date(Date.now() + fr.retryAfterMs).toISOString() : ''), items: page.map(({ _ogTried, _res, ...x }) => (x.ts && !x.pubDate ? Object.assign({}, x, { pubDate: new Date(x.ts).toISOString() }) : x)), offset, next, total: all.length, end: next >= all.length });
 });
@@ -1322,7 +1349,7 @@ function _gnDiagSummary() { const last = _gnDiag[_gnDiag.length - 1] || null; co
 app.get('/api/news/lastgood', (req, res) => { res.set('Cache-Control', 'no-store'); const q = String(req.query.q || '').toLowerCase().slice(0, 60);
   const keys = [..._NLG.entries()].filter(([k]) => !q || k.toLowerCase().indexOf(q) >= 0).slice(0, 80).map(([k, v]) => ({ key: k, at: new Date(v.t).toISOString(), items: v.items.length, restored: !!v.restored, firstLinkLen: v.items[0] && v.items[0].link ? String(v.items[0].link).length : 0 }));
   res.json({ ok: true, file: _NLG_FILE.split(/[\\/]/).pop(), entries: _NLG.size, write: _nlgLog.write, read: _nlgLog.read, keys }); });
-app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), budget5m: { used: _gWinUsed(), cap: _GN_PER_5MIN, resolveReserve: _GN_RESOLVE_RESERVE }, resolveWaitUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', resolveProbe: !!_resolveGNews._probe, lastGood: { file: _GNC_FILE.split(/[\\/]/).pop(), restored: _gncLoaded, entries: [...fbNewsCache.values()].filter(c => c && c.items && c.items.length).length, savedAt: _gncSavedAt ? new Date(_gncSavedAt).toISOString() : '' }, recent: _gnDiag.slice(-10), fbTrace: (typeof _fbnTraceLog !== 'undefined' ? _fbnTraceLog.slice(-10) : []), respReuse: (typeof _fbnResp !== 'undefined' ? _fbnResp.size : 0) }); });   // v741: 경기 개요 뉴스 단계 기록·재사용 응답 수
+app.get('/api/news/diag', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ok: true, ..._gnDiagSummary(), budget5m: { used: _gWinUsed(), cap: _GN_PER_5MIN, resolveReserve: _GN_RESOLVE_RESERVE }, resolveWaitUntil: _gn429Until ? new Date(_gn429Until).toISOString() : '', resolveProbe: !!_resolveGNews._probe, lastGood: { file: _GNC_FILE.split(/[\\/]/).pop(), restored: _gncLoaded, entries: [...fbNewsCache.values()].filter(c => c && c.items && c.items.length).length, savedAt: _gncSavedAt ? new Date(_gncSavedAt).toISOString() : '' }, recent: _gnDiag.slice(-10), fbTrace: (typeof _fbnTraceLog !== 'undefined' ? _fbnTraceLog.slice(-10) : []), respReuse: (typeof _fbnResp !== 'undefined' ? _fbnResp.size : 0), vbKeep: _vbKeep ? { n: _vbKeep.items.length, at: new Date(_vbKeep.at).toISOString(), savedAt: _vbKeep.savedAt ? new Date(_vbKeep.savedAt).toISOString() : '' } : null }); });   // v741: 경기 개요 뉴스 단계 기록·재사용 응답 수
 // 정확 구문 OR 쿼리(과매칭 방지). terms: 표시/검색용 문자열 배열.
 function _orPhrase(terms) { return terms.filter(Boolean).map(t => '"' + String(t).replace(/"/g, '') + '"').join(' OR '); }
 // 관련성: 제목/요약에 팀 용어가 '경계 있는 토큰'으로 등장할 때만 직접 기사로 인정.

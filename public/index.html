@@ -1091,6 +1091,7 @@ html[data-theme="dark"] .sw{background:#2a3446;box-shadow:inset 0 0 0 1.5px #839
 html[data-theme="dark"] .sw i{background:#d9dfe9}
 html[data-theme="dark"] .sw.on{background:#4c8dff;box-shadow:none}
 html[data-theme="dark"] .sw.on i{background:#fff}
+#favFail button{white-space:nowrap;flex-shrink:0}/* v754: 관심 경기 저장 실패 '다시 시도' 마지막 글자 줄바꿈(390px 재현) — 이 버튼만 */
 .ntf-retry{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 12px;padding:10px 12px;border-radius:12px;background:#fff4e5;color:#7a3e00;font-size:13px;font-weight:700}.ntf-retry button{border:0;border-radius:10px;padding:7px 12px;background:#1f5fd1;color:#fff;font-weight:800}.ntf-retry.ntf-float{position:fixed;left:0;right:0;bottom:84px;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.18)}html[data-theme="dark"] .ntf-retry{background:#3b2a12;color:#ffd9a6}
 .permhelp{margin-top:10px;background:var(--soft);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.55;color:var(--navy)}
 .permhelp ol{margin:6px 0 6px 18px;padding:0}.permhelp li{margin:3px 0}
@@ -8826,7 +8827,7 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
   /* v753 (배구 최신 뉴스): 마지막으로 정상 수신한 첫 페이지와 수신 시각을 보관 → 첫 조회 실패 시 그 목록을 표시(없으면 실패 안내+재시도). 범위: 배구 탭 */
   var NW_KEEP_CATS={volleyball:1}, _nwKeepMem={};
   function nwKeepGet(cat){ if(!NW_KEEP_CATS[cat])return null; var v=_nwKeepMem[cat]; if(!v){ try{ v=JSON.parse(localStorage.getItem("lu_nwkeep_"+cat)||"null"); }catch(_){ v=null; } } return (v&&v.items&&v.items.length)?v:null; }
-  function nwKeepSet(cat,items,j){ if(!NW_KEEP_CATS[cat]||!items||!items.length)return; var v={items:items.slice(0,15),at:(j&&j.fetchedAt)?(Date.parse(j.fetchedAt)||Date.now()):Date.now(),next:(j&&typeof j.next==="number")?j.next:items.length,end:!!(j&&j.end)}; _nwKeepMem[cat]=v; try{ localStorage.setItem("lu_nwkeep_"+cat,JSON.stringify(v)); }catch(_){} }
+  function nwKeepSet(cat,items,j){ if(!NW_KEEP_CATS[cat]||!items||!items.length)return; var _old=nwKeepGet(cat), _at=(j&&j.fetchedAt)?(Date.parse(j.fetchedAt)||0):0; if(_old&&_at&&_old.at>_at)return;   /* v754: 더 오래된 수신본으로 덮어쓰지 않음 */ var v={items:items.slice(0,15),at:(j&&j.fetchedAt)?(Date.parse(j.fetchedAt)||Date.now()):Date.now(),next:(j&&typeof j.next==="number")?j.next:items.length,end:!!(j&&j.end)}; _nwKeepMem[cat]=v; try{ localStorage.setItem("lu_nwkeep_"+cat,JSON.stringify(v)); }catch(_){} }
   function nwKeepTime(ts){ return fbNewsTime(new Date(ts).toISOString()); }   // 선택한 시간대 기준
   function openNews(opts){
     opts=opts||{};
@@ -8866,7 +8867,8 @@ tt.innerHTML='<span class="bar"></span>'+tl({en:"Featured matches · all sports"
         if(g!==st.gen||!$("#nwList"))return;
         var items=(j&&(j.items||j.news||j.articles))||(Array.isArray(j)?j:[]);
         st.busy=false;
-        if(!st.items.length&&st.next===0&&items.length&&!(j&&j.status==="failed")) nwKeepSet(st.cur,items,j);   // v753: 정상 첫 페이지 보관
+        if(!st.items.length&&st.next===0&&j&&j.status==="kept"&&items.length&&NW_KEEP_CATS[st.cur]){ nwKeepSet(st.cur,items,j); if(nwKeepShow())return; }   // v754: 서버 보관본(원래 수신 시각) — 새 브라우저도 표시
+        if(!st.items.length&&st.next===0&&items.length&&!(j&&(j.status==="failed"||j.status==="kept"))) nwKeepSet(st.cur,items,j);   // v753: 정상 첫 페이지 보관
         if(!st.items.length&&!items.length&&j&&j.status==="failed"&&nwKeepShow()) return;   // v753: 실패 → 마지막 정상 첫 페이지
         if(!st.items.length&&!items.length&&j&&j.status==="failed"){ st.end=true; $("#nwBody").innerHTML='<div class="msg"><div class="big">⚠️</div>'+t("m_newsFail")+'<div style="margin-top:10px;text-align:center"><button class="refbtn" id="nwRetry">'+tl({en:"Retry",ko:"다시 시도",ja:"再試行",zh:"重试",es:"Reintentar",hi:"पुनः प्रयास",vi:"Thử lại",th:"ลองใหม่",ru:"Повторить",de:"Erneut",fr:"Réessayer",it:"Riprova"})+'</button></div></div>'; var rb=$("#nwRetry"); if(rb){ rb.className+=" fbn-retry"; rb.setAttribute("data-retry-at",(j&&j.retryAt)||""); fbNewsBindRetry($("#nwBody"),function(){ render(); }); } return; }   // v688: 조회 실패 ≠ 기사 없음
         if(!st.items.length&&!items.length){ st.end=true; $("#nwBody").innerHTML='<div class="msg"><div class="big">📰</div>'+tl({en:"No news for this sport right now.",ko:"이 종목의 뉴스가 지금은 없습니다.",ja:"この種目のニュースはありません。",zh:"该项目暂无新闻。",es:"Sin noticias por ahora.",hi:"अभी कोई समाचार नहीं।",vi:"Chưa có tin.",th:"ยังไม่มีข่าว",ru:"Пока нет новостей.",de:"Keine News.",fr:"Pas d'actus.",it:"Nessuna notizia."})+'</div>'; return; }
