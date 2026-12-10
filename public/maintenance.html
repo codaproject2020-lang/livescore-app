@@ -1,36 +1,143 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>LIVE UP · 사이트 업데이트 중</title>
-<meta name="description" content="LIVE UP 사이트가 업데이트 중입니다. 1월 20일 정식 오픈될 예정입니다.">
+<title>LIVE UP</title>
+<meta name="description" content="LIVE UP — Planned launch: January 20, 2027">
 <link rel="icon" href="/favicon.ico">
-<link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0f1b3d">
+<meta name="theme-color" content="#0a194b">
+<!-- v756 다국어 대기 페이지: 정적 파일만 사용(경기·뉴스·TheSports 등 API 호출 0건). 문구·날짜는 HTML 텍스트, 로고·배경은 이미지 파일로 분리. -->
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%}
-  body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
-    background:linear-gradient(160deg,#0f1b3d 0%,#1b2f6b 60%,#24408f 100%);color:#fff;
-    display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
-  .box{max-width:420px;width:100%}
-  .logo{width:96px;height:96px;border-radius:22px;background:#fff;display:block;margin:0 auto 28px;object-fit:contain;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
-  .brand{font-size:15px;font-weight:800;letter-spacing:.18em;opacity:.75;margin-bottom:14px}
-  h1{font-size:26px;font-weight:800;line-height:1.35;margin-bottom:12px;word-break:keep-all}
-  .date{display:inline-block;margin:6px 0 18px;padding:9px 18px;border-radius:999px;background:#ff3b5c;font-size:16px;font-weight:800;word-break:keep-all}
-  p{font-size:15px;line-height:1.6;opacity:.85;word-break:keep-all}
-  .en{margin-top:26px;font-size:12.5px;opacity:.55;line-height:1.5}
+  html,body{min-height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Noto Sans JP","Noto Sans Devanagari","Hiragino Sans","Malgun Gothic",Roboto,sans-serif;
+    color:#fff;background:#0a194b;min-height:100vh;min-height:100dvh;position:relative;overflow-x:hidden}
+  .bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      linear-gradient(180deg,rgba(10,25,75,1) 0%,rgba(10,25,75,0) 22%),
+      url("/maint-stadium.jpg") center bottom / 100% auto no-repeat,
+      linear-gradient(180deg,#0a194b 0%,#0c2160 45%,#102c79 72%,#102c79 100%)}
+  @media (min-aspect-ratio:3/4){ .bg{background:
+      linear-gradient(180deg,rgba(10,25,75,1) 0%,rgba(10,25,75,0) 30%),
+      url("/maint-stadium.jpg") center bottom / cover no-repeat,
+      linear-gradient(180deg,#0a194b 0%,#0c2160 45%,#102c79 100%)} }
+  .bg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,rgba(10,25,75,0) 0%,rgba(10,25,75,.35) 70%)}
+  .top{position:relative;z-index:3;display:flex;justify-content:flex-end;padding:max(14px,env(safe-area-inset-top)) 16px 0}
+  .lang{position:relative}
+  .lang-btn{display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);
+    color:#fff;font:inherit;font-size:15px;font-weight:600;padding:8px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .lang-btn:focus-visible,.lang-menu li:focus-visible{outline:2px solid #ff5a6e;outline-offset:2px}
+  .lang-btn svg{flex:0 0 auto}
+  .lang-btn .cur{overflow:hidden;text-overflow:ellipsis}
+  .lang-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:200px;max-width:calc(100vw - 32px);list-style:none;background:#fff;color:#0f1b3d;
+    border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.35);padding:6px;display:none;max-height:70vh;overflow:auto}
+  .lang-menu.open{display:block}
+  .lang-menu li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border-radius:10px;font-size:15px;cursor:pointer;white-space:nowrap}
+  .lang-menu li:hover{background:#eef2fb}
+  .lang-menu li[aria-selected="true"]{font-weight:800;color:#1f3fa0}
+  .lang-menu li[aria-selected="true"]::after{content:"✓";color:#ff3b5c;font-weight:800}
+  main{position:relative;z-index:2;max-width:520px;margin:0 auto;padding:36px 22px max(120px,18vh);text-align:center}
+  .logo{width:120px;height:120px;border-radius:28px;background:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 26px;
+    box-shadow:0 14px 36px rgba(0,0,0,.35)}
+  .logo img{width:84%;height:auto;display:block}
+  .brand{font-size:19px;font-weight:800;letter-spacing:.14em;color:rgba(255,255,255,.82);margin-bottom:22px}
+  h1{text-wrap:balance;font-size:clamp(26px,8vw,38px);font-weight:800;line-height:1.28;word-break:keep-all;overflow-wrap:anywhere;margin-bottom:24px;text-shadow:0 2px 12px rgba(0,0,0,.25)}
+  .date{text-wrap:balance;display:inline-block;max-width:100%;background:#ff3b5c;color:#fff;font-weight:800;font-size:clamp(17px,5.2vw,24px);line-height:1.3;
+    padding:14px 26px;border-radius:999px;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 10px 26px rgba(255,59,92,.35);margin-bottom:26px}
+  .greet{text-shadow:0 1px 8px rgba(0,0,0,.55);text-wrap:balance;font-size:clamp(15px,4.4vw,18px);line-height:1.6;color:rgba(255,255,255,.9);word-break:keep-all;overflow-wrap:anywhere}
+  html[lang="hi"] h1{line-height:1.45}
+  @media (max-width:340px){ main{padding:22px 16px 110px} .logo{width:100px;height:100px;border-radius:24px} .lang-btn{font-size:14px;padding:7px 10px} }
 </style>
 </head>
 <body>
-  <main class="box">
-    <img class="logo" src="/logo-t.png" alt="LIVE UP">
-    <div class="brand">LIVE UP</div>
-    <h1>사이트가 업데이트 중입니다</h1>
-    <div class="date">1월 20일 정식 오픈 예정</div>
-    <p>더 나은 서비스로 1월 20일 정식 오픈될 예정입니다.<br>조금만 기다려 주세요.</p>
-    <p class="en">We're updating LIVE UP.<br>Official launch on January 20.</p>
-  </main>
+<div class="bg" aria-hidden="true"></div>
+<div class="top">
+  <div class="lang">
+    <button type="button" class="lang-btn" id="langBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="langMenu" aria-label="Language: English">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c2.6 2.8 3.9 6 3.9 9.5S14.6 18.7 12 21.5M12 2.5C9.4 5.3 8.1 8.5 8.1 12s1.3 6.7 3.9 9.5"/></svg>
+      <span class="cur" id="langCur">English</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <ul class="lang-menu" id="langMenu" role="listbox" tabindex="-1"></ul>
+  </div>
+</div>
+<main>
+  <div class="logo"><img src="/logo-t.png" alt="LIVE UP"></div>
+  <div class="brand">LIVE UP</div>
+  <h1 id="tTitle">We’re getting ready to launch</h1>
+  <div class="date" id="tDate">Planned launch: January 20</div>
+  <p class="greet" id="tGreet">Thank you for your patience.</p>
+</main>
+<script>
+(function(){
+  // 오픈 예정일 — 이 한 곳에서만 관리(날짜가 지나도 서비스는 자동 재개하지 않음: 서버 MAINTENANCE 설정으로만 전환)
+  var OPEN = { y: 2027, m: 1, d: 20 };
+  var MON = {
+    en: ["January","February","March","April","May","June","July","August","September","October","November","December"],
+    id: ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"],
+    hi: ["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"],
+    fr: ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"]
+  };
+  var L = {
+    ko: { name: "한국어",           label: "언어 선택: 한국어",        title: "정식 오픈을 준비하고 있습니다",                   date: function(o){ return o.m + "월 " + o.d + "일 정식 오픈 예정"; },             greet: "조금만 기다려 주세요." },
+    en: { name: "English",          label: "Language: English",        title: "We’re getting ready to launch",                   date: function(o){ return "Planned launch: " + MON.en[o.m-1] + " " + o.d; },     greet: "Thank you for your patience." },
+    ja: { name: "日本語",           label: "言語を選択: 日本語",       title: "正式オープンに向けて準備中です",                   date: function(o){ return o.m + "月" + o.d + "日 正式オープン予定"; },            greet: "もうしばらくお待ちください。" },
+    vi: { name: "Tiếng Việt",       label: "Chọn ngôn ngữ: Tiếng Việt", title: "LIVE UP đang chuẩn bị ra mắt",                    date: function(o){ return "Dự kiến ra mắt ngày " + o.d + " tháng " + o.m; },    greet: "Cảm ơn bạn đã chờ đợi." },
+    id: { name: "Bahasa Indonesia", label: "Pilih bahasa: Bahasa Indonesia", title: "Kami sedang bersiap untuk meluncurkan LIVE UP", date: function(o){ return "Rencana peluncuran: " + o.d + " " + MON.id[o.m-1]; }, greet: "Terima kasih telah menunggu." },
+    hi: { name: "हिन्दी",            label: "भाषा चुनें: हिन्दी",         title: "LIVE UP के लॉन्च की तैयारी चल रही है",            date: function(o){ return "प्रस्तावित लॉन्च: " + o.d + " " + MON.hi[o.m-1]; },   greet: "इंतज़ार करने के लिए धन्यवाद।" },
+    fr: { name: "Français",         label: "Choisir la langue : Français", title: "Nous préparons le lancement de LIVE UP",       date: function(o){ return "Lancement prévu le " + o.d + " " + MON.fr[o.m-1]; },  greet: "Merci de votre patience." }
+  };
+  var ORDER = ["ko","en","ja","vi","id","hi","fr"];
+  var KEY = "liveup_wait_lang";
+  var mem = null;   // 저장이 막힌 브라우저에서도 현재 화면 전환은 유지
+
+  function norm(tag){ var p = String(tag || "").toLowerCase().replace("_","-").split("-")[0]; if (p === "in") p = "id"; return L[p] ? p : ""; }
+  function saved(){ try { return norm(localStorage.getItem(KEY)); } catch (e) { return ""; } }
+  function save(c){ mem = c; try { localStorage.setItem(KEY, c); } catch (e) {} }
+  function pick(){
+    var s = mem || saved(); if (s) return s;
+    var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || navigator.userLanguage || ""];
+    for (var i = 0; i < list.length; i++) { var c = norm(list[i]); if (c) return c; }
+    return "en";
+  }
+
+  var btn = document.getElementById("langBtn"), menu = document.getElementById("langMenu");
+  ORDER.forEach(function(c){
+    var li = document.createElement("li"); li.setAttribute("role","option"); li.setAttribute("lang", c); li.setAttribute("data-c", c); li.tabIndex = -1;
+    li.textContent = L[c].name; menu.appendChild(li);
+  });
+
+  function apply(c){
+    var t = L[c] || L.en;
+    document.documentElement.lang = c;
+    document.getElementById("tTitle").textContent = t.title;
+    document.getElementById("tDate").textContent = t.date(OPEN);
+    document.getElementById("tGreet").textContent = t.greet;
+    document.getElementById("langCur").textContent = t.name;
+    btn.setAttribute("aria-label", t.label);
+    document.title = "LIVE UP · " + t.title;
+    [].forEach.call(menu.children, function(li){ li.setAttribute("aria-selected", li.getAttribute("data-c") === c ? "true" : "false"); });
+  }
+  function open(v){
+    menu.classList.toggle("open", v); btn.setAttribute("aria-expanded", v ? "true" : "false");
+    if (v) { var s = menu.querySelector('[aria-selected="true"]') || menu.firstChild; s && s.focus(); }
+  }
+  function choose(c){ save(c); apply(c); open(false); btn.focus(); }
+
+  btn.addEventListener("click", function(e){ e.stopPropagation(); open(!menu.classList.contains("open")); });
+  menu.addEventListener("click", function(e){ var li = e.target.closest("li"); if (li) choose(li.getAttribute("data-c")); });
+  menu.addEventListener("keydown", function(e){
+    var items = [].slice.call(menu.children), i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (i >= 0) choose(items[i].getAttribute("data-c")); }
+    else if (e.key === "Escape") { open(false); btn.focus(); }
+  });
+  document.addEventListener("click", function(){ open(false); });
+
+  apply(pick());
+})();
+</script>
 </body>
 </html>
