@@ -33,7 +33,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = 'v754';
+const APP_VERSION = 'v755';
 // v679: 운영 종목 = 축구·농구·배구·하키. 야구(내년 봄 재개)·e스포츠(재개 미정)는 코드·저장 데이터는 보존하고 수집·갱신·알림만 중단.
 //   재개 시 Render 환경변수 SPORTS_OFF 를 비우거나(예: SPORTS_OFF=esports) 조정 → 코드 수정 없이 복구.
 const SPORTS_OFF = new Set(String(process.env.SPORTS_OFF != null ? process.env.SPORTS_OFF : 'baseball,esports').split(',').map(x => x.trim()).filter(Boolean));
@@ -92,6 +92,21 @@ app.use(express.json());
 // 앱 셸(HTML)·서비스워커는 매 로드 재검증(배포 즉시 반영) — 정적 자산(이미지/폰트)은 기본 캐시 유지
 // v680: 화면도 서버와 같은 SPORTS_OFF를 쓰도록 동기 스크립트로 전달(환경변수 하나로 화면·서버 일관). 비밀값 없음.
 app.get('/sports-off.js', (req, res) => { res.set('Content-Type', 'application/javascript; charset=utf-8'); res.set('Cache-Control', 'no-store'); res.send('window.__SPORTS_OFF=' + JSON.stringify([...SPORTS_OFF]) + ';'); });
+/* v755 (CEO 지시 12/10): API 재가동(1월 20일) 전까지 사이트 화면 대신 '업데이트 중 · 1월 20일 정식 오픈 예정' 안내.
+   - 기본 켜짐. 환경변수 MAINTENANCE=off 로 끔(재배포 없이 Render 환경변수만 바꿔 정식 오픈 가능).
+   - 사용자 화면(HTML 페이지)만 안내로 바꿈. /admin·/api·/healthz·서비스워커·아이콘 등 정적 자산은 그대로(관리자 작업·상태 확인 유지). */
+const MAINT_ON = String(process.env.MAINTENANCE || 'on').toLowerCase() !== 'off';
+const _MAINT_FILE = path.join(__dirname, 'public', 'maintenance.html');
+app.use((req, res, next) => {
+  if (!MAINT_ON || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+  const p = req.path || '/';
+  if (/^\/(api|admin|healthz)(\/|$)/i.test(p) || /^\/admin/i.test(p)) return next();
+  const isPage = p === '/' || /\.html?$/i.test(p) || (!/\.[a-z0-9]{1,6}$/i.test(p) && /text\/html/i.test(req.get('accept') || ''));
+  if (!isPage || /maintenance\.html$/i.test(p)) return next();
+  res.set('Cache-Control', 'no-cache, must-revalidate');
+  res.set('X-Liveup-Maintenance', '1');
+  return res.status(200).sendFile(_MAINT_FILE);
+});
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: function(res, p){
   if(/\.html$/i.test(p) || /sw\.js$/i.test(p)){ res.setHeader('Cache-Control', 'no-cache, must-revalidate'); }
 } }));
@@ -1955,7 +1970,7 @@ app.post('/api/admin/highlight/delete', (req, res) => {
 // 🩺 헬스체크(공개·경량) — Render 헬스체크 경로로 지정하면 장애 시 자동재시작/롤백에 활용
 app.get('/healthz', (req, res) => {
   const mem = process.memoryUsage();
-  res.json({ ok: true, version: APP_VERSION, uptimeSec: Math.round((Date.now() - METRICS.startAt) / 1000),
+  res.json({ ok: true, version: APP_VERSION, maintenance: MAINT_ON, uptimeSec: Math.round((Date.now() - METRICS.startAt) / 1000),
     db: usersCol ? 'connected' : 'memory', dbRead: _cfgState, dbWrite: _dbWrite.state, dbErr: usersCol ? undefined : (_dbLastErr || (MONGODB_URI ? 'connecting' : 'MONGODB_URI not set')), rssMB: Math.round(mem.rss / 1048576), elLagMs: METRICS.elLagMs });
 });
 // 📏 성능 지표(관리자 전용) — 개인정보·토큰·비밀키 미포함, 경로/숫자만
